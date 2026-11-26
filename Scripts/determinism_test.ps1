@@ -16,6 +16,12 @@
     sondern die Logdatei. Ein Skript, das bloss den Exit-Code prueft, meldet
     einen ValidateObjectStates-Desync als "bestanden".
 
+    Umgekehrt genuegt "keine Desync-Zeile im Log" aber auch nicht: lief das
+    Replay nie an, ist das Log ebenfalls sauber. Darum wird ein positiver
+    Startnachweis verlangt - BasePlayer::Init() loggt "Playing from <datei>"
+    (Source/AliveLibCommon/BaseGameAutoPlayer.cpp:110). Fehlt diese Zeile,
+    gilt die Messung als ungueltig, nicht als bestanden.
+
     Logpfad: <GameDir>\logs\myeasylog.log (EasyLogging++-Standard, am
     laufenden Spiel verifiziert).
 
@@ -40,11 +46,16 @@
     Nur fuer die Tests: ueberspringt den Spielstart und analysiert eine
     vorhandene Logdatei.
 
+.PARAMETER RequirePlaybackOf
+    Nur fuer die Tests: verlangt die Startnachweis-Zeile fuer diesen
+    Dateinamen. Im normalen Lauf wird das intern gesetzt.
+
 .OUTPUTS
     Exit-Code 0 = kein Desync festgestellt
     Exit-Code 1 = Desync festgestellt
-    Exit-Code 2 = Messung ungueltig (Datei fehlt oder zu klein, relive.exe
-                  nicht gefunden, keine Logdatei entstanden)
+    Exit-Code 2 = Messung ungueltig (Datei fehlt oder zu klein, Pfad fuer die
+                  Engine nicht uebergebbar, relive.exe nicht gefunden, keine
+                  Logdatei entstanden, Replay nie angelaufen)
 
     "Ungueltig" ist absichtlich von "bestanden" unterscheidbar: sonst zaehlt
     eine fehlgeschlagene Messung als Erfolg.
@@ -64,7 +75,10 @@ param(
     [int] $MinRecordBytes = 4096,
 
     [Parameter(Mandatory = $true, ParameterSetName = 'Analyze')]
-    [string] $LogPath
+    [string] $LogPath,
+
+    [Parameter(ParameterSetName = 'Analyze')]
+    [string] $RequirePlaybackOf
 )
 
 $EXIT_OK      = 0
@@ -74,6 +88,18 @@ $EXIT_INVALID = 2
 # Beide Formulierungen der Engine sind abgedeckt: "Rng de-sync!" und
 # "Field <name> de-synced" enthalten beide "de-sync".
 $DESYNC_PATTERN = 'de-sync'
+
+# BasePlayer::Init() loggt das, sobald die Aufzeichnung geoeffnet ist.
+$PLAYBACK_MARKER = 'Playing from'
+
+# Meldungen, die bedeuten: das Replay ist nicht angelaufen oder unterwegs
+# abgebrochen. Kein Desync - aber auch kein bestandener Test.
+$FATAL_PATTERNS = @(
+    'open play back file for reading',
+    'File version too old, new or corrupted data',
+    'Wrong record type',
+    'Read U32 failed'
+)
 
 function Write-Invalid {
     param([string] $Reason)
@@ -106,14 +132,45 @@ if ($PSCmdlet.ParameterSetName -eq 'Run') {
     }
 
     $gameDirFull = (Resolve-Path -LiteralPath $GameDir).Path
-    $exe         = Join-Path $gameDirFull 'relive.exe'
+
+    # -----------------------------------------------------------------------
+    # Pfad fuer die Engine bestimmen.
+    #
+    # ExtractNamePairArgument() in Source/AliveLibCommon/BaseGameAutoPlayer.cpp
+    # liest das Argument nach "-play=" nur bis zum ersten LEERZEICHEN
+    # (Zeile 18: while (*pArgIter && *pArgIter != ' ')). Anfuehrungszeichen
+    # helfen nicht, sie landen im Pfad. Unser Projektpfad enthaelt
+    # Leerzeichen ("Oddworld Coop mod"), ein absoluter Pfad kommt also
+    # abgeschnitten an - die Engine bricht ab und das Log bleibt ohne
+    # Desync-Zeile. Genau dieser Fall sah vorher wie "bestanden" aus.
+    #
+    # Deshalb: liegt die Aufzeichnung im Spielverzeichnis, wird nur der
+    # relative Name uebergeben (das Arbeitsverzeichnis ist das
+    # Spielverzeichnis). Bleibt ein Leerzeichen uebrig, ist die Messung
+    # nicht durchfuehrbar und das wird gesagt, statt sie zu faelschen.
+    # -----------------------------------------------------------------------
+    $engineArg = $replay
+    if ($engineArg -match ' ') {
+        $prefix = $gameDirFull.TrimEnd('\') + '\'
+        if ($replay.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+            $engineArg = $replay.Substring($prefix.Length)
+        }
+    }
+
+    if ($engineArg -match ' ') {
+        Write-Invalid "Der Pfad enthaelt ein Leerzeichen und ist der Engine nicht uebergebbar: '$engineArg'. ExtractNamePairArgument() (BaseGameAutoPlayer.cpp:18) liest das Argument nach -play= nur bis zum ersten Leerzeichen. Die Aufzeichnung muss im Spielverzeichnis liegen und darf kein Leerzeichen im Namen haben."
+        exit $EXIT_INVALID
+    }
+
+    $exe = Join-Path $gameDirFull 'relive.exe'
 
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
         Write-Invalid "relive.exe nicht gefunden in: $gameDirFull"
         exit $EXIT_INVALID
     }
 
-    $LogPath = Join-Path $gameDirFull 'logs\myeasylog.log'
+    $LogPath           = Join-Path $gameDirFull 'logs\myeasylog.log'
+    $RequirePlaybackOf = $engineArg
 
     # Alte Logdatei entfernen. Sonst koennte ein Desync aus einem frueheren
     # Lauf gefunden und diesem zugeschrieben werden.
@@ -121,7 +178,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Run') {
         Remove-Item -LiteralPath $LogPath -Force
     }
 
-    $gameArgs = @("-play=$replay")
+    $gameArgs = @("-play=$engineArg")
     if ($Fastest) { $gameArgs += '-fastest' }
 
     Write-Output "Starte: relive.exe $($gameArgs -join ' ')"
@@ -143,6 +200,10 @@ if (-not (Test-Path -LiteralPath $LogPath -PathType Leaf)) {
     exit $EXIT_INVALID
 }
 
+$logText = Get-Content -LiteralPath $LogPath -Raw
+if ($null -eq $logText) { $logText = '' }
+
+# Desync zuerst: ein echter Befund wiegt schwerer als ein spaeterer Abbruch.
 $hits = Select-String -LiteralPath $LogPath -Pattern $DESYNC_PATTERN -SimpleMatch
 
 if ($hits) {
@@ -152,6 +213,23 @@ if ($hits) {
         Write-Output "  Zeile $($h.LineNumber): $($h.Line.Trim())"
     }
     exit $EXIT_DESYNC
+}
+
+# Positiver Startnachweis: ohne ihn ist ein sauberes Log bedeutungslos.
+if ($RequirePlaybackOf) {
+    $expected = "$PLAYBACK_MARKER $RequirePlaybackOf"
+    if ($logText -notmatch [regex]::Escape($expected)) {
+        Write-Invalid "Kein Nachweis, dass das Replay angelaufen ist - die Zeile '$expected' fehlt im Log ($LogPath). Ein sauberes Log ohne gelaufenes Replay ist kein bestandener Test."
+        exit $EXIT_INVALID
+    }
+}
+
+# Abbruchmeldungen: kein Desync, aber auch keine gueltige Messung.
+foreach ($pattern in $FATAL_PATTERNS) {
+    if ($logText -match [regex]::Escape($pattern)) {
+        Write-Invalid "Das Replay ist abgebrochen: '$pattern' steht im Log ($LogPath)."
+        exit $EXIT_INVALID
+    }
 }
 
 Write-Output ""

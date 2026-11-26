@@ -80,6 +80,37 @@ Test-Case -Name 'fehlende Logdatei ergibt 2 (ungueltig, nicht bestanden)' `
           -ScriptArgs @('-LogPath', (Join-Path $fx 'fehlt.log')) `
           -ExpectedExit 2
 
+# --- Startnachweis: ein sauberes Log ohne gelaufenes Replay ist kein Erfolg ---
+# BasePlayer::Init() loggt "Playing from <datei>" (BaseGameAutoPlayer.cpp:110).
+# Lief das Replay nie an, ist das Log ebenfalls frei von Desync-Zeilen - ohne
+# diesen positiven Nachweis waere das von einem echten Erfolg nicht
+# unterscheidbar.
+Test-Case -Name 'Log mit Startnachweis und ohne Desync ergibt 0' `
+          -ScriptArgs @('-LogPath', (Join-Path $fx 'playback_ok.log'), '-RequirePlaybackOf', 'stufe1.rec') `
+          -ExpectedExit 0
+
+Test-Case -Name 'sauberes Log ohne Startnachweis ergibt 2' `
+          -ScriptArgs @('-LogPath', (Join-Path $fx 'kein_playback.log'), '-RequirePlaybackOf', 'stufe1.rec') `
+          -ExpectedExit 2
+
+# Ein Replay, das mitten im Strom abbricht, hinterlaesst keine Desync-Zeile.
+# Das ist kein Desync - aber auch keine gueltige Messung.
+Test-Case -Name 'abgebrochenes Replay ergibt 2, nicht 0' `
+          -ScriptArgs @('-LogPath', (Join-Path $fx 'abbruch_typ.log'), '-RequirePlaybackOf', 'stufe1.rec') `
+          -ExpectedExit 2 `
+          -MustContain 'Wrong record type'
+
+# --- Leerzeichen im Pfad ---
+# ExtractNamePairArgument() (BaseGameAutoPlayer.cpp:18) liest das Argument nach
+# "-play=" nur bis zum ersten Leerzeichen. Ein Pfad mit Leerzeichen kommt
+# abgeschnitten an, die Engine bricht ab und das Log bleibt ohne Desync-Zeile -
+# der Lauf sah damit wie "bestanden" aus. Hier liegt die Datei im GameDir, der
+# relative Name enthaelt aber selbst ein Leerzeichen: nicht durchfuehrbar.
+Test-Case -Name 'Leerzeichen im Replay-Namen ergibt 2' `
+          -ScriptArgs @('-ReplayFile', (Join-Path $fx 'mit leer.rec'), '-GameDir', $fx) `
+          -ExpectedExit 2 `
+          -MustContain 'Leerzeichen'
+
 # --- Review Focus 2: abgeschnittene Aufzeichnungsdatei ---
 # Wird der Recorder-Prozess hart beendet, endet die .rec-Datei mitten im Strom.
 # Das Replay laeuft dann kurz und sauber durch und sieht wie ein Erfolg aus,
