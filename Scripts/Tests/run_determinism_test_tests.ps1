@@ -103,13 +103,14 @@ Test-Case -Name 'abgebrochenes Replay ergibt 2, nicht 0' `
           -ExpectedExit 2 `
           -MustContain 'ValidateNextTypeIs'
 
-# AO/WinMain.cpp:97 loggt "Main exit" nur, wenn Game_Main regulaer
-# zurueckkommt. Fehlt die Zeile, ist das Replay nicht zu Ende gekommen -
-# und ein Log ohne Desync-Zeile sagt dann nichts aus.
-Test-Case -Name 'Log ohne Abschlussmarker ergibt 2' `
+# Gegenprobe zum frueheren Fehlgriff: ein regulaeres Spielende hinterlaesst
+# KEINEN Abschlussmarker im Log. Der Menuepunkt "Quit" ruft direkt exit(0)
+# (MainMenu.cpp:1638), die Zeile "Main exit" (WinMain.cpp:97) dahinter laeuft
+# nie. Ein Log ohne diese Zeile muss deshalb bestehen - sie zu verlangen
+# haette jede korrekte Messung fuer ungueltig erklaert.
+Test-Case -Name 'Log ohne "Main exit" besteht (Quit ruft exit(0))' `
           -ScriptArgs @('-LogPath', (Join-Path $fx 'kein_main_exit.log'), '-RequirePlaybackOf', 'stufe1.rec') `
-          -ExpectedExit 2 `
-          -MustContain 'Main exit'
+          -ExpectedExit 0
 
 # --- Leerzeichen im Pfad ---
 # ExtractNamePairArgument() (BaseGameAutoPlayer.cpp:18) liest das Argument nach

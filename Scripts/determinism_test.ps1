@@ -104,10 +104,13 @@ $DESYNC_PATTERN = 'de-sync'
 # BasePlayer::Init() loggt das, sobald die Aufzeichnung geoeffnet ist.
 $PLAYBACK_MARKER = 'Playing from'
 
-# AO/WinMain.cpp:97 loggt "Main exit", wenn Game_Main_450050() regulaer
-# zurueckkommt. Bricht ALIVE_FATAL ab, fehlt die Zeile. In AO gibt es keinen
-# ::exit()-Aufruf, ein regulaeres Spielende laeuft also durch diesen Pfad.
-$CLEAN_EXIT_MARKER = 'Main exit'
+# Kein Abschlussmarker im Log, und zwar nachgeprueft: AO/WinMain.cpp:97 loggt
+# zwar "Main exit", sobald Game_Main_450050() zurueckkommt - aber der
+# Menuepunkt "Quit" ruft direkt exit(0) (MainMenu.cpp:1638), der Code dahinter
+# laeuft also nie. Die Zeile fehlt deshalb auch bei einem voellig regulaeren
+# Spielende; sie zu verlangen wuerde jede korrekte Messung fuer ungueltig
+# erklaeren. Ein Abbruch ist stattdessen am Exit-Code, am Timeout und an den
+# LOG_ERROR-Zeilen unten erkennbar.
 
 # Meldungen, die ein abgebrochenes Replay anzeigen.
 #
@@ -288,12 +291,6 @@ if ($RequirePlaybackOf) {
     $expected = "$PLAYBACK_MARKER $RequirePlaybackOf"
     if ($logText -notmatch [regex]::Escape($expected)) {
         Write-Invalid "Kein Nachweis, dass das Replay angelaufen ist - die Zeile '$expected' fehlt im Log ($LogPath). Ein sauberes Log ohne gelaufenes Replay ist kein bestandener Test."
-        exit $EXIT_INVALID
-    }
-
-    # Abschlussnachweis. Bricht die Engine ab, fehlt diese Zeile.
-    if ($logText -notmatch [regex]::Escape($CLEAN_EXIT_MARKER)) {
-        Write-Invalid "Das Replay ist nicht regulaer zu Ende gekommen - die Zeile '$CLEAN_EXIT_MARKER' (AO/WinMain.cpp:97) fehlt im Log ($LogPath). Entweder wurde abgebrochen, oder das Spiel wurde hart beendet statt ueber das Menue."
         exit $EXIT_INVALID
     }
 }
