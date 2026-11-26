@@ -27,9 +27,13 @@ if (${FORCE_COLORED_OUTPUT})
     endif ()
 endif ()
 
+# Coop-Mod: Schalter fuer den Zwei-Spieler-Modus. Standard OFF, damit der
+# Upstream-Pfad bei jedem normalen Build mitgebaut wird.
+option(NETPLAY_COOP "Zwei-Spieler-Coop: zweiter Abe, Lockstep-Netcode" OFF)
+
 add_custom_target(
     UpdateConfigHeader
-    COMMAND "${CMAKE}" -D BUILD_NUMBER=${BUILD_NUMBER} -D CI_PROVIDER="${CI_PROVIDER}" -P ${CMAKE_CURRENT_LIST_DIR}/options.cmake
+    COMMAND "${CMAKE}" -D BUILD_NUMBER=${BUILD_NUMBER} -D CI_PROVIDER="${CI_PROVIDER}" -D NETPLAY_COOP=${NETPLAY_COOP} -P ${CMAKE_CURRENT_LIST_DIR}/options.cmake
     WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}
 )
 

@@ -16,4 +16,8 @@ option(ORIGINAL_PS1_BEHAVIOR "Fixes bugs in the PSX Emu layer / Gameplay to matc
 option(ORIGINAL_GAME_FIXES "Fixes ALL known gameplay bugs" ON)
 option(ORIGINAL_GAME_FIX_AUTO_TURN "Fixes the auto-turn bug commonly used in speedruns" OFF)
 option(ORIGINAL_GAME_FIX_DEATH_DELAY_AO "Fixes the death delay glitch commonly used in speedruns" OFF)
+# NETPLAY_COOP wird NICHT hier deklariert. options.cmake laeuft per "cmake -P" in
+# einem eigenen Prozess und sieht nur Variablen, die CMakeLists.txt mit -D
+# durchreicht (wie BUILD_NUMBER und CI_PROVIDER). Die Option steht deshalb in
+# CMakeLists.txt und wird dort weitergegeben.
 CONFIGURE_FILE(${CMAKE_CURRENT_SOURCE_DIR}/Source/relive_config.h.in ${CMAKE_CURRENT_SOURCE_DIR}/Source/AliveLibCommon/relive_config.h)

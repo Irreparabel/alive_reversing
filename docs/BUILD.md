@@ -79,9 +79,41 @@ verhält sich das Projekt exakt wie Upstream — das ist Absicht und wird in der
 mitgebaut, damit der Einzelspielermodus nicht unbemerkt zerbricht.
 
 ```powershell
-& $cmake .. -DNETPLAY_COOP=ON    # Coop-Entwicklungsbuild
-& $cmake .. -DNETPLAY_COOP=OFF   # Upstream-Verhalten
+& $cmake .. "-DNETPLAY_COOP=ON"    # Coop-Entwicklungsbuild
+& $cmake .. "-DNETPLAY_COOP=OFF"   # Upstream-Verhalten
 ```
+
+> **Die Anführungszeichen sind nötig.** PowerShell 5.1 expandiert `$var` in
+> einem Argument wie `-DNETPLAY_COOP=$v` nicht zuverlässig und reicht den
+> literalen Text weiter. CMake schreibt dann `NETPLAY_COOP:BOOL=$v` in den
+> Cache und wertet das als *wahr* — der Schalter steht also heimlich auf `ON`.
+> Entweder das Argument quoten oder vorher zusammenbauen
+> (`$arg = "-DNETPLAY_COOP=" + $v`).
+
+### Nach dem Umschalten: Clean-Build
+
+```powershell
+& $cmake --build . --config Debug --clean-first
+```
+
+`NETPLAY_COOP` landet in `relive_config.h`, die von `AliveLibCommon` und damit
+von fast allem eingebunden wird. Ein *inkrementeller* Build nach dem Umschalten
+scheitert reproduzierbar mit
+
+```
+AliveLibAE.lib(Grid.obj) : fatal error LNK1103: Debuginformationen beschädigt
+                                                [Source\AliveDllAE\...]
+```
+
+Ursache sind die `copy_idb_pdb_*.cmake`-Schritte des Projekts, die PDB-Dateien
+zwischen Zielen kopieren; nach einer Teilneukompilierung passen Objekt und PDB
+nicht mehr zusammen. Es ist **kein** Codefehler — ein Clean-Build ist grün.
+Betroffen sind die Targets `AliveDllAE` und `AliveDllAO`, die auf Windows über
+`if (WIN32 AND NOT MINGW)` immer mitgebaut werden.
+
+> Die Meldung lautet `: fatal error`, nicht `: error`. Wer das Build-Log nach
+> `": error"` durchsucht, findet sie nicht und hält den Build für grün,
+> obwohl er mit Code 1 endete.
 
 ## 4. Bauen
 
