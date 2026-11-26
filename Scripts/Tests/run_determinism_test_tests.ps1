@@ -60,10 +60,12 @@ Test-Case -Name 'Rng-Desync ergibt 1' `
           -ScriptArgs @('-LogPath', (Join-Path $fx 'rng_desync.log')) `
           -ExpectedExit 1
 
-# Review Focus 1: ValidateObjectStates() loggt nur und bricht NICHT ab. Haette
-# das Skript bloss den Exit-Code von relive.exe geprueft, waere dieser Fall als
-# bestanden durchgegangen.
-Test-Case -Name 'Field-Desync ergibt 1 (loggt nur, bricht nicht ab)' `
+# Review Focus 1: Die Spec nahm an, ValidateObjectStates() logge bloss und
+# laufe weiter. Nachgelesen stimmt das nur mit "-ignore_desyncs"; sonst folgt
+# ALIVE_FATAL (BaseGameAutoPlayer.cpp:279) - und damit ein modaler Dialog,
+# hinter dem der Exit-Code auf einen Klick wartet. Entschieden wird so oder so
+# am Log, nicht am Exit-Code.
+Test-Case -Name 'Field-Desync ergibt 1' `
           -ScriptArgs @('-LogPath', (Join-Path $fx 'field_desync.log')) `
           -ExpectedExit 1
 
@@ -73,6 +75,25 @@ Test-Case -Name 'Field-Desync benennt die betroffene Zeile' `
           -ScriptArgs @('-LogPath', (Join-Path $fx 'field_desync.log')) `
           -ExpectedExit 1 `
           -MustContain 'field_A8_xpos'
+
+# Diese beiden Meldungen aus Player::ValidateObjectStates (AO/GameAutoPlayer.cpp
+# :104 und :131) enthalten die Zeichenfolge "de-sync" NICHT. Ein Muster allein
+# auf "de-sync" haette diese Desyncs nicht als solche gemeldet.
+Test-Case -Name 'abweichende Objektanzahl ergibt 1 (ohne "de-sync" im Text)' `
+          -ScriptArgs @('-LogPath', (Join-Path $fx 'anzahl_desync.log'), '-RequirePlaybackOf', 'stufe1.rec') `
+          -ExpectedExit 1 `
+          -MustContain 'objects but expected'
+
+Test-Case -Name 'abweichender Objekttyp ergibt 1 (ohne "de-sync" im Text)' `
+          -ScriptArgs @('-LogPath', (Join-Path $fx 'typ_desync.log'), '-RequirePlaybackOf', 'stufe1.rec') `
+          -ExpectedExit 1 `
+          -MustContain 'type but expected'
+
+# In AO heissen die Felder "xpos"/"ypos", nicht "field_A8_xpos" wie in AE.
+Test-Case -Name 'AO-Feldname "xpos" wird als Desync erkannt' `
+          -ScriptArgs @('-LogPath', (Join-Path $fx 'feld_desync_ao.log'), '-RequirePlaybackOf', 'stufe1.rec') `
+          -ExpectedExit 1 `
+          -MustContain 'Field xpos de-synced'
 
 # "Messung ungueltig" muss von "bestanden" unterscheidbar sein, sonst zaehlt
 # eine fehlgeschlagene Messung als Erfolg.

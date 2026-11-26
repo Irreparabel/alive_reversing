@@ -6,15 +6,30 @@
     Spielt eine mit "relive.exe -record=<datei>" erzeugte Aufzeichnung ab und
     stellt fest, ob die Engine dabei auseinanderlaeuft.
 
-    Die Engine meldet Desyncs auf zwei verschiedenen Wegen:
-      * BaseGameAutoPlayer::Rng()      ruft ALIVE_FATAL -> abort(). Der Prozess
-                                       endet mit einem Fehlercode.
-      * BasePlayer::ValidField()       LOGGT nur ("Field <name> de-synced") und
-                                       laeuft weiter. Der Exit-Code bleibt 0.
+    Die Engine stellt einen Desync an drei Stellen fest, und keine davon
+    schreibt den entscheidenden Satz so ins Log, dass ein einzelnes Muster
+    genuegt:
 
-    Deshalb wird NICHT der Exit-Code von relive.exe als Kriterium benutzt,
-    sondern die Logdatei. Ein Skript, das bloss den Exit-Code prueft, meldet
-    einen ValidateObjectStates-Desync als "bestanden".
+      * BaseGameAutoPlayer::Rng()   loggt "Rng de-sync! Expected x but got y"
+                                    und ruft dann ALIVE_FATAL.
+      * BasePlayer::ValidField()    loggt "Field <name> de-synced" - in AO mit
+                                    Namen wie "xpos", nicht "field_A8_xpos".
+      * Player::ValidateObjectStates() loggt bei abweichender Objektanzahl
+                                    "Got x objects but expected y" und bei
+                                    abweichendem Typ "Got x type but expected
+                                    y". Diese beiden Meldungen enthalten die
+                                    Zeichenfolge "de-sync" NICHT.
+
+    Alle drei fuehren anschliessend zu ALIVE_FATAL, solange nicht
+    "-ignore_desyncs" gesetzt ist (BaseGameAutoPlayer.cpp:279). Die Spec
+    behauptete, ValidateObjectStates logge bloss und laufe weiter - das gilt
+    nur mit diesem Schalter.
+
+    Der Exit-Code von relive.exe taugt trotzdem nicht als Kriterium: ALIVE_FATAL
+    zeigt zuerst eine modale Messagebox, der Prozess bleibt also stehen und
+    liefert ueberhaupt keinen Code, bis jemand klickt. Entschieden wird
+    deshalb anhand der Logdatei; der Exit-Code kann einen Lauf nur
+    entwerten, nie bestaetigen.
 
     Umgekehrt genuegt "keine Desync-Zeile im Log" aber auch nicht: lief das
     Replay nie an, ist das Log ebenfalls sauber. Darum wird ein positiver
@@ -106,9 +121,17 @@ $EXIT_OK      = 0
 $EXIT_DESYNC  = 1
 $EXIT_INVALID = 2
 
-# Beide Formulierungen der Engine sind abgedeckt: "Rng de-sync!" und
-# "Field <name> de-synced" enthalten beide "de-sync".
-$DESYNC_PATTERN = 'de-sync'
+# Alle Formulierungen, mit denen die Engine einen Desync ins Log schreibt.
+# "de-sync" allein genuegt nicht: die Meldungen aus
+# Player::ValidateObjectStates() (AO/GameAutoPlayer.cpp:104 und 131) enthalten
+# die Zeichenfolge nicht. Ohne sie wuerde ein Desync, der sich an der
+# Objektanzahl oder am Objekttyp zeigt, nicht als Desync gemeldet, sondern als
+# Zeitueberschreitung - der Dialog von ALIVE_FATAL steht dann im Weg.
+$DESYNC_PATTERNS = @(
+    'de-sync',              # "Rng de-sync!" und "Field <name> de-synced"
+    'objects but expected', # abweichende Objektanzahl
+    'type but expected'     # abweichender Objekttyp
+)
 
 # BasePlayer::Init() loggt das, sobald die Aufzeichnung geoeffnet ist.
 $PLAYBACK_MARKER = 'Playing from'
@@ -151,19 +174,6 @@ function Write-Invalid {
 # ---------------------------------------------------------------------------
 
 if ($PSCmdlet.ParameterSetName -eq 'Run') {
-
-    # -----------------------------------------------------------------------
-    # Kein zweites relive.exe. Einmal passiert: waehrend der Messung lief noch
-    # eine Aufzeichnungssitzung, hat weiter in dieselbe .rec-Datei geschrieben
-    # (von 1,8 auf 4,5 MB) und in dieselbe Logdatei geloggt. Das Replay las
-    # eine wachsende Datei, die Logzeilen zweier Prozesse lagen gemischt vor -
-    # und der Lauf wurde als "kein Desync" gemeldet.
-    # -----------------------------------------------------------------------
-    $running = @(Get-Process -Name 'relive' -ErrorAction SilentlyContinue)
-    if ($running.Count -gt 0) {
-        Write-Invalid "Es laeuft bereits relive.exe (PID $($running.Id -join ', ')). Zwei Instanzen teilen sich Logdatei und Aufzeichnung; die Messung waere nicht zuzuordnen. Erst das laufende Spiel beenden."
-        exit $EXIT_INVALID
-    }
 
     if (-not (Test-Path -LiteralPath $ReplayFile -PathType Leaf)) {
         Write-Invalid "Aufzeichnung nicht gefunden: $ReplayFile"
@@ -221,6 +231,23 @@ if ($PSCmdlet.ParameterSetName -eq 'Run') {
         exit $EXIT_INVALID
     }
 
+    # -----------------------------------------------------------------------
+    # Kein zweites relive.exe. Einmal passiert: waehrend der Messung lief noch
+    # eine Aufzeichnungssitzung, hat weiter in dieselbe .rec-Datei geschrieben
+    # (von 1,8 auf 4,5 MB) und in dieselbe Logdatei geloggt. Das Replay las
+    # eine wachsende Datei, die Logzeilen zweier Prozesse lagen gemischt vor -
+    # und der Lauf wurde als "kein Desync" gemeldet.
+    #
+    # Die Pruefung steht absichtlich hier, direkt vor dem Start, und nicht vor
+    # der Argumentpruefung: ein falsches Argument soll auch dann als solches
+    # gemeldet werden, wenn gerade ein Spiel laeuft.
+    # -----------------------------------------------------------------------
+    $running = @(Get-Process -Name 'relive' -ErrorAction SilentlyContinue)
+    if ($running.Count -gt 0) {
+        Write-Invalid "Es laeuft bereits relive.exe (PID $($running.Id -join ', ')). Zwei Instanzen teilen sich Logdatei und Aufzeichnung; die Messung waere nicht zuzuordnen. Erst das laufende Spiel beenden."
+        exit $EXIT_INVALID
+    }
+
     $LogPath           = Join-Path $gameDirFull 'logs\myeasylog.log'
     $RequirePlaybackOf = $engineArg
 
@@ -246,21 +273,44 @@ if ($PSCmdlet.ParameterSetName -eq 'Run') {
     $proc = Start-Process -FilePath $exe -ArgumentList $gameArgs -WorkingDirectory $gameDirFull -PassThru
 
     # Nicht "-Wait": ALIVE_FATAL zeigt eine modale Messagebox, bevor abort()
-    # laeuft (Sys_common.cpp:10). Ein Rng-Desync wuerde die Messung sonst
-    # endlos haengen lassen, statt als Desync gemeldet zu werden.
-    try {
-        Wait-Process -Id $proc.Id -Timeout $TimeoutSeconds -ErrorAction Stop
-    }
-    catch {
-        $timedOut = $true
-        Write-Output "relive.exe laeuft nach $TimeoutSeconds s noch - wird beendet. Moeglicherweise steht ein ALIVE_FATAL-Dialog offen."
-        Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
-        Start-Sleep -Milliseconds 500
+    # laeuft (Sys_common.cpp:10). Der Prozess bleibt bei einem Desync also
+    # stehen, statt sich zu beenden. Deshalb wird waehrend des Laufs im Log
+    # mitgelesen: taucht dort eine Desync-Meldung auf, ist der Befund da und
+    # auf den Dialog zu warten bringt nichts mehr.
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+
+    while (-not $proc.HasExited) {
+
+        if ((Get-Date) -ge $deadline) {
+            $timedOut = $true
+            Write-Output "relive.exe laeuft nach $TimeoutSeconds s noch - wird beendet. Moeglicherweise steht ein ALIVE_FATAL-Dialog offen."
+            Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Milliseconds 500
+            break
+        }
+
+        Start-Sleep -Seconds 3
+
+        # Lesefehler sind hier zu erwarten, solange das Spiel schreibt, und
+        # kein Grund zum Abbruch - beim naechsten Durchlauf nochmal.
+        $peek = @()
+        try { $peek = @(Get-Content -LiteralPath $LogPath -ErrorAction Stop) } catch { }
+
+        if ($peek.Count -gt $SkipLogLines) {
+            $fresh = @($peek | Select-Object -Skip $SkipLogLines)
+            if (@($fresh | Select-String -Pattern $DESYNC_PATTERNS -SimpleMatch).Count -gt 0) {
+                Write-Output "Desync im Log erkannt - relive.exe wird beendet, statt auf den Klick in den ALIVE_FATAL-Dialog zu warten."
+                Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+                Start-Sleep -Milliseconds 500
+                break
+            }
+        }
     }
 
-    # Der Exit-Code wird protokolliert, aber NICHT als Kriterium benutzt -
-    # siehe Beschreibung oben.
-    if (-not $timedOut) {
+    # Den Exit-Code nur lesen, wenn sich der Prozess selbst beendet hat -
+    # sonst stammt er von uns. Er kann einen Lauf ohnehin nur entwerten,
+    # nie bestaetigen (siehe Beschreibung oben).
+    if ($proc.HasExited -and -not $timedOut) {
         $gameExit = $proc.ExitCode
         Write-Output "relive.exe beendet, Exit-Code $gameExit"
     }
@@ -306,7 +356,7 @@ if ($lines.Count -eq 0) {
 }
 
 # Desync zuerst: ein echter Befund wiegt schwerer als ein spaeterer Abbruch.
-$hits = @($lines | Select-String -Pattern $DESYNC_PATTERN -SimpleMatch)
+$hits = @($lines | Select-String -Pattern $DESYNC_PATTERNS -SimpleMatch)
 
 if ($hits.Count -gt 0) {
     Write-Output ""
