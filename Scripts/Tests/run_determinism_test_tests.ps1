@@ -112,6 +112,25 @@ Test-Case -Name 'Log ohne "Main exit" besteht (Quit ruft exit(0))' `
           -ScriptArgs @('-LogPath', (Join-Path $fx 'kein_main_exit.log'), '-RequirePlaybackOf', 'stufe1.rec') `
           -ExpectedExit 0
 
+# --- Zeilen aus frueheren Sitzungen ---
+# Die Logdatei wird angehaengt, nicht ersetzt, und ein anderer Prozess kann sie
+# halten - sie zu loeschen ist also keine verlaessliche Vorbereitung. Statt
+# dessen wird der Stand vor dem Lauf gemerkt. Beide Richtungen zaehlen: ein
+# alter Desync darf nicht als Befund gelten, und ein altes "Playing from" nicht
+# als Startnachweis.
+Test-Case -Name 'Desync aus frueherer Sitzung wird uebersprungen' `
+          -ScriptArgs @('-LogPath', (Join-Path $fx 'alte_sitzung_dann_sauber.log'), '-RequirePlaybackOf', 'stufe1.rec', '-SkipLogLines', '2') `
+          -ExpectedExit 0
+
+Test-Case -Name 'ohne Versatz wird derselbe Desync gefunden' `
+          -ScriptArgs @('-LogPath', (Join-Path $fx 'alte_sitzung_dann_sauber.log'), '-RequirePlaybackOf', 'stufe1.rec') `
+          -ExpectedExit 1
+
+# Ein Versatz bis ans Dateiende heisst: dieser Lauf hat nichts geloggt.
+Test-Case -Name 'keine neuen Logzeilen ergibt 2' `
+          -ScriptArgs @('-LogPath', (Join-Path $fx 'alte_sitzung_dann_sauber.log'), '-RequirePlaybackOf', 'stufe1.rec', '-SkipLogLines', '5') `
+          -ExpectedExit 2
+
 # --- Leerzeichen im Pfad ---
 # ExtractNamePairArgument() (BaseGameAutoPlayer.cpp:18) liest das Argument nach
 # "-play=" nur bis zum ersten Leerzeichen. Ein Pfad mit Leerzeichen kommt

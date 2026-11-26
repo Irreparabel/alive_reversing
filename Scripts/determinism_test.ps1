@@ -59,6 +59,12 @@
     Nur fuer die Tests: verlangt die Startnachweis-Zeile fuer diesen
     Dateinamen. Im normalen Lauf wird das intern gesetzt.
 
+.PARAMETER SkipLogLines
+    Nur fuer die Tests: ignoriert die ersten n Zeilen der Logdatei. Im
+    normalen Lauf wird das intern auf den Stand vor dem Spielstart gesetzt,
+    damit Meldungen aus frueheren Sitzungen nicht diesem Lauf zugeschrieben
+    werden.
+
 .OUTPUTS
     Exit-Code 0 = kein Desync festgestellt
     Exit-Code 1 = Desync festgestellt
@@ -90,7 +96,10 @@ param(
     [string] $LogPath,
 
     [Parameter(ParameterSetName = 'Analyze')]
-    [string] $RequirePlaybackOf
+    [string] $RequirePlaybackOf,
+
+    [Parameter(ParameterSetName = 'Analyze')]
+    [int] $SkipLogLines = 0
 )
 
 $EXIT_OK      = 0
@@ -142,6 +151,19 @@ function Write-Invalid {
 # ---------------------------------------------------------------------------
 
 if ($PSCmdlet.ParameterSetName -eq 'Run') {
+
+    # -----------------------------------------------------------------------
+    # Kein zweites relive.exe. Einmal passiert: waehrend der Messung lief noch
+    # eine Aufzeichnungssitzung, hat weiter in dieselbe .rec-Datei geschrieben
+    # (von 1,8 auf 4,5 MB) und in dieselbe Logdatei geloggt. Das Replay las
+    # eine wachsende Datei, die Logzeilen zweier Prozesse lagen gemischt vor -
+    # und der Lauf wurde als "kein Desync" gemeldet.
+    # -----------------------------------------------------------------------
+    $running = @(Get-Process -Name 'relive' -ErrorAction SilentlyContinue)
+    if ($running.Count -gt 0) {
+        Write-Invalid "Es laeuft bereits relive.exe (PID $($running.Id -join ', ')). Zwei Instanzen teilen sich Logdatei und Aufzeichnung; die Messung waere nicht zuzuordnen. Erst das laufende Spiel beenden."
+        exit $EXIT_INVALID
+    }
 
     if (-not (Test-Path -LiteralPath $ReplayFile -PathType Leaf)) {
         Write-Invalid "Aufzeichnung nicht gefunden: $ReplayFile"
@@ -202,10 +224,17 @@ if ($PSCmdlet.ParameterSetName -eq 'Run') {
     $LogPath           = Join-Path $gameDirFull 'logs\myeasylog.log'
     $RequirePlaybackOf = $engineArg
 
-    # Alte Logdatei entfernen. Sonst koennte ein Desync aus einem frueheren
-    # Lauf gefunden und diesem zugeschrieben werden.
-    if (Test-Path -LiteralPath $LogPath) {
-        Remove-Item -LiteralPath $LogPath -Force
+    # Stand der Logdatei vor dem Lauf merken, statt sie zu loeschen.
+    # EasyLogging++ haengt an, also ist alles ab dieser Zeile unser Lauf.
+    #
+    # Geloescht wurde hier vorher - mit "-Force" und ohne Pruefung. Haelt ein
+    # anderer Prozess die Datei, schlaegt das fehl, und der Lauf wurde dann
+    # gegen ein Log aus mehreren Sitzungen ausgewertet, ohne dass es auffiel.
+    # Der Versatz funktioniert auch bei gehaltener Datei.
+    $SkipLogLines = 0
+    if (Test-Path -LiteralPath $LogPath -PathType Leaf) {
+        $SkipLogLines = @(Get-Content -LiteralPath $LogPath).Count
+        Write-Output "Logdatei hat $SkipLogLines Zeilen aus frueheren Sitzungen; ausgewertet wird nur, was danach kommt."
     }
 
     $gameArgs = @("-play=$engineArg")
@@ -235,6 +264,15 @@ if ($PSCmdlet.ParameterSetName -eq 'Run') {
         $gameExit = $proc.ExitCode
         Write-Output "relive.exe beendet, Exit-Code $gameExit"
     }
+
+    # Die Aufzeichnung darf sich waehrend des Laufs nicht veraendert haben.
+    # Waechst sie, wird sie noch geschrieben - das Replay hat dann nur ein
+    # Anfangsstueck gelesen und die Messung sagt nichts ueber das Ganze.
+    $sizeAfter = (Get-Item -LiteralPath $replay).Length
+    if ($sizeAfter -ne $size) {
+        Write-Invalid "Die Aufzeichnung ist waehrend des Laufs von $size auf $sizeAfter Bytes gewachsen - sie wird noch geschrieben. Das Replay hat nur ein Anfangsstueck gelesen."
+        exit $EXIT_INVALID
+    }
 }
 
 # ---------------------------------------------------------------------------
@@ -246,17 +284,35 @@ if (-not (Test-Path -LiteralPath $LogPath -PathType Leaf)) {
     exit $EXIT_INVALID
 }
 
-$logText = Get-Content -LiteralPath $LogPath -Raw
-if ($null -eq $logText) { $logText = '' }
+# Nur die Zeilen dieses Laufs betrachten. Alles davor stammt aus frueheren
+# Sitzungen und darf diesem Lauf nicht zugeschrieben werden - in keine der
+# beiden Richtungen: ein alter Desync waere ein falscher Befund, ein altes
+# "Playing from" ein falscher Startnachweis.
+$allLines = @(Get-Content -LiteralPath $LogPath)
+
+if ($SkipLogLines -gt 0 -and $allLines.Count -lt $SkipLogLines) {
+    # Die Datei ist kuerzer als vorher: sie wurde ersetzt oder gekuerzt. Dann
+    # ist der Versatz bedeutungslos und es wird alles ausgewertet.
+    Write-Output "Hinweis: Logdatei ist kuerzer als vor dem Lauf, der Versatz wird verworfen."
+    $SkipLogLines = 0
+}
+
+$lines   = if ($SkipLogLines -gt 0) { @($allLines | Select-Object -Skip $SkipLogLines) } else { $allLines }
+$logText = $lines -join "`n"
+
+if ($lines.Count -eq 0) {
+    Write-Invalid "Die Logdatei hat durch diesen Lauf keine einzige Zeile dazubekommen ($LogPath). Das Spiel hat nicht geloggt - gemessen wurde nichts."
+    exit $EXIT_INVALID
+}
 
 # Desync zuerst: ein echter Befund wiegt schwerer als ein spaeterer Abbruch.
-$hits = Select-String -LiteralPath $LogPath -Pattern $DESYNC_PATTERN -SimpleMatch
+$hits = @($lines | Select-String -Pattern $DESYNC_PATTERN -SimpleMatch)
 
-if ($hits) {
+if ($hits.Count -gt 0) {
     Write-Output ""
     Write-Output "DESYNC festgestellt - $($hits.Count) Treffer:"
     foreach ($h in $hits) {
-        Write-Output "  Zeile $($h.LineNumber): $($h.Line.Trim())"
+        Write-Output "  $($h.Line.Trim())"
     }
     exit $EXIT_DESYNC
 }
