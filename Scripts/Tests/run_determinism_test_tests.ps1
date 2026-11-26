@@ -95,10 +95,21 @@ Test-Case -Name 'sauberes Log ohne Startnachweis ergibt 2' `
 
 # Ein Replay, das mitten im Strom abbricht, hinterlaesst keine Desync-Zeile.
 # Das ist kein Desync - aber auch keine gueltige Messung.
+# Der Text von ALIVE_FATAL landet NIE im Log (Sys_common.cpp:10 zeigt nur eine
+# Messagebox und ruft abort()) - am echten Binary nachgeprueft. Erkennbar ist
+# ein Abbruch nur an der LOG_ERROR-Zeile, die ihm vorausgeht.
 Test-Case -Name 'abgebrochenes Replay ergibt 2, nicht 0' `
           -ScriptArgs @('-LogPath', (Join-Path $fx 'abbruch_typ.log'), '-RequirePlaybackOf', 'stufe1.rec') `
           -ExpectedExit 2 `
-          -MustContain 'Wrong record type'
+          -MustContain 'ValidateNextTypeIs'
+
+# AO/WinMain.cpp:97 loggt "Main exit" nur, wenn Game_Main regulaer
+# zurueckkommt. Fehlt die Zeile, ist das Replay nicht zu Ende gekommen -
+# und ein Log ohne Desync-Zeile sagt dann nichts aus.
+Test-Case -Name 'Log ohne Abschlussmarker ergibt 2' `
+          -ScriptArgs @('-LogPath', (Join-Path $fx 'kein_main_exit.log'), '-RequirePlaybackOf', 'stufe1.rec') `
+          -ExpectedExit 2 `
+          -MustContain 'Main exit'
 
 # --- Leerzeichen im Pfad ---
 # ExtractNamePairArgument() (BaseGameAutoPlayer.cpp:18) liest das Argument nach

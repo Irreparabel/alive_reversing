@@ -42,6 +42,15 @@
     durch und sieht wie ein Erfolg aus, obwohl fast nichts geprueft wurde.
     Eine zu kleine Datei gilt daher als ungueltige Messung, nicht als Erfolg.
 
+.PARAMETER TimeoutSeconds
+    Obergrenze fuer die Laufzeit von relive.exe. Notwendig, weil ALIVE_FATAL
+    (Source/AliveLibCommon/Sys_common.cpp:10) zuerst eine MODALE Messagebox
+    zeigt und erst danach abort() ruft. Ein Rng-Desync laesst das Spiel also
+    in einem Dialog stehen, auf den niemand klickt - ohne Timeout wartet
+    diese Messung endlos. Laeuft die Zeit ab, wird der Prozess beendet und
+    das Log trotzdem ausgewertet: steht dort ein Desync, ist der Befund
+    gueltig; steht keiner, war es ein Haenger und die Messung ist ungueltig.
+
 .PARAMETER LogPath
     Nur fuer die Tests: ueberspringt den Spielstart und analysiert eine
     vorhandene Logdatei.
@@ -74,6 +83,9 @@ param(
     [Parameter(ParameterSetName = 'Run')]
     [int] $MinRecordBytes = 4096,
 
+    [Parameter(ParameterSetName = 'Run')]
+    [int] $TimeoutSeconds = 900,
+
     [Parameter(Mandatory = $true, ParameterSetName = 'Analyze')]
     [string] $LogPath,
 
@@ -92,14 +104,29 @@ $DESYNC_PATTERN = 'de-sync'
 # BasePlayer::Init() loggt das, sobald die Aufzeichnung geoeffnet ist.
 $PLAYBACK_MARKER = 'Playing from'
 
-# Meldungen, die bedeuten: das Replay ist nicht angelaufen oder unterwegs
-# abgebrochen. Kein Desync - aber auch kein bestandener Test.
+# AO/WinMain.cpp:97 loggt "Main exit", wenn Game_Main_450050() regulaer
+# zurueckkommt. Bricht ALIVE_FATAL ab, fehlt die Zeile. In AO gibt es keinen
+# ::exit()-Aufruf, ein regulaeres Spielende laeuft also durch diesen Pfad.
+$CLEAN_EXIT_MARKER = 'Main exit'
+
+# Meldungen, die ein abgebrochenes Replay anzeigen.
+#
+# WICHTIG: Der Text von ALIVE_FATAL selbst landet NIE im Log - das Makro
+# (Sys_common.cpp:10) zeigt nur eine Messagebox und ruft abort(). Am echten
+# Binary nachgeprueft: bei einer unbrauchbaren Aufzeichnung endet das Log
+# unmittelbar nach "Playing from <datei>", ohne jede Fehlerzeile. Nach
+# "File version too old" oder "Wrong record type" zu suchen, waere also
+# wirkungslos gewesen.
+#
+# Was tatsaechlich im Log steht, sind die LOG_ERROR-Zeilen, die manchen
+# Fatals vorausgehen - etwa aus BasePlayer::ValidateNextTypeIs. Der
+# Funktionsname steht in jeder Logzeile, deshalb genuegt er als Muster.
 $FATAL_PATTERNS = @(
-    'open play back file for reading',
-    'File version too old, new or corrupted data',
-    'Wrong record type',
-    'Read U32 failed'
+    'ValidateNextTypeIs'
 )
+
+$timedOut  = $false
+$gameExit  = $null
 
 function Write-Invalid {
     param([string] $Reason)
@@ -184,11 +211,27 @@ if ($PSCmdlet.ParameterSetName -eq 'Run') {
     Write-Output "Starte: relive.exe $($gameArgs -join ' ')"
     Write-Output "        in $gameDirFull"
 
-    $proc = Start-Process -FilePath $exe -ArgumentList $gameArgs -WorkingDirectory $gameDirFull -PassThru -Wait
+    $proc = Start-Process -FilePath $exe -ArgumentList $gameArgs -WorkingDirectory $gameDirFull -PassThru
+
+    # Nicht "-Wait": ALIVE_FATAL zeigt eine modale Messagebox, bevor abort()
+    # laeuft (Sys_common.cpp:10). Ein Rng-Desync wuerde die Messung sonst
+    # endlos haengen lassen, statt als Desync gemeldet zu werden.
+    try {
+        Wait-Process -Id $proc.Id -Timeout $TimeoutSeconds -ErrorAction Stop
+    }
+    catch {
+        $timedOut = $true
+        Write-Output "relive.exe laeuft nach $TimeoutSeconds s noch - wird beendet. Moeglicherweise steht ein ALIVE_FATAL-Dialog offen."
+        Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Milliseconds 500
+    }
 
     # Der Exit-Code wird protokolliert, aber NICHT als Kriterium benutzt -
     # siehe Beschreibung oben.
-    Write-Output "relive.exe beendet, Exit-Code $($proc.ExitCode)"
+    if (-not $timedOut) {
+        $gameExit = $proc.ExitCode
+        Write-Output "relive.exe beendet, Exit-Code $gameExit"
+    }
 }
 
 # ---------------------------------------------------------------------------
@@ -215,6 +258,31 @@ if ($hits) {
     exit $EXIT_DESYNC
 }
 
+# Ab hier sind alle Befunde "ungueltig" (Exit 2). Die Reihenfolge bestimmt
+# nur, welche Begruendung ausgegeben wird - die konkreteste zuerst.
+
+# Abbruchmeldungen: kein Desync, aber auch keine gueltige Messung.
+foreach ($pattern in $FATAL_PATTERNS) {
+    if ($logText -match [regex]::Escape($pattern)) {
+        Write-Invalid "Das Replay ist abgebrochen: '$pattern' steht im Log ($LogPath)."
+        exit $EXIT_INVALID
+    }
+}
+
+# Zeitueberschreitung: stand oben ein Desync im Log, ist der Befund gueltig
+# und ein haengender Dialog war nur dessen Folge - deshalb erst hier.
+if ($timedOut) {
+    Write-Invalid "relive.exe lief nach $TimeoutSeconds s noch und wurde beendet, ohne dass ein Desync oder ein Abbruch im Log steht. Der Lauf ist nicht zu Ende gekommen."
+    exit $EXIT_INVALID
+}
+
+# Ein Fehlercode taugt nicht als Nachweis fuer "bestanden", wohl aber als
+# Nachweis fuer "abgebrochen": abort() nach ALIVE_FATAL liefert einen.
+if ($null -ne $gameExit -and $gameExit -ne 0) {
+    Write-Invalid "relive.exe endete mit Exit-Code $gameExit, ohne dass ein Desync im Log steht. Der Lauf ist abgebrochen."
+    exit $EXIT_INVALID
+}
+
 # Positiver Startnachweis: ohne ihn ist ein sauberes Log bedeutungslos.
 if ($RequirePlaybackOf) {
     $expected = "$PLAYBACK_MARKER $RequirePlaybackOf"
@@ -222,12 +290,10 @@ if ($RequirePlaybackOf) {
         Write-Invalid "Kein Nachweis, dass das Replay angelaufen ist - die Zeile '$expected' fehlt im Log ($LogPath). Ein sauberes Log ohne gelaufenes Replay ist kein bestandener Test."
         exit $EXIT_INVALID
     }
-}
 
-# Abbruchmeldungen: kein Desync, aber auch keine gueltige Messung.
-foreach ($pattern in $FATAL_PATTERNS) {
-    if ($logText -match [regex]::Escape($pattern)) {
-        Write-Invalid "Das Replay ist abgebrochen: '$pattern' steht im Log ($LogPath)."
+    # Abschlussnachweis. Bricht die Engine ab, fehlt diese Zeile.
+    if ($logText -notmatch [regex]::Escape($CLEAN_EXIT_MARKER)) {
+        Write-Invalid "Das Replay ist nicht regulaer zu Ende gekommen - die Zeile '$CLEAN_EXIT_MARKER' (AO/WinMain.cpp:97) fehlt im Log ($LogPath). Entweder wurde abgebrochen, oder das Spiel wurde hart beendet statt ueber das Menue."
         exit $EXIT_INVALID
     }
 }
