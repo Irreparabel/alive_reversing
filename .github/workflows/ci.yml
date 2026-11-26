@@ -20,6 +20,14 @@ jobs:
         include:
           - os: windows-2022
             name: Windows32
+            coop: 'OFF'
+          # NETPLAY_COOP ist standardmaessig OFF, die Entwicklungsbuilds laufen
+          # aber dauernd mit ON. Ohne einen Job, der BEIDE Pfade baut, bemerkt
+          # niemand, wenn der OFF-Pfad zerbricht - und genau der ist das
+          # Versprechen, dass das Spiel weiter alleine spielbar bleibt.
+          - os: windows-2022
+            name: Windows32-Coop
+            coop: 'ON'
           - os: windows-2022
             name: Windows64
           - os: ubuntu-26.04
@@ -40,15 +48,17 @@ jobs:
         7z x SDL3.zip
 
     # ======================================
-    #      Windows32
+    #      Windows32 (NETPLAY_COOP OFF und ON)
     # ======================================
 
+    # Ein Schritt fuer beide Varianten: der Schalter kommt aus matrix.coop,
+    # damit die Build-Schritte nicht verdoppelt werden muessen.
     - name: 'Windows32: Build'
-      if: matrix.name == 'Windows32'
+      if: startsWith(matrix.name, 'Windows32')
       run: |
         mkdir build
         cd build
-        cmake .. -G"Visual Studio 17 2022" -DSDL3_DIR="$env:GITHUB_WORKSPACE\SDL3-3.4.14\cmake" -A Win32 -DCI_PROVIDER="GitHub" -DBUILD_NUMBER="$env:GITHUB_RUN_NUMBER"
+        cmake .. -G"Visual Studio 17 2022" -DSDL3_DIR="$env:GITHUB_WORKSPACE\SDL3-3.4.14\cmake" -A Win32 -DCI_PROVIDER="GitHub" -DBUILD_NUMBER="$env:GITHUB_RUN_NUMBER" -DNETPLAY_COOP=${{ matrix.coop }}
         cmake --build . --config $env:CONFIGURATION
         cpack -G ZIP -C $env:CONFIGURATION
 
@@ -100,6 +110,19 @@ jobs:
     #    cd build
     #    cmake .. -G"Unix Makefiles" -DCMAKE_BUILD_TYPE=$CONFIGURATION -DCI_PROVIDER="GitHub" -DBUILD_NUMBER=$GITHUB_RUN_NUMBER
     #    make -j4
+
+    # ======================================
+    #      Tests
+    # ======================================
+
+    # enable_testing() steht in CMakeLists.txt; ohne das erzeugt CMake keine
+    # CTestTestfile.cmake und ctest findet die vorhandenen add_test-Eintraege
+    # nicht.
+    - name: 'Tests'
+      if: runner.os == 'Windows'
+      run: |
+        cd build
+        ctest -C $env:CONFIGURATION --output-on-failure
 
     # ======================================
     #      Artifacts

@@ -90,6 +90,26 @@ mitgebaut, damit der Einzelspielermodus nicht unbemerkt zerbricht.
 > Entweder das Argument quoten oder vorher zusammenbauen
 > (`$arg = "-DNETPLAY_COOP=" + $v`).
 
+### Den Schalter prüfen: erst nach dem Bauen
+
+`Source/AliveLibCommon/relive_config.h` wird **nicht** beim Konfigurieren
+geschrieben, sondern zur Buildzeit vom Target `UpdateConfigHeader`
+(`CMakeLists.txt:34`). Direkt nach `cmake ..` steht dort deshalb noch der Wert
+des *vorherigen* Builds:
+
+```powershell
+& $cmake .. "-DNETPLAY_COOP=ON"
+Select-String ..\Source\AliveLibCommon\relive_config.h -Pattern "define NETPLAY_COOP"
+#   -> #define NETPLAY_COOP 0        ... der alte Wert, nicht der eingestellte
+```
+
+Das sieht aus, als hätte der Schalter nicht gegriffen, und ist eine Falle: wer
+hier prüft, zieht den falschen Schluss. Der Wert ist **nach** dem Build
+korrekt. Die Reihenfolge ist trotzdem verlässlich — `AliveLibCommon` hängt von
+`UpdateConfigHeader` ab (`CMakeLists.txt:141`) und alle übrigen Ziele über
+`target_link_libraries` von `AliveLibCommon`, der Header ist also vor jeder
+Übersetzungseinheit aktuell, die ihn einbindet.
+
 ### Nach dem Umschalten: Clean-Build
 
 ```powershell
