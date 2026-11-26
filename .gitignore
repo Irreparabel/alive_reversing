@@ -16,3 +16,10 @@ Source/AliveLibCommon/relive_config.h
 Scripts/Hex2Bits.py
 
 /Source/AliveExe/resource.aps
+
+SDL3-*/
+SDL3.zip
+
+# docs/BUILD.md wird von **/build* erfasst (Git vergleicht auf Windows
+# case-insensitiv). Gegenregel, damit die Build-Anleitung versioniert wird.
+!docs/BUILD.md
