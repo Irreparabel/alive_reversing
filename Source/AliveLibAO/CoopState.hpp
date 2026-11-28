@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../AliveLibCommon/Netplay/CoopPlayers.hpp"
+#include "FixedPoint.hpp"
 
 namespace AO {
 
@@ -13,5 +14,35 @@ struct CoopState final
 };
 
 CoopState& Coop();
+
+// COOP: Erzeugt den zweiten Abe, registriert ihn auf Slot 1 mit Pad-Index 1 und liefert ihn.
+// Liefert nullptr, wenn Slot 1 belegt ist (die Aufrufstelle behandelt das als "schon vorhanden").
+// Slot 0 muss vorher belegt sein, sonst nimmt Register() den ersten freien Slot.
+Abe* CoopSpawnSecondHero(FP xpos, FP ypos);
+
+// COOP: Registriert den ersten Abe auf Slot 0 mit Pad-Index 0 und erzeugt danach den zweiten
+// Abe um den festen X-Versatz neben (xpos, ypos).
+void CoopSetUpHeroes(Abe* pFirstHero, FP xpos, FP ypos);
+
+// COOP: Faerbt Abe 2 waehrend seines Renders ein. field_10_anim.field_8_r/g/b taugen dafuer nicht,
+// weil BaseAnimatedWithPhysicsGameObject::VRender sie jedes Bild aus field_C0_r/C2_g/C4_b neu setzt;
+// die Level-Tints (SetTint_418750) schreiben dieselben Felder bei Levelwechsel neu.
+// Deshalb: Felder fuer die Dauer des Renders absenken und danach wiederherstellen.
+class CoopHeroTintScope final
+{
+public:
+    explicit CoopHeroTintScope(Abe& abe);
+    ~CoopHeroTintScope();
+
+    CoopHeroTintScope(const CoopHeroTintScope&) = delete;
+    CoopHeroTintScope& operator=(const CoopHeroTintScope&) = delete;
+
+private:
+    Abe& mAbe;
+    bool mApplied = false;
+    s16 mR = 0;
+    s16 mG = 0;
+    s16 mB = 0;
+};
 
 } // namespace AO

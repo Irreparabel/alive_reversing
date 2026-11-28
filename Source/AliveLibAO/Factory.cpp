@@ -1,5 +1,8 @@
 #include "stdafx_ao.h"
 #include "Factory.hpp"
+#if NETPLAY_COOP
+#include "CoopState.hpp" // COOP:
+#endif
 #include "Function.hpp"
 #include "GasCountDown.hpp"
 #include "ResourceManager.hpp"
@@ -1123,6 +1126,10 @@ EXPORT void Factory_AbeStart_486050(Path_TLV* pTlv, Map* /*pMap*/, TlvItemInfoUn
                 sActiveHero_507678->ctor_420770(55888, 85, 57, 55);
                 sActiveHero_507678->field_A8_xpos = FP_FromInteger(pTlv->field_10_top_left.field_0_x + 12);
                 sActiveHero_507678->field_AC_ypos = FP_FromInteger(pTlv->field_10_top_left.field_2_y);
+#if NETPLAY_COOP
+                // COOP: Abe 1 auf Slot 0 / Pad 0, Abe 2 versetzt neben dem einzigen AbeStart (gAttract ist oben schon ausgeschlossen)
+                CoopSetUpHeroes(sActiveHero_507678, sActiveHero_507678->field_A8_xpos, sActiveHero_507678->field_AC_ypos);
+#endif
             }
         }
     }

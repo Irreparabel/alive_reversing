@@ -59,6 +59,9 @@
 #include "Sys_common.hpp"
 
 #include "TestAnimation.hpp"
+#if NETPLAY_COOP
+#include "CoopState.hpp" // COOP:
+#endif
 
 namespace AO {
 
@@ -1029,6 +1032,10 @@ BaseGameObject* Abe::dtor_420C80()
 {
     SetVTable(this, 0x4BB158);
 
+#if NETPLAY_COOP
+    Coop().mPlayers.Unregister(this); // COOP: kein dangling Zeiger in der Spielertabelle (Neustart, Spielende)
+#endif
+
     MusicController::ClearObject(this);
 
     SND_Seq_Stop_477A60(SeqId::eMudokonChant1_11);
@@ -1447,6 +1454,10 @@ void Abe::vUpdate_41FDB0()
 
 void Abe::vRender_420F30(PrimHeader** ppOt)
 {
+#if NETPLAY_COOP
+    CoopHeroTintScope coopTint(*this); // COOP: Abe 2 einfaerben, Felder werden am Funktionsende wiederhergestellt
+#endif
+
     // When in death shrivel don't reset scale else can't shrivel into a black blob
     if (!(field_2A8_flags.Get(Flags_2A8::e2A8_Bit6_bShrivel)))
     {

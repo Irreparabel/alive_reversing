@@ -25,8 +25,16 @@
 #include "Sound.hpp"
 #include "Particle.hpp"
 #include "../AliveLibAE/Io.hpp"
+#if NETPLAY_COOP
+#include "CoopState.hpp" // COOP:
+#endif
 
 namespace AO {
+
+#if NETPLAY_COOP
+// COOP: in SaveGame.cpp definiert, in keinem Header deklariert
+ALIVE_VAR_EXTERN(SaveData, gSaveBuffer_505668);
+#endif
 
 const AnimId buttonAnimIds_4BB1B8[4] = {
     AnimId::MenuHighlight_Circle,
@@ -2156,6 +2164,11 @@ void Menu::NewGameStart_47B9C0()
             sActiveHero_507678->field_A8_xpos = FP_FromInteger(1378);
             sActiveHero_507678->field_AC_ypos = FP_FromInteger(83);
         }
+
+#if NETPLAY_COOP
+        // COOP: Abe 1 auf Slot 0 / Pad 0, Abe 2 daneben. Nur im Else-Zweig von gAttract_507698: die Demos spielen eine Aufzeichnung fuer einen Helden.
+        CoopSetUpHeroes(sActiveHero_507678, sActiveHero_507678->field_A8_xpos, sActiveHero_507678->field_AC_ypos);
+#endif
     }
     field_6_flags.Set(BaseGameObject::eDead_Bit3);
 }
@@ -3474,6 +3487,13 @@ void Menu::LoadSave_Update_47DB40()
         field_1D0_fn_render = &Menu::SaveLoadFailed_Render_47DCF0;
         sActiveHero_507678->field_6_flags.Set(Options::eDead_Bit3);
     }
+#if NETPLAY_COOP
+    else if (!gAttract_507698)
+    {
+        // COOP: Abe 1s Position setzt erst Motion_62 aus dem Spielstand; hier steht sie schon im geladenen Puffer.
+        CoopSetUpHeroes(sActiveHero_507678, FP_FromInteger(gSaveBuffer_505668.field_224_xpos), FP_FromInteger(static_cast<s32>(gSaveBuffer_505668.field_228_ypos)));
+    }
+#endif
 }
 
 void Menu::SaveLoadFailed_Update_47DCD0()
