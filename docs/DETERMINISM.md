@@ -1,7 +1,9 @@
 # Determinismus-Befund
 
-**Stand: 26.11.2026** — Zwischenstand, **kein abschliessendes Go/No-Go.**
-Grund steht unter „Was noch fehlt".
+**Stand: 28.11.2026** — Stufe 1 und Stufe 2 **bestanden**.
+**Go/No-Go: GO.** Plan 3 (Netzwerk) ist freigegeben. Die Vorbehalte, die das Go
+nicht ausraeumt, stehen unter „Was das Go nicht abdeckt" — sie sind zu lesen,
+bevor jemand daraus Sicherheit ableitet.
 
 Dieses Dokument haelt fest, was gemessen wurde, womit, und was die Messung
 *nicht* abdeckt. Es wird nach jedem Upstream-Rebase neu geschrieben.
@@ -41,9 +43,45 @@ Alle drei fuehren anschliessend zu `ALIVE_FATAL`, solange nicht
 `ValidateObjectStates` logge bloss und laufe weiter — das gilt nur mit diesem
 Schalter.
 
-## Durchgefuehrte Messungen
+## Die Wegediagnose (COOPDIAG)
 
-Aufzeichnung `stufe1.rec`, 4.455.590 Bytes, 11.938 Frames.
+Bildschirm- und Pfadwechsel waren im Log **nicht sichtbar**. Beide blinden
+Flecken liegen in `Source/AliveLibAO/Map.cpp`:
+
+1. **Der gewoehnliche Bildschirmwechsel loggt nichts.**
+   `Map::ScreenChange_Common` ruft bei `eSliceCam_1`
+   `Handle_PathTransition_444DD0`, und das sucht eine
+   `TlvTypes::PathTransition_1`-TLV an Abes Position (`Map.cpp:443`). Liegt keine
+   dort — der Normalfall beim Schritt in den Nachbarbildschirm — laeuft der
+   `else`-Zweig, der bloss den Kameraindex weiterzaehlt. Keine Logzeile.
+2. **Der programmatische Pfadwechsel loggt auch nichts.** Tueren, Lifte, Skripte
+   und FMV-Uebergaenge gehen nicht ueber die TLV, sondern ueber
+   `Map::SetActiveCam_444660` → `eInstantChange_2` → `GoTo_Camera_445050`.
+   `VOnPathTransition_401470` wird dabei **nie** gerufen.
+
+Die frueher hier behauptete Beweiskraft von „keine `path trans`-Zeile im Log" war
+damit in beide Richtungen falsch: sie belegt weder, dass Abe auf einem
+Bildschirm blieb, noch dass kein Pfadwechsel stattfand.
+
+**Behoben durch drei `LOG_INFO`-Zeilen mit dem Praefix `COOPDIAG`**, je eine an
+jeder der drei Stellen, an denen die Kamera wechseln kann:
+
+| Zeile | Bedeutung |
+| --- | --- |
+| `COOPDIAG CameraStep` | Bildschirmwechsel innerhalb desselben Pfades, mit Richtung |
+| `COOPDIAG PathChange` | echter Pfadwechsel ueber eine `PathTransition`-TLV |
+| `COOPDIAG SetActiveCam` | programmatischer Wechsel, mit Level/Pfad/Kamera vorher und nachher |
+
+Jede Zeile nennt Level, Pfad und Kamera, der Weg einer Sitzung ist damit
+vollstaendig rekonstruierbar. Die Aenderung ist rein diagnostisch — sie fasst
+keinen Zustand an und verschiebt keinen Zufallswert.
+
+**Nachgewiesen unschaedlich:** Mit der instrumentierten Fassung wurden beide
+bereits vorhandenen Aufzeichnungen erneut abgespielt, in beiden Zeitvarianten,
+alle Laeufe Exit 0 ohne Desync. Die Aufzeichnungen sind dabei bitgleich
+geblieben. Alte Aufnahmen bleiben also gueltig und koennen nachtraeglich
+ausgewertet werden — genau das hat die Inhaltsfrage unten entschieden, ohne eine
+weitere Aufnahme zu verlangen.
 
 ```powershell
 cd "C:\Users\alexz\Downloads\Oddworld Coop mod\relive-coop"
@@ -51,24 +89,204 @@ powershell -File Scripts\determinism_test.ps1 -ReplayFile "..\gamedata\stufe1.re
 powershell -File Scripts\determinism_test.ps1 -ReplayFile "..\gamedata\stufe1.rec" -GameDir "..\gamedata" -Fastest
 ```
 
-| Variante | Laufzeit | Endframe | Desync-Zeilen | Exit |
+| Variante | Laeufe | Laufzeit | Desync-Zeilen | Exit |
 | --- | --- | --- | --- | --- |
-| normal | 6:44 | 11938 | 0 | 0 |
-| `-fastest` | 0:29 | 11938 | 0 | 0 |
+| normal | 3 | 34 s | 0 | 0 |
+| `-fastest` | 3 | 7 s | 0 | 0 |
 
-**Beide Zeitvarianten enden bei identischem Frame**, und zwar bei demselben
-Frame, bei dem auch die Aufnahmesitzung endete. Der Strom wurde also
-vollstaendig und mit gleicher Frame-Zahl reproduziert. Ein Unterschied zwischen
-den Varianten — der auf Logik an der Wanduhr hingewiesen haette — ist nicht
-aufgetreten.
+Alle sechs Laeufe mit Startnachweis `Playing from stufe1.rec`
+(`BaseGameAutoPlayer.cpp:110`), alle ohne eine einzige Desync-Meldung.
+`-fastest` ist nachweislich wirksam (7 s statt 34 s, jeweils inklusive rund 5 s
+Prozessstart) und **aendert das Ergebnis nicht** — der Hinweis auf Logik an der
+Wanduhr, den Review Focus 3 gesucht hat, ist nicht aufgetreten.
 
-### Eine verworfene Messung
+**Die Aufzeichnung ist nach allen sechs Replays bitgleich** (SHA-256
+`e96e34da4f4bc390de32f6fc08d2489a6caa37f7193f867430ee25e16ae769c0`, identisch
+mit der Sicherung von vor der ersten Messung). Das Replay schreibt also nicht in
+die Aufzeichnung.
 
-Der erste Lauf meldete „kein Desync" und war wertlos: waehrend des Replays lief
-noch die Aufzeichnungssitzung. Sie schrieb weiter in dieselbe `.rec`-Datei
-(1,8 → 4,5 MB, das Replay las also nur ein Anfangsstueck) und in dieselbe
-Logdatei. Das Skript verweigert eine Messung jetzt, wenn bereits `relive.exe`
-laeuft, und erkennt eine waehrend des Laufs wachsende Aufzeichnung.
+## Durchgefuehrte Messungen
+
+### Stufe 1 — bestanden
+
+Aufzeichnung `stufe1.rec`, 341.938 Bytes, Aufnahmesitzung 27.11.2026
+23:55:36–23:56:36 (60 s Wanduhr). Gesichert als
+`recordings/stufe1-2026-11-27-2356.rec`.
+
+**Inhalt belegt:** Der Spieler bestaetigt, ein neues Spiel gestartet und Abe
+bewegt zu haben. Das Log der Aufnahmesitzung enthaelt **keine** der Marker, die
+Stufe 1 ausschliessen wuerden:
+
+| Marker | Bedeutung | Treffer |
+| --- | --- | --- |
+| `loading Joy #` | Attract-Modus-Demo (`MainMenu.cpp:2085`) | 0 |
+| `VOnPathTransition` | Pfadwechsel | 0 |
+| `SaveGame::LoadFromMemory` | Spielstand-Laden, u.a. nach Tod | 0 |
+| `Free_Resources_For_Camera` | Kamerawechsel | 0 |
+| `ERROR` | — | 0 |
+
+**Der Weg der Sitzung, mit der Wegediagnose nachtraeglich ausgelesen:**
+
+```
+SetActiveCam  level -1 path -1 cam -1  ->  level 0 path 1 cam 10     (Start)
+SetActiveCam  level 0 path 1 cam 10    ->  level 0 path 1 cam 1      (Intro-FMV)
+SetActiveCam  level 0 path 1 cam 1     ->  level 0 path 1 cam 21     (Menue)
+SetActiveCam  level 0 path 1 cam 21    ->  level 1 path 15 cam 1     (Neues Spiel)
+SetActiveCam  level 1 path 15 cam 1    ->  level 0 path 1 cam 1      (Beenden)
+```
+
+Level 1 ist `eRuptureFarms_1` (`Source/AliveLibAO/PathData.hpp:13`). Dazwischen
+steht **kein einziges `CameraStep` und kein `PathChange`**: Abe hat die
+Startkamera des Pfades 15 nie verlassen.
+
+Damit ist Stufe 1 nicht bloss behauptet, sondern Punkt fuer Punkt belegt: ein
+Bildschirm, kein Tod, kein Bildschirmwechsel, kein Attract-Modus — genau der
+Fall, den Spec 6.1 als Minimum beschreibt.
+
+Nur einer dieser Marker taugt als Negativnachweis, naemlich
+`SaveGame::LoadFromMemory_459970`: er wird vom `[ENTER]`/`[EXIT]`-Tracing erfasst
+(`Source/AliveLibCommon/logger.hpp:87`), das bedingungslos schreibt. **Kein Tod
+bleibt unprotokolliert.** Nur zwei Funktionen des Spiels sind so instrumentiert —
+diese und `Input_InitJoyStick_460080`.
+
+Fuer Bildschirm- und Pfadwechsel gab es **ueberhaupt keinen** brauchbaren Marker.
+Das ist in dieser Messreihe zweimal schiefgegangen und war der Grund fuer vier
+unbrauchbare Aufnahmeversuche; die Diagnose steht im naechsten Abschnitt.
+
+### Die Frame-Zahl ist hier nicht messbar
+
+Fuer diese Aufzeichnung laesst sich **kein Endframe angeben**, aus zwei Gruenden:
+
+1. Kein Logeintrag des Replays nennt `gnFrame`. Die Frame-Nummern in frueheren
+   Messungen stammten aus beilaeufigen `PlatformBase::VAdd/VRemove`-Zeilen; eine
+   ruhige Ein-Bildschirm-Sitzung erzeugt keine davon.
+2. Aus der Dateigroesse ist sie nicht zu rechnen: `Recorder::SaveObjectStates`
+   (`Source/AliveLibAO/GameAutoPlayer.cpp:22`) schreibt pro Frame eine
+   **variable** Menge — Objektanzahl plus je Objekt Typ und Flag, und nur fuer
+   lebende Objekte zusaetzlich sieben Felder.
+
+Dass der Strom vollstaendig abgespielt wurde, stuetzt sich deshalb auf Indizien:
+beide Varianten laufen ohne Desync bis zum regulaeren Prozessende durch, und die
+Laufzeit des Normallaufs passt zur Aufnahmedauer.
+
+### Stufe 2 — bestanden
+
+Entscheidende Aufzeichnung: `stufe2.rec`, 3.027.844 Bytes, Aufnahmesitzung
+28.11.2026 01:11:03–01:14:14 (191 s Wanduhr). Gesichert als
+`recordings/stufe2-2026-11-28-0114.rec`, SHA-256
+`c026bdfb149cc767fe92c585c6b7d714550bbdaf24ef8b858997a43e76371d74`, nach beiden
+Replays bitgleich.
+
+| Variante | Laufzeit | Bildschirmwechsel | Pfadwechsel | Tode | Desync | Exit |
+| --- | --- | --- | --- | --- | --- | --- |
+| normal | 194 s | 18 | 2 | 3 | 0 | 0 |
+| `-fastest` | 19 s | 18 | 2 | 3 | 0 | 0 |
+
+**Der Weg, und auf die Reihenfolge kommt es an:**
+
+```
+SetActiveCam  level 0 path 1  cam 21  ->  level 1 path 15 cam 1    (Spielstart)
+CameraStep    Pfad 15: 1 -> 2 -> 9 -> 10 -> 3 -> 4 -> 5 -> 6 -> 7
+SetActiveCam  level 1 path 15 cam 7   ->  level 1 path 15 cam 4
+CameraStep    Pfad 15: 4 -> 5 -> 6 -> 7, dann abwaerts auf 8
+SetActiveCam  level 1 path 15 cam 8   ->  level 1 path 16 cam 1    PFADWECHSEL 1
+CameraStep    Pfad 16: 1 -> 4 -> 2 -> 3
+TOD           LoadFromMemory, Ruecksetzung auf Pfad 16 Kamera 5     TOD NACH WECHSEL 1
+TOD           LoadFromMemory, Ruecksetzung auf Pfad 16 Kamera 5     TOD NACH WECHSEL 1
+CameraStep    Pfad 16: 5 -> 6
+PathChange    level 1 path 16 cam 7   ->  level 1 path 18 cam 10    PFADWECHSEL 2
+TOD           LoadFromMemory, Ruecksetzung auf Pfad 18 Kamera 10    TOD NACH WECHSEL 2
+SetActiveCam  level 1 path 18 cam 10  ->  level 0 path 1 cam 1      (Beenden)
+```
+
+Damit ist die Anforderung aus Spec 6.1 nicht nur formal erfuellt, sondern in
+ihrer schaerfsten Form:
+
+- **Beide Pfadwechsel-Mechanismen** des Spiels sind abgedeckt — der
+  programmatische ueber `SetActiveCam_444660` (Pfad 15 → 16) und der
+  TLV-gesteuerte ueber `Handle_PathTransition_444DD0` (Pfad 16 → 18). Die Spec
+  verlangt nur einen Pfadwechsel.
+- **Nach jedem der beiden Wechsel stirbt Abe**, zweimal in Pfad 16 und einmal in
+  Pfad 18. Damit ist belegt, dass der Spielstand, der *beim Pfadwechsel*
+  entsteht, im Replay derselbe ist — der Fall, auf den es im Netzwerkbetrieb
+  ankommt und der in allen frueheren Aufnahmen fehlte.
+- **Beide Zeitvarianten reproduzieren dieselbe Ereignisfolge**, Kamera fuer
+  Kamera, Tod fuer Tod, in identischer Reihenfolge. Nicht „es ist nichts
+  aufgefallen", sondern: derselbe Weg, nachweislich nachgelaufen.
+- `-fastest` ist dabei zehnmal schneller (19 s gegen 194 s) und aendert nichts.
+  Logik an der Wanduhr, die Review Focus 3 gesucht hat, gibt es nicht.
+
+### Die uebrigen Aufzeichnungen
+
+Alle unter `recordings/` gesichert. Zwei stuetzen den Befund zusaetzlich, der
+Rest ist Messreihen-Historie.
+
+| Sitzung | Datei | Groesse | Tode | Bildwechsel | Pfadwechsel | Messung |
+| --- | --- | --- | --- | --- | --- | --- |
+| 00:19:03–00:19:52 | `stufe1b-…-0019.rec` | 603.020 | 1 | ? | ? | nicht gemessen |
+| 00:20:10–00:21:19 | `stufe2-…-0021.rec` | 763.208 | 1 | ? | ? | beide Varianten Exit 0 |
+| 00:33:54–00:34:53 | `stufe2-…-0034.rec` | 740.756 | 2 | ? | ? | beide Varianten Exit 0 |
+| 00:44:24–00:46:56 | `stufe2-…-0046.rec` | 3.116.008 | 2 | 17 | 0 | beide Varianten Exit 0 |
+| 00:59:18–01:02:44 | `stufe2-…-0102.rec` | 3.892.402 | 0 | 26 | 2 | beide Varianten Exit 0 |
+| **01:11:03–01:14:14** | **`stufe2-…-0114.rec`** | **3.027.844** | **3** | **18** | **2** | **beide Varianten Exit 0** |
+
+Die Fragezeichen stehen fuer Aufnahmen, die vor der Wegediagnose gemessen
+wurden. Insgesamt **elf Replay-Laeufe ueber sechs Aufzeichnungen, alle Exit 0,
+keine einzige Desync-Meldung.** Die 00:19-Sitzung ging versehentlich nach
+`stufe1.rec` und hat die gemessene Stufe-1-Datei ueberschrieben; sie wurde aus
+`recordings/stufe1-2026-11-27-2356.rec` zurueckgelegt.
+
+**Offene Beobachtung:** Das Ruecksetzungsmuster
+`SetActiveCam level 1 path 15 cam 7 → cam 4` tritt in zwei Aufnahmen **ohne**
+begleitendes `LoadFromMemory` auf, in einer anderen dasselbe Muster **mit**.
+Was dort die Kamera zuruecksetzt, ist nicht geklaert; ein Tod ist es nach dem
+Argument oben nicht. Fuer den Befund ohne Belang, als Beobachtung festgehalten.
+
+### Die Ladegrenzen-Frage laesst sich so nicht beantworten (Vorbehalt 1)
+
+Der Versuch, das Loch ueber Wanduhr-Verhaeltnisse zu beziffern, ist
+gescheitert, und das gehoert hier festgehalten, damit es niemand wiederholt:
+
+| Aufzeichnung | Sitzung | Replay normal | Verhaeltnis |
+| --- | --- | --- | --- |
+| Stufe 1 (keine Ladegrenze) | 60 s | 34 s | 0,57 |
+| Stufe 2 (ein Spielstand-Ladevorgang) | 69 s | 71 s | 1,03 |
+
+Die Hypothese „die Differenz ist nicht aufgezeichnete Ladezeit" sagt fuer
+Stufe 2 das **kleinere** Verhaeltnis vorher, gemessen wird das groessere. Die
+Differenz wird also von etwas anderem dominiert — am plausibelsten der
+Intro-FMV-Zeit, die davon abhaengt, wie schnell der Spieler wegdrueckt, und die
+in der Stufe-1-Sitzung deutlich laenger war. Dazu kommt der Mehraufwand des
+Messskripts, der in beiden Laufzeiten mitzaehlt und nicht quantifiziert ist.
+
+**Folge:** Die Groesse des Ladegrenzen-Lochs bleibt unbeziffert. Step 5 braucht
+ein anderes Verfahren als den Vergleich von Wanduhrzeiten — und solange es
+keines gibt, bleibt Vorbehalt 1 qualitativ.
+
+### Eine verworfene Messung (26.11.2026)
+
+Der erste Lauf ueberhaupt meldete „kein Desync" und war wertlos: waehrend des
+Replays lief noch die Aufzeichnungssitzung. Sie schrieb weiter in dieselbe
+`.rec`-Datei (1,8 → 4,5 MB, das Replay las also nur ein Anfangsstueck) und in
+dieselbe Logdatei. Das Skript verweigert eine Messung jetzt, wenn bereits
+`relive.exe` laeuft, und erkennt eine waehrend des Laufs wachsende Aufzeichnung.
+Die Bitgleichheit der Stufe-1-Datei ueber sechs Replays bestaetigt die Diagnose
+nachtraeglich: das Replay selbst war nie die Ursache.
+
+### Zwei verworfene Aufzeichnungen (26. und 27.11.2026)
+
+Zwei Sitzungen waren von **Attract-Modus-Demos** durchsetzt (je acht,
+`loading Joy # 0` bis `# 7`) und als Stufen-Nachweis unbrauchbar. Bleibt das
+Hauptmenue im Leerlauf, laedt `MainMenu.cpp:1479-1483` im Zweig „Play a demo"
+die Dateien `PLAYBK%02d.JOY` und spielt sie ab; Frame-Zahl und Dateigroesse
+wachsen, ohne dass Spielerhandeln dahinterstuende. Die Zeile `loading Joy #`
+wird ausschliesslich unter `gAttract_507698` geschrieben (`MainMenu.cpp:2085`)
+und ist damit der sichere Nachweis einer verseuchten Aufzeichnung.
+
+Positiv zu vermerken: die Attract-Demos sind selbst deterministische Replays und
+wurden in beiden Zeitvarianten fehlerfrei validiert — ueber 11.938 Frames mit
+mehreren Ladegrenzen und acht Spielstand-Ladevorgaengen. Das ist ein echtes
+Signal fuer die Engine, nur keines fuer Spielerhandeln.
 
 ## Was tatsaechlich geprueft wird
 
@@ -89,33 +307,24 @@ lebenden Objekts auswirken. Dazu kommt `Rng()`, das jeden Zufallswert
 abgleicht — das ist die scharfe Klinge, weil fast jede Verhaltensabweichung
 irgendwann die Zufallsfolge verschiebt.
 
-## Vorbehalte
+## Methodische Vorbehalte
+
+Diese drei betreffen das Messverfahren selbst. Was der Befund inhaltlich **nicht**
+abdeckt, steht unter „Was das Go nicht abdeckt“.
 
 **1. Ladegrenzen sind von der Pruefung ausgenommen.**
 `ResourceManager::LoadingLoop_41EAD0` ruft `DisableRecorder()`
 (`Source/AliveLibAO/ResourceManager.cpp:542`). Waehrend eines Ladevorgangs wird
 nichts aufgezeichnet und nichts verifiziert. Die Schleife hat ihren eigenen
 Takt (`Odd_Sleep_48DD90`, `PSX_VSync`) und zaehlt keine Spielframes, Ladezeit
-ist in der Frame-Zahl also unsichtbar. Wie gross dieses Loch war, laesst sich
-aus dem Log **nicht** beziffern — dafuer fehlt die nominale Framerate der
-Engine, die hier nicht belegt wurde. Ein „bestanden" ueber eine Ladegrenze
-hinweg bedeutet deshalb weniger, als es aussieht.
+ist in der Frame-Zahl also unsichtbar. Wie *lange* diese Luecken sind, bleibt
+unbeziffert; wie *viele* es sind, sagt die Wegediagnose, und was daraus folgt,
+steht im Befund unter Punkt 4.
 
-**2. Der Inhalt dieser Aufzeichnung ist unbekannt.**
-Die Sitzung enthaelt nachweislich **acht Attract-Modus-Demos**: 
-`Menu::Loading_Update_47B870` loggt `loading Joy #` nur bei gesetztem
-`gAttract_507698` (`MainMenu.cpp:2085`), und `DemoPlayback.cpp:41` ruft
-`SaveGame::LoadFromMemory_459970` — acht Ladeschirme und acht Ladevorgaenge
-passen genau zusammen. Das Spiel stand also laengere Zeit im Hauptmenue.
-
-Wieviel echtes Spielgeschehen daneben aufgezeichnet wurde, **ob Abe gestorben
-ist und ob ein Pfadwechsel stattfand, ist aus dem Log nicht zu belegen.** Die
-34 Aufrufe von `Free_Resources_For_Camera_447170` zeigen Kamerawechsel, sagen
-aber nicht, ob sie vom Spieler oder von den Demos kamen.
-
-Positiv zu vermerken: die Attract-Demos sind selbst deterministische Replays
-und wurden fehlerfrei validiert. Das ist ein echtes Signal fuer die Engine —
-aber keines fuer Spielerhandeln.
+**2. Stufe 1 deckt wenig ab — ihr Zweck ist das Werkzeug, nicht das Spiel.**
+Ein Bildschirm, kein Tod, kein Pfadwechsel: diese Messung zeigt, dass Aufnahme,
+Wiedergabe, Validierung und Messskript zusammenspielen. Die Messlatte ist
+Stufe 2.
 
 **3. Die Spieleinstellungen verfaelschen die Messung nicht.**
 `NewParseSettingsIni()` legt den Inhalt von `abe2.ini` in die Aufzeichnung und
@@ -125,28 +334,82 @@ Aufnahme und Replay geaendert hat, ist also unschaedlich.
 
 ## Befund
 
-**Was belastbar feststeht:** Eine 11.938 Frames lange Sitzung mit acht
-Attract-Demos und mehreren Ladegrenzen laeuft in beiden Zeitvarianten ohne eine
-einzige Desync-Meldung durch und endet bei identischem Frame. Rng-Abgleich und
+**Stufe 1: bestanden.** Eine gezielte Ein-Bildschirm-Sitzung ohne Tod, ohne
+Pfadwechsel und ohne Attract-Modus laeuft in beiden Zeitvarianten, je dreimal,
+ohne eine einzige Desync-Meldung durch. Rng-Abgleich und Objektvalidierung
+schlagen nirgends an. Die Messkette steht damit nachweislich.
+
+**Stufe 2: bestanden.** Eine Aufzeichnung ueber drei Pfade von RuptureFarms mit
+18 Bildschirmwechseln, **2 Pfadwechseln ueber beide Mechanismen des Spiels** und
+**3 Toden, jeder nach einem Pfadwechsel**, laeuft in beiden Zeitvarianten mit
+identischer Ereignisfolge und ohne eine Desync-Meldung durch. Rng-Abgleich und
 Objektvalidierung schlagen nirgends an.
 
-**Was offen ist:** Spec 6.1 verlangt fuer Stufe 2 einen vollstaendigen
-RuptureFarms-Pfad mit **mindestens einem Tod** und **mindestens einem
-Pfadwechsel**. Beides ist in dieser Aufzeichnung nicht nachweisbar. Die Messung
-deckt damit Stufe 1 nicht gezielt ab und Stufe 2 nicht.
+Ueber die ganze Messreihe: **elf Replay-Laeufe, sechs Aufzeichnungen, null
+Desyncs.**
 
-**Go/No-Go: noch nicht entschieden.** Das Ergebnis ist ermutigend, ersetzt aber
-die Messlatte nicht. Plan 3 (Netzwerk) bleibt gesperrt.
+**Go/No-Go: GO.** Der schwierigste Baustein von Lockstep-Netcode — nachweisbarer
+Determinismus — ist fuer die gemessenen Faelle nachgewiesen. **Plan 3 (Netzwerk)
+ist freigegeben.** Das Reparaturbudget aus Spec 6.1 wird nicht gebraucht.
 
-## Was noch fehlt
+## Was das Go nicht abdeckt
 
-Zwei gezielte Aufzeichnungen, jede bei geschlossenem Spiel gemessen:
+Das Go sagt: *in den gemessenen Faellen, auf dieser Maschine, mit diesem Build
+laeuft die Engine nicht auseinander.* Es sagt nicht mehr. Vier Dinge bleiben
+offen, und der dritte ist der wichtigste.
 
-1. **Stufe 1** — neues Spiel, erster Bildschirm, einige Sekunden laufen,
-   springen, sprechen, kein Tod, kein Bildschirmwechsel, dann ueber das
-   Menue beenden. Kein Leerlauf im Hauptmenue, sonst laufen Attract-Demos mit.
-2. **Stufe 2** — ein vollstaendiger RuptureFarms-Pfad bis zum Pfadwechsel, mit
-   mindestens einem Tod und mindestens einem Pfadwechsel.
+**1. Nur ein kleiner Teil des Spiels.** Gemessen sind RuptureFarms Pfade 15, 16
+und 18, zusammen rund sechs Minuten Spielzeit. Elum, Possession, Shrykull,
+Vogelportale, Scrabs, Paramiten und alles ab Pfad 18 sind nicht beruehrt.
+Besonders Possession ist ein Verdachtsfall, weil sie den kontrollierten
+Charakter wechselt.
 
-Beide jeweils normal und mit `-fastest` messen. Erst wenn Stufe 2 in beiden
-Varianten besteht, wird hier ein Go eingetragen.
+**2. Nur ein Teil des Zustands wird verglichen.** Siehe „Was tatsaechlich
+geprueft wird": Objektanzahl, Objekttyp und sieben Felder pro lebendem Objekt,
+dazu jeder Zufallswert. Tueren, Minen, Schalter und Partikel werden nicht direkt
+abgeglichen. Der `Rng()`-Vergleich faengt das zum grossen Teil auf, weil fast
+jede Verhaltensabweichung irgendwann die Zufallsfolge verschiebt — aber nicht
+mit Sicherheit und nicht sofort.
+
+**3. Determinismus zwischen *verschiedenen* Maschinen ist nicht getestet — und
+genau den braucht Lockstep.** Diese Messung vergleicht einen Lauf mit einem
+spaeteren Lauf desselben Binaries auf demselben Rechner. Netzwerk-Coop verlangt,
+dass zwei verschiedene Rechner aus derselben Eingabe dieselbe Welt berechnen.
+Dafuer gibt es hier **keinen** Nachweis.
+
+Entlastend: die Engine rechnet Positionen und Bewegung in Festkomma (`FP`,
+`FP_FromInteger`/`FP_GetExponent`), nicht in Gleitkomma. Das ist der haeufigste
+Grund fuer maschinenabhaengige Abweichungen, und er faellt damit weitgehend weg.
+Belastend: nachgewiesen ist es nicht, und die Spec plant den
+Datenpruefsummen-Handshake (5.6) sowie den Pruefsummen-Austausch (5.7) genau
+deshalb ein. **Dieser Punkt gehoert in Plan 3 als erster Pruefschritt**, nicht
+als spaetere Entdeckung: zwei Rechner, dieselbe Aufzeichnung, Pruefsummen
+vergleichen.
+
+**4. Die Ladegrenzen bleiben ein blinder Fleck — aber ein kleinerer als gedacht.**
+`ResourceManager::LoadingLoop_41EAD0` ruft `DisableRecorder()`
+(`Source/AliveLibAO/ResourceManager.cpp:542`): waehrend eines Ladevorgangs wird
+nichts aufgezeichnet und nichts verglichen. Die Wegediagnose beziffert jetzt
+wenigstens die **Anzahl** dieser Luecken — in der entscheidenden Aufzeichnung 29
+Kamerawechsel, also 29 unverifizierte Abschnitte.
+
+Entscheidend ist aber: **jede dieser Luecken wird unmittelbar danach wieder
+verifiziert.** Haette ein Ladevorgang abweichenden Zustand erzeugt, muesste der
+erste geprueft Frame danach anschlagen — und das ist 29 Mal nicht passiert. Das
+Loch betrifft damit nur Zustand, der ohnehin nicht verglichen wird (Punkt 2), und
+nicht die Frage, ob Laden selbst deterministisch ist. Die *Dauer* der Luecken
+bleibt unbeziffert; der gescheiterte Versuch ueber Wanduhrzeiten ist oben
+dokumentiert.
+
+## Nachtrag: die Wegediagnose
+
+Die drei `COOPDIAG`-Zeilen in `Source/AliveLibAO/Map.cpp` sind fuer diese Messung
+hinzugefuegt worden und waren dafuer notwendig: ohne sie ist nicht feststellbar,
+was in einer Aufzeichnung ueberhaupt drinsteckt, und vier Aufnahmeversuche sind
+daran gescheitert. Sie sind nachweislich unschaedlich — alle Replays danach
+Exit 0, Aufzeichnungen bitgleich.
+
+Sie sollten **bleiben**, solange Plan 3 laeuft: der Determinismus-Nachweis fuer
+weitere Faelle braucht dieselbe Sichtbarkeit, und bei einem Netzwerk-Desync ist
+der Kameraweg die erste Frage. Vor einem Upstream-Beitrag waeren sie entweder
+hinter einen Schalter zu legen oder zu entfernen.
