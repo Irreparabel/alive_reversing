@@ -1,6 +1,7 @@
 #include <gmock/gmock.h>
 
 #include "Netplay/CoopPlayers.hpp"
+#include "Netplay/ScopedPlayerContext.hpp"
 
 TEST(CoopPlayers, LeereTabelleKenntKeineHelden) {
     CoopPlayers<int*> t;
@@ -72,4 +73,51 @@ int main(int argc, char* argv[])
 {
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
+}
+
+TEST(ScopedPlayerContext, SetztBeideWerteImGueltigkeitsbereich) {
+    int* hero = nullptr; u16 idx = 0;
+    int zwei{};
+    {
+        ScopedPlayerContext<int*, u16> guard(hero, idx, &zwei, 1);
+        EXPECT_EQ(&zwei, hero);
+        EXPECT_EQ(1, idx);
+    }
+}
+
+TEST(ScopedPlayerContext, StelltDieAltenWerteWiederHer) {
+    int eins{}, zwei{};
+    int* hero = &eins; u16 idx = 0;
+    {
+        ScopedPlayerContext<int*, u16> guard(hero, idx, &zwei, 1);
+    }
+    EXPECT_EQ(&eins, hero);
+    EXPECT_EQ(0, idx);
+}
+
+TEST(ScopedPlayerContext, StelltAuchBeiFruehemRuecksprungWiederHer) {
+    int eins{}, zwei{};
+    int* hero = &eins; u16 idx = 0;
+    const auto fn = [&]() {
+        ScopedPlayerContext<int*, u16> guard(hero, idx, &zwei, 1);
+        return;
+    };
+    fn();
+    EXPECT_EQ(&eins, hero);
+    EXPECT_EQ(0, idx);
+}
+
+TEST(ScopedPlayerContext, VerschachtelungStelltInUmgekehrterReihenfolgeHer) {
+    int eins{}, zwei{}, drei{};
+    int* hero = &eins; u16 idx = 0;
+    {
+        ScopedPlayerContext<int*, u16> aussen(hero, idx, &zwei, 1);
+        {
+            ScopedPlayerContext<int*, u16> innen(hero, idx, &drei, 0);
+            EXPECT_EQ(&drei, hero);
+        }
+        EXPECT_EQ(&zwei, hero);
+        EXPECT_EQ(1, idx);
+    }
+    EXPECT_EQ(&eins, hero);
 }

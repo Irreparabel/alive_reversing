@@ -36,10 +36,19 @@
 #include "AddPointer.hpp"
 #include "PathDataExtensions.hpp"
 #include "GameAutoPlayer.hpp"
+#if NETPLAY_COOP
+#include "CoopState.hpp"
+#include "../AliveLibCommon/Netplay/ScopedPlayerContext.hpp"
+#endif
 
 namespace AO {
 
 DynamicArrayT<BaseGameObject>* gLoadingFiles = nullptr;
+
+#if NETPLAY_COOP
+// COOP: in Input.cpp definiert, in keinem Header deklariert
+ALIVE_VAR_EXTERN(u16, sCurrentControllerIndex_5076B8);
+#endif
 
 // TODO: Move these few funcs to correct location
 #ifdef _WIN32
@@ -448,7 +457,23 @@ EXPORT void CC Game_Loop_437630()
                     }
                     else
                     {
+#if NETPLAY_COOP
+                        // COOP: Spec 5.3 - fuer das Update eines registrierten Helden den Heldenzeiger und den Pad-Index umschalten
+                        {
+                            const s32 coopSlot = (pObjIter->field_4_typeId == Types::eAbe_43) ? Coop().mPlayers.SlotOf(static_cast<Abe*>(pObjIter)) : -1;
+                            if (coopSlot >= 0)
+                            {
+                                ScopedPlayerContext<Abe*, u16> coopContext(sActiveHero_507678, sCurrentControllerIndex_5076B8, Coop().mPlayers.HeroAt(static_cast<u32>(coopSlot)), static_cast<u16>(Coop().mPlayers.PadIndexAt(static_cast<u32>(coopSlot))));
+                                pObjIter->VUpdate();
+                            }
+                            else
+                            {
+                                pObjIter->VUpdate();
+                            }
+                        }
+#else
                         pObjIter->VUpdate();
+#endif
                     }
                 }
             }
