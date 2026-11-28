@@ -2124,6 +2124,10 @@ void Menu::NewGameStart_47B9C0()
     {
         sActiveHero_507678 = ao_new<Abe>();
         sActiveHero_507678->ctor_420770(55888, 85, 57, 55);
+#if NETPLAY_COOP
+        // COOP: der Reset lief upstream im Abe-Konstruktor (Task 1 hat ihn dort entfernt); hier einmal pro neuem Held, nicht pro Pfadwechsel
+        Game_InitLevelState();
+#endif
     }
 
     if (gAttract_507698)
@@ -3479,6 +3483,10 @@ void Menu::LoadSave_Update_47DB40()
     {
         sActiveHero_507678 = ao_new<Abe>();
         sActiveHero_507678->ctor_420770(55888, 85, 57, 55);
+#if NETPLAY_COOP
+        // COOP: der Reset lief upstream im Abe-Konstruktor (Task 1 hat ihn dort entfernt); hier einmal vor dem Restore aus dem Spielstand (LoadFromFile unten), nicht pro Pfadwechsel
+        Game_InitLevelState();
+#endif
     }
 
     if (!SaveGame::LoadFromFile_459D30(sSaveNames_9F1DD8[field_1E0_selected_index.raw].field_0_mName))
