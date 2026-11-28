@@ -219,3 +219,35 @@ TEST(EventSlots, AusserhalbDesBereichsLiegendeIndizesSindFolgenlos) {
     EXPECT_EQ(nullptr, s.Get(0, 1));
     EXPECT_EQ(nullptr, s.Get(99, 1));
 }
+
+TEST(EventSlots, VorDemFlipIstDieAktiveSeiteLeer) {
+    int a{};
+    EventSlots<int*> s;
+    s.Broadcast(0, 1, &a);
+    EXPECT_EQ(nullptr, s.Get(0, 1));
+    s.Flip();
+    EXPECT_EQ(&a, s.Get(0, 1));
+}
+
+TEST(EventSlots, ResetActiveLaesstDieInaktiveSeiteStehen) {
+    int a{};
+    EventSlots<int*> s;
+    s.Broadcast(0, 1, &a);
+    s.ResetActive();
+    s.Flip();
+    EXPECT_EQ(&a, s.Get(0, 1));
+}
+
+TEST(EventSlots, CancelForObjLeertBeideSeiten) {
+    int a{}, b{};
+    EventSlots<int*> s;
+    s.Broadcast(0, 1, &a);
+    s.Flip();
+    s.Broadcast(1, 2, &a);
+    s.Broadcast(0, 3, &b);
+    s.CancelForObj(&a);
+    EXPECT_EQ(nullptr, s.Get(0, 1));
+    s.Flip();
+    EXPECT_EQ(nullptr, s.Get(1, 2));
+    EXPECT_EQ(&b, s.Get(0, 3));
+}

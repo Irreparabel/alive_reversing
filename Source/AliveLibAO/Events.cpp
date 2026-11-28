@@ -12,21 +12,9 @@
 
 namespace AO {
 
-#if NETPLAY_COOP
-// COOP: Ein Ereignisplatz pro Spieler (Spec 5.5.1). Bewusst eine einfache Datei-static ohne ALIVE_VAR:
-// sEventPtrs_4FF9A8 / sEventsToUse_4FFA48 sind an feste Adressen gebunden (0x4FF9A8 + 0xA0 = 0x4FFA48),
-// die Struktur pro Spieler waere im Injected-DLL-Modus zu gross. Der OFF-Zweig bleibt deshalb wortgleich.
-static EventSlots<BaseGameObject*, 2, 20> sCoopEventSlots;
-
-// COOP: Slot des Helden, dessen Update gerade laeuft; ausserhalb eines Helden-Updates Slot 0.
-static u32 CoopBroadcastSlot()
-{
-    const s32 slot = Coop().mPlayers.SlotOf(sActiveHero_507678);
-    return slot < 0 ? 0u : static_cast<u32>(slot);
-}
-
-// COOP: Reichweiten- und Skalenpruefung aus dem OFF-Zweig, je Spielerplatz angewandt.
-static BaseAnimatedWithPhysicsGameObject* CoopInRange(BaseGameObject* pObj, FP xpos, FP ypos, FP scale)
+// COOP: Pruefung eines einzelnen Ereignisobjekts, von beiden Zweigen gemeinsam benutzt, damit ON und OFF nicht auseinanderlaufen.
+// Liefert nullptr bei fehlendem Objekt, falschen Flags, abweichender Skalierung oder Objekt ausserhalb der Bildschirmreichweite.
+static BaseAnimatedWithPhysicsGameObject* EventInRange(BaseGameObject* pObj, FP xpos, FP ypos, FP scale)
 {
     if (!pObj)
     {
@@ -38,6 +26,7 @@ static BaseAnimatedWithPhysicsGameObject* CoopInRange(BaseGameObject* pObj, FP x
         return nullptr;
     }
 
+    // At this point we known the type must be BaseAnimatedWithPhysicsGameObject
     auto pDerived = static_cast<BaseAnimatedWithPhysicsGameObject*>(pObj);
 
     if (pDerived->field_BC_sprite_scale == scale && FP_Abs(xpos - pDerived->field_A8_xpos) < FP_FromInteger(gPsxDisplay_504C78.field_0_width) && FP_Abs(ypos - pDerived->field_AC_ypos) < FP_FromInteger(gPsxDisplay_504C78.field_2_height))
@@ -46,6 +35,19 @@ static BaseAnimatedWithPhysicsGameObject* CoopInRange(BaseGameObject* pObj, FP x
     }
 
     return nullptr;
+}
+
+#if NETPLAY_COOP
+// COOP: Ein Ereignisplatz pro Spieler (Spec 5.5.1). Bewusst eine einfache Datei-static ohne ALIVE_VAR:
+// sEventPtrs_4FF9A8 / sEventsToUse_4FFA48 sind an feste Adressen gebunden (0x4FF9A8 + 0xA0 = 0x4FFA48),
+// die Struktur pro Spieler waere im Injected-DLL-Modus zu gross. Der OFF-Zweig behaelt deshalb seine Ablage; nur das Objektpraedikat ist geteilt.
+static EventSlots<BaseGameObject*, 2, 20> sCoopEventSlots;
+
+// COOP: Slot des Helden, dessen Update gerade laeuft; ausserhalb eines Helden-Updates Slot 0.
+static u32 CoopBroadcastSlot()
+{
+    const s32 slot = Coop().mPlayers.SlotOf(sActiveHero_507678);
+    return slot < 0 ? 0u : static_cast<u32>(slot);
 }
 
 BaseGameObject* CC Event_Get_417250(s16 eventType)
@@ -69,7 +71,7 @@ BaseAnimatedWithPhysicsGameObject* CC Event_Is_Event_In_Range_417270(s16 eventTy
 {
     for (u32 player = 0; player < sCoopEventSlots.PlayerCount(); player++)
     {
-        if (auto pHit = CoopInRange(sCoopEventSlots.Get(player, static_cast<u32>(eventType)), xpos, ypos, scale))
+        if (auto pHit = EventInRange(sCoopEventSlots.Get(player, static_cast<u32>(eventType)), xpos, ypos, scale))
         {
             return pHit;
         }
@@ -118,25 +120,7 @@ void CC Event_Broadcast_417220(s32 eventType, BaseGameObject* pObject)
 BaseAnimatedWithPhysicsGameObject* CC Event_Is_Event_In_Range_417270(s16 eventType, FP xpos, FP ypos, FP scale)
 {
     BaseGameObject* pObj = sEventPtrs_4FF9A8.field_0_events[sEventsToUse_4FFA48].field_0_event_ptrs[eventType];
-    if (!pObj)
-    {
-        return nullptr;
-    }
-
-    if (!pObj->field_6_flags.Get(BaseGameObject::eIsBaseAnimatedWithPhysicsObj_Bit5) || !pObj->field_6_flags.Get(BaseGameObject::eDrawable_Bit4))
-    {
-        return nullptr;
-    }
-
-    // At this point we known the type must be BaseAnimatedWithPhysicsGameObject
-    auto pDerived = static_cast<BaseAnimatedWithPhysicsGameObject*>(pObj);
-
-    if (pDerived->field_BC_sprite_scale == scale && FP_Abs(xpos - pDerived->field_A8_xpos) < FP_FromInteger(gPsxDisplay_504C78.field_0_width) && FP_Abs(ypos - pDerived->field_AC_ypos) < FP_FromInteger(gPsxDisplay_504C78.field_2_height))
-    {
-        return pDerived;
-    }
-
-    return nullptr;
+    return EventInRange(pObj, xpos, ypos, scale); // COOP: Praedikat geteilt mit dem Coop-Zweig
 }
 
 void CC Events_Reset_Active_417320()
