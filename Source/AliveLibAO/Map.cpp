@@ -414,6 +414,20 @@ s16 Map::SetActiveCam_444660(LevelIds level, s16 path, s16 cam, CameraSwapEffect
         return 0;
     }
 
+    // COOPDIAG: Diagnose fuer das Determinismus-Gate. Dieser Zweig ist der
+    // programmatische Kamera-/Pfadwechsel (Tueren, Lifte, Skript, FMV) und ruft
+    // GoTo_Camera_445050 direkt - VOnPathTransition_401470 laeuft hier NICHT,
+    // ein solcher Wechsel war im Log also bisher unsichtbar.
+    LOG_INFO("COOPDIAG SetActiveCam"
+             << " from level " << static_cast<s32>(field_0_current_level)
+             << " path " << field_2_current_path
+             << " cam " << field_4_current_camera
+             << " to level " << static_cast<s32>(level)
+             << " path " << path
+             << " cam " << cam
+             << " effect " << static_cast<s32>(screenChangeEffect)
+             << " force " << forceChange);
+
     field_E_camera = cam;
     field_12_fmv_base_id = fmvBaseId;
     field_C_path = path;
@@ -454,6 +468,15 @@ void Map::Handle_PathTransition_444DD0()
 
     if (field_18_pAliveObj && pTlv)
     {
+        // COOPDIAG: echter Pfadwechsel ueber eine PathTransition-TLV am Bildschirmrand.
+        LOG_INFO("COOPDIAG PathChange"
+                 << " from level " << static_cast<s32>(field_0_current_level)
+                 << " path " << field_2_current_path
+                 << " cam " << field_4_current_camera
+                 << " to level " << static_cast<s32>(pTlv->field_18_level)
+                 << " path " << pTlv->field_1A_path
+                 << " cam " << pTlv->field_1C_camera);
+
         field_A_level = pTlv->field_18_level;
         field_C_path = pTlv->field_1A_path;
         field_E_camera = pTlv->field_1C_camera;
@@ -523,6 +546,14 @@ void Map::Handle_PathTransition_444DD0()
     }
     else
     {
+        // COOPDIAG: gewoehnlicher Bildschirmwechsel innerhalb desselben Pfades -
+        // kein Pfadwechsel, und bisher im Log ueberhaupt nicht sichtbar.
+        LOG_INFO("COOPDIAG CameraStep"
+                 << " level " << static_cast<s32>(field_0_current_level)
+                 << " path " << field_2_current_path
+                 << " cam " << field_4_current_camera
+                 << " direction " << static_cast<s32>(field_14_direction));
+
         switch (field_14_direction)
         {
             case Map::MapDirections::eMapLeft_0:
