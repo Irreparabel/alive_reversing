@@ -68,6 +68,19 @@ u32 CoopActiveSlotMask()
     return mask;
 }
 
+void CoopSetBorderIntent(u32 slot, s32 dir)
+{
+    if (slot < kMaxCoopPlayers)
+    {
+        Coop().mBorderIntent[slot] = dir;
+    }
+}
+
+s32 CoopBorderIntent(u32 slot)
+{
+    return slot < kMaxCoopPlayers ? Coop().mBorderIntent[slot] : 0;
+}
+
 CoopHeroTintScope::CoopHeroTintScope(Abe& abe)
     : mAbe(abe)
     , mR(abe.field_C0_r)

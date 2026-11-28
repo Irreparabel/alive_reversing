@@ -500,22 +500,36 @@ static s32 CoopVelXSign(FP velX)
     return velX < FP_FromInteger(0) ? -1 : (velX > FP_FromInteger(0) ? 1 : 0);
 }
 
-// COOP: Slots, deren lebender Held in derselben Zielrichtung (-1 links, +1 rechts) an der Zellgrenze laeuft.
-static u32 CoopReadyMask(const PSX_Point& camCoords, s32 dirSign)
+// COOP: Grenzabsicht eines Helden: -1/+1, wenn er in der Randzone der aktuellen Zelle in diese Richtung laeuft,
+// sonst 0. Ein Ausdruck fuer alle Helden; nur die Quelle (live oder gespeichert) unterscheidet sich.
+static s32 CoopComputeBorderIntent(const BaseAliveGameObject& obj, const PSX_Point& camCoords)
+{
+    s32 snappedX = 0;
+    if (!CoopSnappedLocalX(obj, camCoords, snappedX))
+    {
+        return 0;
+    }
+    const s32 velXSign = CoopVelXSign(obj.field_B4_velx);
+    return IsCellExitBlocked(snappedX, velXSign, false) ? velXSign : 0;
+}
+
+// COOP: Slots, deren Held in Richtung dirSign (-1 links, +1 rechts) an der Zellgrenze laeuft.
+// Das eigene Bit wird live berechnet, die der anderen Slots stammen aus der gespeicherten Absicht
+// (deren velx ist durch die Leine bereits genullt).
+static u32 CoopReadyMask(const BaseAliveGameObject& self, const PSX_Point& camCoords, s32 dirSign)
 {
     u32 mask = 0;
-    const u32 active = CoopActiveSlotMask();
     for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
     {
-        Abe* pHero = Coop().mPlayers.HeroAt(slot);
-        s32 snappedX = 0;
-        if (pHero && (active & (1u << slot)) && CoopSnappedLocalX(*pHero, camCoords, snappedX))
+        const Abe* pHero = Coop().mPlayers.HeroAt(slot);
+        if (!pHero)
         {
-            const s32 heroSign = CoopVelXSign(pHero->field_B4_velx);
-            if (heroSign == dirSign && IsCellExitBlocked(snappedX, heroSign, false))
-            {
-                mask |= (1u << slot);
-            }
+            continue;
+        }
+        const s32 intent = (pHero == &self) ? CoopComputeBorderIntent(self, camCoords) : CoopBorderIntent(slot);
+        if (intent == dirSign)
+        {
+            mask |= (1u << slot);
         }
     }
     return mask;
@@ -528,7 +542,7 @@ static bool CoopHoldAtCellEdge(BaseAliveGameObject& obj, const PSX_Point& camCoo
     const bool bIsFollower = sControlledCharacter_50767C == &obj;
     const s32 velXSign = CoopVelXSign(obj.field_B4_velx);
     const bool bBlocked = IsCellExitBlocked(snappedXLocalCoords, velXSign, bIsFollower)
-                       || (bIsFollower && !IsPathChangeAllowed(CoopReadyMask(camCoords, velXSign), CoopActiveSlotMask()));
+                       || (bIsFollower && !IsPathChangeAllowed(CoopReadyMask(obj, camCoords, velXSign), CoopActiveSlotMask()));
     if (bBlocked)
     {
         obj.field_B4_velx = FP_FromInteger(0);
@@ -541,6 +555,18 @@ s16 BaseAliveGameObject::MapFollowMe_401D30(s16 snapToGrid)
 {
     PSX_Point camCoords = {};
     gMap_507BA8.GetCurrentCamCoords_444890(&camCoords);
+
+#if NETPLAY_COOP
+    // COOP: eigene Grenzabsicht jedes Frame neu schreiben, bevor die Leine velx nullt
+    if (field_4_typeId == Types::eAbe_43)
+    {
+        const s32 coopSlot = Coop().mPlayers.SlotOf(static_cast<Abe*>(this));
+        if (coopSlot >= 0)
+        {
+            CoopSetBorderIntent(static_cast<u32>(coopSlot), CoopComputeBorderIntent(*this, camCoords));
+        }
+    }
+#endif
 
     // Are we "in" the current camera X bounds?
     if (field_B2_lvl_number == gMap_507BA8.field_0_current_level && field_B0_path_number == gMap_507BA8.field_2_current_path && field_A8_xpos > FP_FromInteger(camCoords.field_0_x) && field_A8_xpos < FP_FromInteger(camCoords.field_0_x + 1024))

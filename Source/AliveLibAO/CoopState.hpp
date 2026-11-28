@@ -11,6 +11,9 @@ class Abe;
 struct CoopState final
 {
     CoopPlayers<Abe*> mPlayers;
+    // Absicht pro Slot an der Zellgrenze: 0 = keine, -1 = links, +1 = rechts. Wird von jedem Helden
+    // in seinem eigenen MapFollowMe_401D30 jedes Frame neu geschrieben, bevor die Leine velx nullt.
+    s32 mBorderIntent[kMaxCoopPlayers] = {};
 };
 
 CoopState& Coop();
@@ -27,6 +30,10 @@ void CoopSetUpHeroes(Abe* pFirstHero, FP xpos, FP ypos);
 // COOP: Bit s ist gesetzt, wenn Slot s belegt ist UND sein Held nicht eDead_Bit3 ist.
 // Einzige Stelle, die entscheidet, ob ein Slot "aktiv" ist; 0, wenn niemand lebt.
 u32 CoopActiveSlotMask();
+
+// COOP: Schreibt bzw. liest die Grenzabsicht eines Slots (ausserhalb des Bereichs: ignoriert bzw. 0).
+void CoopSetBorderIntent(u32 slot, s32 dir);
+s32 CoopBorderIntent(u32 slot);
 
 // COOP: Faerbt Abe 2 waehrend seines Renders ein. field_10_anim.field_8_r/g/b taugen dafuer nicht,
 // weil BaseAnimatedWithPhysicsGameObject::VRender sie jedes Bild aus field_C0_r/C2_g/C4_b neu setzt;
