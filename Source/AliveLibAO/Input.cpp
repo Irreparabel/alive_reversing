@@ -299,6 +299,15 @@ void InputObject::Update(BaseGameAutoPlayer& gameAutoPlayer)
     field_0_pads[0].field_6_held = static_cast<u16>(AEInputCommandsToAOInputCommands(MakeAEInputBits(::Input().field_0_pads[0].field_C_held)).Raw().all);
     field_0_pads[0].field_8_released = static_cast<u16>(AEInputCommandsToAOInputCommands(MakeAEInputBits(::Input().field_0_pads[0].field_10_released)).Raw().all);
 
+#if NETPLAY_COOP
+    // COOP: Pad 1 (Gamepad, Spieler 2) wie Pad 0 konvertieren
+    field_0_pads[1].field_0_pressed = static_cast<u16>(AEInputCommandsToAOInputCommands(MakeAEInputBits(::Input().field_0_pads[1].field_0_pressed)).Raw().all);
+    field_0_pads[1].field_2_dir = ::Input().field_0_pads[1].field_4_dir;
+    field_0_pads[1].field_4_previously_pressed = static_cast<u16>(AEInputCommandsToAOInputCommands(MakeAEInputBits(::Input().field_0_pads[1].field_8_previous)).Raw().all);
+    field_0_pads[1].field_6_held = static_cast<u16>(AEInputCommandsToAOInputCommands(MakeAEInputBits(::Input().field_0_pads[1].field_C_held)).Raw().all);
+    field_0_pads[1].field_8_released = static_cast<u16>(AEInputCommandsToAOInputCommands(MakeAEInputBits(::Input().field_0_pads[1].field_10_released)).Raw().all);
+#endif
+
     // Handle demo input (AO impl)
     if (field_20_demo_playing & 1)
     {

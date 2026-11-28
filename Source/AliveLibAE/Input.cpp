@@ -12,6 +12,9 @@
 #include "VGA.hpp"
 #include "StringFormatters.hpp"
 #include "GameAutoPlayer.hpp"
+#if NETPLAY_COOP
+    #include "Netplay/InputSourceCache.hpp" // COOP:
+#endif
 #include <cmath>
 
 #if USE_SDL3
@@ -1258,7 +1261,8 @@ static bool IsChanting(s8 input_command_c_pressed, s8 input_command_delete_press
 #endif
 
 // Temp Hax. Todo: fix up
-EXPORT s32 Input_Convert_KeyboardGamePadInput_To_Internal_Format_492150()
+// COOP: parametrisiert, damit Tastatur und Gamepad getrennte Quellen sein koennen.
+EXPORT s32 Input_Convert_KeyboardGamePadInput_To_Internal_Format_492150(bool bKeyboard, bool bGamepad)
 {
     u32 timeStamp;                   // eax
     u32 buttons;                     // edx
@@ -1302,7 +1306,7 @@ EXPORT s32 Input_Convert_KeyboardGamePadInput_To_Internal_Format_492150()
     {
         for (s32 i = 0; i < 256; i++)
         {
-            if (sKeyboardBindings_5C9930[i])
+            if (bKeyboard && sKeyboardBindings_5C9930[i]) // COOP: bKeyboard
             {
                 if (Input_IsVKPressed_4EDD40(i))
                 {
@@ -1312,7 +1316,7 @@ EXPORT s32 Input_Convert_KeyboardGamePadInput_To_Internal_Format_492150()
         }
 
         keys_down = pressed_keyboard_keys;
-        if (!sJoystickEnabled_5C9F70)
+        if (!sJoystickEnabled_5C9F70 || !bGamepad) // COOP: bGamepad
         {
             goto no_joystick;
         }
@@ -1519,6 +1523,12 @@ exit_func:
     sKeyboardBindings_5C9794 = converted_input;
     sPrevious_down_keyboard_keys_5C9F74 = pressed_keyboard_keys;
     return converted_input;
+}
+
+// COOP: parameterlose Huelle mit der alten Signatur fuer t_InputCallback; (true, true) = unveraendertes Verhalten.
+EXPORT s32 Input_Convert_KeyboardGamePadInput_To_Internal_Format_492150()
+{
+    return Input_Convert_KeyboardGamePadInput_To_Internal_Format_492150(true, true);
 }
 
 EXPORT void CC Input_SetCallback_4FA910(t_InputCallback pFunc)
@@ -1925,8 +1935,30 @@ EXPORT bool CC Input_IsVKPressed_4EDD40(s32 key)
     return true;
 }
 
+#if NETPLAY_COOP
+// COOP: Pad 0 Tastatur, Pad 1 Gamepad, je einmal pro Frame gelesen (Spec 5.2.2).
+static InputSourceCache sCoopInputCache;
+#endif
+
 EXPORT s32 CC Input_Read_Pad_4FA9C0(s32 padNum)
 {
+#if NETPLAY_COOP
+    // COOP: kein F2-Hack; beide Pads sind unabhaengige Quellen.
+    if (!sReadPadEnable_BD1874 || (padNum != 0 && padNum != 1))
+    {
+        return 0;
+    }
+
+    if (padNum == 0)
+    {
+        sLastPad_Input_BD1878 = static_cast<s32>(sCoopInputCache.Read(0, []() -> u32 { return static_cast<u32>(Input_Convert_KeyboardGamePadInput_To_Internal_Format_492150(true, false)); }));
+    }
+    else
+    {
+        sLastPad_Input_BD1878 = static_cast<s32>(sCoopInputCache.Read(1, []() -> u32 { return static_cast<u32>(Input_Convert_KeyboardGamePadInput_To_Internal_Format_492150(false, true)); }));
+    }
+#else
+    // COOP: unveraendert (F2-Hack)
     if (!sReadPadEnable_BD1874 || (padNum != 0) != (Input_GetKeyState_4EDD20(VK_F2) != 0))
     {
         return 0;
@@ -1936,6 +1968,7 @@ EXPORT s32 CC Input_Read_Pad_4FA9C0(s32 padNum)
     {
         sLastPad_Input_BD1878 = sInputCallbackFunc_BD1870(); // usually pointer to Input_Convert_KeyboardGamePadInput_To_Internal_Format_492150
     }
+#endif
 
 #if MOBILE
     gTouchController->Update();
@@ -1998,6 +2031,10 @@ void InputObject::Update(BaseGameAutoPlayer& autoPlayer)
         0,
         0,
         0};
+
+#if NETPLAY_COOP
+    sCoopInputCache.BeginFrame(); // COOP: einmal pro Frame
+#endif
 
     field_0_pads[0].field_8_previous = field_0_pads[0].field_0_pressed;
     field_0_pads[0].field_0_pressed = autoPlayer.GetInput(0);

@@ -1,6 +1,7 @@
 #include <gmock/gmock.h>
 
 #include "Netplay/CoopPlayers.hpp"
+#include "Netplay/InputSourceCache.hpp"
 #include "Netplay/ScopedPlayerContext.hpp"
 
 TEST(CoopPlayers, LeereTabelleKenntKeineHelden) {
@@ -120,4 +121,46 @@ TEST(ScopedPlayerContext, VerschachtelungStelltInUmgekehrterReihenfolgeHer) {
         EXPECT_EQ(1, idx);
     }
     EXPECT_EQ(&eins, hero);
+}
+
+static u32 gReads0 = 0;
+static u32 gReads1 = 0;
+static u32 Lies0() { ++gReads0; return 0xAA; }
+static u32 Lies1() { ++gReads1; return 0xBB; }
+
+TEST(InputSourceCache, LiestJedeQuelleProFrameGenauEinmal) {
+    gReads0 = 0;
+    InputSourceCache c;
+    c.BeginFrame();
+    EXPECT_EQ(0xAAu, c.Read(0, &Lies0));
+    EXPECT_EQ(0xAAu, c.Read(0, &Lies0));
+    EXPECT_EQ(0xAAu, c.Read(0, &Lies0));
+    EXPECT_EQ(1u, gReads0);
+}
+
+TEST(InputSourceCache, HaeltQuellenAuseinander) {
+    gReads0 = 0; gReads1 = 0;
+    InputSourceCache c;
+    c.BeginFrame();
+    EXPECT_EQ(0xAAu, c.Read(0, &Lies0));
+    EXPECT_EQ(0xBBu, c.Read(1, &Lies1));
+    EXPECT_EQ(1u, gReads0);
+    EXPECT_EQ(1u, gReads1);
+}
+
+TEST(InputSourceCache, NeuerFrameLiestWiederNeu) {
+    gReads0 = 0;
+    InputSourceCache c;
+    c.BeginFrame();
+    c.Read(0, &Lies0);
+    c.BeginFrame();
+    c.Read(0, &Lies0);
+    EXPECT_EQ(2u, gReads0);
+}
+
+TEST(InputSourceCache, OhneBeginFrameWirdNichtGelesen) {
+    gReads0 = 0;
+    InputSourceCache c;
+    EXPECT_EQ(0u, c.Read(0, &Lies0));
+    EXPECT_EQ(0u, gReads0);
 }
