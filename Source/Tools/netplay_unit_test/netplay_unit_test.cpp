@@ -1,6 +1,7 @@
 #include <gmock/gmock.h>
 
 #include "Netplay/CoopPlayers.hpp"
+#include "Netplay/EventSlots.hpp"
 #include "Netplay/InputSourceCache.hpp"
 #include "Netplay/ScopedPlayerContext.hpp"
 
@@ -163,4 +164,58 @@ TEST(InputSourceCache, OhneBeginFrameWirdNichtGelesen) {
     InputSourceCache c;
     EXPECT_EQ(0u, c.Read(0, &Lies0));
     EXPECT_EQ(0u, gReads0);
+}
+
+TEST(EventSlots, ZweiSpielerImSelbenFrameUeberschreibenSichNicht) {
+    int a{}, b{};
+    EventSlots<int*> s;
+    s.Broadcast(0, 1 /*kEventSpeaking_1*/, &a);
+    s.Broadcast(1, 1, &b);
+    s.Flip();
+    EXPECT_EQ(&a, s.Get(0, 1));
+    EXPECT_EQ(&b, s.Get(1, 1));
+}
+
+TEST(EventSlots, DerselbeSpielerUeberschreibtSeinenEigenenPlatz) {
+    int a{}, b{};
+    EventSlots<int*> s;
+    s.Broadcast(0, 1, &a);
+    s.Broadcast(0, 1, &b);
+    s.Flip();
+    EXPECT_EQ(&b, s.Get(0, 1));
+}
+
+TEST(EventSlots, EreignistypenSindUnabhaengig) {
+    int a{}, b{};
+    EventSlots<int*> s;
+    s.Broadcast(0, 0 /*kEventNoise_0*/, &a);
+    s.Broadcast(0, 1, &b);
+    s.Flip();
+    EXPECT_EQ(&a, s.Get(0, 0));
+    EXPECT_EQ(&b, s.Get(0, 1));
+}
+
+TEST(EventSlots, LeererPlatzLiefertNullptr) {
+    EventSlots<int*> s;
+    EXPECT_EQ(nullptr, s.Get(0, 1));
+    EXPECT_EQ(nullptr, s.Get(1, 1));
+}
+
+TEST(EventSlots, ResetActiveLeertNurDieAktiveSeite) {
+    int a{};
+    EventSlots<int*> s;
+    s.Broadcast(0, 1, &a);   // schreibt in die inaktive Seite
+    s.Flip();                 // macht sie aktiv
+    EXPECT_EQ(&a, s.Get(0, 1));
+    s.ResetActive();
+    EXPECT_EQ(nullptr, s.Get(0, 1));
+}
+
+TEST(EventSlots, AusserhalbDesBereichsLiegendeIndizesSindFolgenlos) {
+    int a{};
+    EventSlots<int*> s;
+    s.Broadcast(99, 1, &a);
+    s.Broadcast(0, 99, &a);
+    EXPECT_EQ(nullptr, s.Get(0, 1));
+    EXPECT_EQ(nullptr, s.Get(99, 1));
 }

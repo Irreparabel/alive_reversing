@@ -4,8 +4,91 @@
 #include "BaseGameObject.hpp"
 #include "BaseAliveGameObject.hpp"
 #include "PsxDisplay.hpp"
+#if NETPLAY_COOP
+#include "Abe.hpp" // COOP:
+#include "CoopState.hpp" // COOP:
+#include "../AliveLibCommon/Netplay/EventSlots.hpp" // COOP:
+#endif
 
 namespace AO {
+
+#if NETPLAY_COOP
+// COOP: Ein Ereignisplatz pro Spieler (Spec 5.5.1). Bewusst eine einfache Datei-static ohne ALIVE_VAR:
+// sEventPtrs_4FF9A8 / sEventsToUse_4FFA48 sind an feste Adressen gebunden (0x4FF9A8 + 0xA0 = 0x4FFA48),
+// die Struktur pro Spieler waere im Injected-DLL-Modus zu gross. Der OFF-Zweig bleibt deshalb wortgleich.
+static EventSlots<BaseGameObject*, 2, 20> sCoopEventSlots;
+
+// COOP: Slot des Helden, dessen Update gerade laeuft; ausserhalb eines Helden-Updates Slot 0.
+static u32 CoopBroadcastSlot()
+{
+    const s32 slot = Coop().mPlayers.SlotOf(sActiveHero_507678);
+    return slot < 0 ? 0u : static_cast<u32>(slot);
+}
+
+// COOP: Reichweiten- und Skalenpruefung aus dem OFF-Zweig, je Spielerplatz angewandt.
+static BaseAnimatedWithPhysicsGameObject* CoopInRange(BaseGameObject* pObj, FP xpos, FP ypos, FP scale)
+{
+    if (!pObj)
+    {
+        return nullptr;
+    }
+
+    if (!pObj->field_6_flags.Get(BaseGameObject::eIsBaseAnimatedWithPhysicsObj_Bit5) || !pObj->field_6_flags.Get(BaseGameObject::eDrawable_Bit4))
+    {
+        return nullptr;
+    }
+
+    auto pDerived = static_cast<BaseAnimatedWithPhysicsGameObject*>(pObj);
+
+    if (pDerived->field_BC_sprite_scale == scale && FP_Abs(xpos - pDerived->field_A8_xpos) < FP_FromInteger(gPsxDisplay_504C78.field_0_width) && FP_Abs(ypos - pDerived->field_AC_ypos) < FP_FromInteger(gPsxDisplay_504C78.field_2_height))
+    {
+        return pDerived;
+    }
+
+    return nullptr;
+}
+
+BaseGameObject* CC Event_Get_417250(s16 eventType)
+{
+    for (u32 player = 0; player < sCoopEventSlots.PlayerCount(); player++)
+    {
+        if (BaseGameObject* pObj = sCoopEventSlots.Get(player, static_cast<u32>(eventType)))
+        {
+            return pObj;
+        }
+    }
+    return nullptr;
+}
+
+void CC Event_Broadcast_417220(s32 eventType, BaseGameObject* pObject)
+{
+    sCoopEventSlots.Broadcast(CoopBroadcastSlot(), static_cast<u32>(eventType), pObject);
+}
+
+BaseAnimatedWithPhysicsGameObject* CC Event_Is_Event_In_Range_417270(s16 eventType, FP xpos, FP ypos, FP scale)
+{
+    for (u32 player = 0; player < sCoopEventSlots.PlayerCount(); player++)
+    {
+        if (auto pHit = CoopInRange(sCoopEventSlots.Get(player, static_cast<u32>(eventType)), xpos, ypos, scale))
+        {
+            return pHit;
+        }
+    }
+    return nullptr;
+}
+
+void CC Events_Reset_Active_417320()
+{
+    sCoopEventSlots.ResetActive();
+    sCoopEventSlots.Flip();
+}
+
+void CC Event_Cancel_For_Obj_417350(BaseGameObject* pObj)
+{
+    sCoopEventSlots.CancelForObj(pObj);
+}
+
+#else // NETPLAY_COOP
 
 struct EventsArray final
 {
@@ -79,5 +162,7 @@ void CC Event_Cancel_For_Obj_417350(BaseGameObject* pObj)
         }
     }
 }
+
+#endif // NETPLAY_COOP
 
 } // namespace AO
