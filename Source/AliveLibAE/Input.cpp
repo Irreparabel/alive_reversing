@@ -1521,7 +1521,12 @@ EXPORT s32 Input_Convert_KeyboardGamePadInput_To_Internal_Format_492150(bool bKe
 exit_func:
     dword_55EBF8 = converted_input; // never read ?
     sKeyboardBindings_5C9794 = converted_input;
-    sPrevious_down_keyboard_keys_5C9F74 = pressed_keyboard_keys;
+    // COOP: nur die Gamepad-Quelle schreibt den Verlauf, den nur der Gamepad-Block liest (Autorun-Doppeltipp);
+    // sonst XORt Pad 1 gegen die Tastaturbits von Pad 0. Bei (true, true) unveraendert.
+    if (bGamepad)
+    {
+        sPrevious_down_keyboard_keys_5C9F74 = pressed_keyboard_keys;
+    }
     return converted_input;
 }
 
