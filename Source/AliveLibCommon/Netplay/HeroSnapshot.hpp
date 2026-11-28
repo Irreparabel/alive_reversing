@@ -18,11 +18,11 @@ struct HeroSnapshot final
     s32 mVelY;
     s32 mSpriteScale;
     s32 mLastLineYPos;
-    s32 mHealth;
+    s32 mHealth; // wird beim Wiederherstellen NICHT gelesen: Upstream-Wert 1 hat Vorrang
     s16 mCurrentMotion;
     s16 mNextMotion;
     s16 mPreviousMotion;
-    s16 mShot; // Abe::field_106_shot, siehe Task-7-Bericht
+    s16 mShot; // Abe::field_106_shot; wird beim Wiederherstellen NICHT gelesen: Upstream-Wert 0 hat Vorrang
     s16 mZoneTopLeftX;
     s16 mZoneTopLeftY;
     s16 mZoneBottomRightX;

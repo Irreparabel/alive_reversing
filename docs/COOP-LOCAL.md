@@ -50,10 +50,19 @@ eigener Plan.
   `field_14A_clear_to_id`, `field_14C_saved_sprite_scale`, `field_150_saved_ring_timer`,
   `field_154_bSavedHaveShrykull`, `field_168_ring_pulse_timer`, `field_16C_bHaveShrykull`,
   `field_118_timer`, Blickrichtung (flipX), `paramonia_done`, `scrabania_done`.
+  Ebenfalls nicht uebernommen: `sGasTimer_507700` und das Nachladen der
+  Shrykull-Ressourcen (`SHRYPORT.BND`, `SPLINE.BAN`, `Get_Shrykull_Resources_42F480`)
+  aus `LoadFromMemory` (`SaveGame.cpp:102-125`).
   Konkrete Folge: ein Held, der am Pruefpunkt Shrykull hatte, verliert es beim
-  Coop-Respawn bzw. behaelt den Zustand seiner Todesstunde; Blickrichtung kann abweichen.
+  Coop-Respawn bzw. behaelt den Zustand seiner Todesstunde.
   Das ist eine Abweichung, kein Absturz; sie gehoert in die Spielpruefung.
 - (C) Weltzustand, absichtlich nicht angefasst: Mudokon-Zaehler, RuptureFarms-Zaehler,
   `bUseAltSaveHeader_5076B4`, `gMap.field_E0_save_data`, `Kill_Objects`.
 
-Beim Spielen pruefen: Respawn nach Shrivel-Tod, Shrykull-Verlust, Blickrichtung.
+Beim Spielen pruefen: Respawn nach Shrivel-Tod, Shrykull-Verlust.
+
+Zu pruefen (Restgeschwindigkeit): Der Restore setzt `velx`, `vely` und
+`previous_motion` auf die Werte vom Pruefpunkt, Upstream laesst sie beim
+Respawn unveraendert. Wird ein Pruefpunkt im Gehen besucht, koennte der Held
+mit Restgeschwindigkeit zurueckkommen. Ob die Idle-Motion sie nullt, ist
+ungeprueft: rutscht Abe nach dem Respawn? Bewusst nicht behoben (Minor).
