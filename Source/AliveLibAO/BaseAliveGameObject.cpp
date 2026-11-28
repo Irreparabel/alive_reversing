@@ -12,6 +12,10 @@
 #include "BirdPortal.hpp"
 #include "Sys_common.hpp"
 #include "Grid.hpp"
+#if NETPLAY_COOP
+#include "CoopState.hpp" // COOP:
+#include "../AliveLibCommon/Netplay/CellLeash.hpp" // COOP:
+#endif
 
 namespace AO {
 
@@ -477,6 +481,62 @@ void BaseAliveGameObject::VOnPathTransition_401470(s16 camWorldX, s32 camWorldY,
 }
 
 
+#if NETPLAY_COOP
+// COOP: Snapped-X eines Helden im Kamerakoordinatensystem. Derselbe Ausdruck wie in MapFollowMe_401D30
+// fuer "this", damit die Bereitschaft aller Helden mit identischer Rechnung bestimmt wird (Determinismus).
+// false, wenn der Held nicht in der aktuellen Kamera steht (gleiche Vorbedingung wie dort).
+static bool CoopSnappedLocalX(const BaseAliveGameObject& obj, const PSX_Point& camCoords, s32& snappedXLocalCoords)
+{
+    if (obj.field_B2_lvl_number == gMap_507BA8.field_0_current_level && obj.field_B0_path_number == gMap_507BA8.field_2_current_path && obj.field_A8_xpos > FP_FromInteger(camCoords.field_0_x) && obj.field_A8_xpos < FP_FromInteger(camCoords.field_0_x + 1024))
+    {
+        snappedXLocalCoords = SnapToXGrid_41FAA0(obj.field_BC_sprite_scale, FP_GetExponent(obj.field_A8_xpos - FP_FromInteger(camCoords.field_0_x)));
+        return true;
+    }
+    return false;
+}
+
+static s32 CoopVelXSign(FP velX)
+{
+    return velX < FP_FromInteger(0) ? -1 : (velX > FP_FromInteger(0) ? 1 : 0);
+}
+
+// COOP: Slots, deren lebender Held in derselben Zielrichtung (-1 links, +1 rechts) an der Zellgrenze laeuft.
+static u32 CoopReadyMask(const PSX_Point& camCoords, s32 dirSign)
+{
+    u32 mask = 0;
+    const u32 active = CoopActiveSlotMask();
+    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    {
+        Abe* pHero = Coop().mPlayers.HeroAt(slot);
+        s32 snappedX = 0;
+        if (pHero && (active & (1u << slot)) && CoopSnappedLocalX(*pHero, camCoords, snappedX))
+        {
+            const s32 heroSign = CoopVelXSign(pHero->field_B4_velx);
+            if (heroSign == dirSign && IsCellExitBlocked(snappedX, heroSign, false))
+            {
+                mask |= (1u << slot);
+            }
+        }
+    }
+    return mask;
+}
+
+// COOP: Leine. Haelt den Helden an der Zellgrenze wie an einer Wand (kein Zuruecksetzen), wenn er nicht
+// der Kamerafolger ist, bzw. den Kamerafolger, solange nicht alle aktiven Helden bereit sind.
+static bool CoopHoldAtCellEdge(BaseAliveGameObject& obj, const PSX_Point& camCoords, s32 snappedXLocalCoords)
+{
+    const bool bIsFollower = sControlledCharacter_50767C == &obj;
+    const s32 velXSign = CoopVelXSign(obj.field_B4_velx);
+    const bool bBlocked = IsCellExitBlocked(snappedXLocalCoords, velXSign, bIsFollower)
+                       || (bIsFollower && !IsPathChangeAllowed(CoopReadyMask(camCoords, velXSign), CoopActiveSlotMask()));
+    if (bBlocked)
+    {
+        obj.field_B4_velx = FP_FromInteger(0);
+    }
+    return bBlocked;
+}
+#endif
+
 s16 BaseAliveGameObject::MapFollowMe_401D30(s16 snapToGrid)
 {
     PSX_Point camCoords = {};
@@ -491,6 +551,12 @@ s16 BaseAliveGameObject::MapFollowMe_401D30(s16 snapToGrid)
         // In the left camera void and moving left?
         if (snappedXLocalCoords < 256 && field_B4_velx < FP_FromInteger(0))
         {
+#if NETPLAY_COOP
+            if (CoopHoldAtCellEdge(*this, camCoords, snappedXLocalCoords)) // COOP: Leine, Pfadwechsel nur gemeinsam
+            {
+                return 0;
+            }
+#endif
             if (sControlledCharacter_50767C == this && gMap_507BA8.SetActiveCameraDelayed_444CA0(Map::MapDirections::eMapLeft_0, this, -1))
             {
                 field_B0_path_number = gMap_507BA8.field_2_current_path;
@@ -517,6 +583,12 @@ s16 BaseAliveGameObject::MapFollowMe_401D30(s16 snapToGrid)
         // In the right camera void and moving right?
         else if (snappedXLocalCoords > 624 && field_B4_velx > FP_FromInteger(0))
         {
+#if NETPLAY_COOP
+            if (CoopHoldAtCellEdge(*this, camCoords, snappedXLocalCoords)) // COOP: Leine, Pfadwechsel nur gemeinsam
+            {
+                return 0;
+            }
+#endif
             // Go to the right camera in under player control
             if (sControlledCharacter_50767C == this && gMap_507BA8.SetActiveCameraDelayed_444CA0(Map::MapDirections::eMapRight_1, this, -1))
             {

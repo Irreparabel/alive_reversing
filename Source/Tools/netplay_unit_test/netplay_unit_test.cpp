@@ -1,5 +1,6 @@
 #include <gmock/gmock.h>
 
+#include "Netplay/CellLeash.hpp"
 #include "Netplay/CoopPlayers.hpp"
 #include "Netplay/EventSlots.hpp"
 #include "Netplay/InputSourceCache.hpp"
@@ -250,4 +251,46 @@ TEST(EventSlots, CancelForObjLeertBeideSeiten) {
     s.Flip();
     EXPECT_EQ(nullptr, s.Get(1, 2));
     EXPECT_EQ(&b, s.Get(0, 3));
+}
+
+TEST(CellLeash, KamerafolgerDarfDieZelleVerlassen) {
+    EXPECT_FALSE(IsCellExitBlocked(200, -1, true));
+    EXPECT_FALSE(IsCellExitBlocked(700, +1, true));
+}
+
+TEST(CellLeash, NichtfolgerWirdAnDerLinkenGrenzeGehalten) {
+    EXPECT_TRUE(IsCellExitBlocked(200, -1, false));
+}
+
+TEST(CellLeash, NichtfolgerWirdAnDerRechtenGrenzeGehalten) {
+    EXPECT_TRUE(IsCellExitBlocked(700, +1, false));
+}
+
+TEST(CellLeash, NichtfolgerDarfSichInDerZelleFreiBewegen) {
+    EXPECT_FALSE(IsCellExitBlocked(400, +1, false));
+    EXPECT_FALSE(IsCellExitBlocked(400, -1, false));
+}
+
+TEST(CellLeash, NichtfolgerDarfVonDerGrenzeWiederWegLaufen) {
+    EXPECT_FALSE(IsCellExitBlocked(200, +1, false));
+    EXPECT_FALSE(IsCellExitBlocked(700, -1, false));
+}
+
+TEST(CellLeash, StillstandBlockiertNie) {
+    EXPECT_FALSE(IsCellExitBlocked(200, 0, false));
+    EXPECT_FALSE(IsCellExitBlocked(700, 0, false));
+}
+
+TEST(CellLeash, PfadwechselErstWennAlleBereitSind) {
+    EXPECT_FALSE(IsPathChangeAllowed(0b01, 0b11));
+    EXPECT_FALSE(IsPathChangeAllowed(0b10, 0b11));
+    EXPECT_TRUE(IsPathChangeAllowed(0b11, 0b11));
+}
+
+TEST(CellLeash, EinzelnerSpielerWechseltAllein) {
+    EXPECT_TRUE(IsPathChangeAllowed(0b01, 0b01));
+}
+
+TEST(CellLeash, OhneAktiveSpielerKeinPfadwechsel) {
+    EXPECT_FALSE(IsPathChangeAllowed(0b00, 0b00));
 }

@@ -54,6 +54,20 @@ void CoopSetUpHeroes(Abe* pFirstHero, FP xpos, FP ypos)
     CoopSpawnSecondHero(xpos + FP_FromInteger(kSecondHeroOffsetX), ypos);
 }
 
+u32 CoopActiveSlotMask()
+{
+    u32 mask = 0;
+    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    {
+        Abe* pHero = Coop().mPlayers.HeroAt(slot);
+        if (pHero && !pHero->field_6_flags.Get(BaseGameObject::eDead_Bit3))
+        {
+            mask |= (1u << slot);
+        }
+    }
+    return mask;
+}
+
 CoopHeroTintScope::CoopHeroTintScope(Abe& abe)
     : mAbe(abe)
     , mR(abe.field_C0_r)

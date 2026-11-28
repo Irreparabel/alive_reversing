@@ -24,6 +24,10 @@ Abe* CoopSpawnSecondHero(FP xpos, FP ypos);
 // Abe um den festen X-Versatz neben (xpos, ypos).
 void CoopSetUpHeroes(Abe* pFirstHero, FP xpos, FP ypos);
 
+// COOP: Bit s ist gesetzt, wenn Slot s belegt ist UND sein Held nicht eDead_Bit3 ist.
+// Einzige Stelle, die entscheidet, ob ein Slot "aktiv" ist; 0, wenn niemand lebt.
+u32 CoopActiveSlotMask();
+
 // COOP: Faerbt Abe 2 waehrend seines Renders ein. field_10_anim.field_8_r/g/b taugen dafuer nicht,
 // weil BaseAnimatedWithPhysicsGameObject::VRender sie jedes Bild aus field_C0_r/C2_g/C4_b neu setzt;
 // die Level-Tints (SetTint_418750) schreiben dieselben Felder bei Levelwechsel neu.
