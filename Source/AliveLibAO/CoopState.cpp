@@ -16,6 +16,7 @@ static constexpr s32 kSecondHeroOffsetX = 24;
 
 static constexpr u32 kFirstHeroPad = 0;  // Tastatur
 static constexpr u32 kSecondHeroPad = 1; // Gamepad
+static constexpr s32 kFirstHeroSlot = 0;
 static constexpr s32 kSecondHeroSlot = 1;
 
 Abe* CoopSpawnSecondHero(FP xpos, FP ypos)
@@ -42,6 +43,7 @@ Abe* CoopSpawnSecondHero(FP xpos, FP ypos)
         pAbe->field_6_flags.Set(BaseGameObject::eDead_Bit3);
         return nullptr;
     }
+    CoopSetBorderIntent(kSecondHeroSlot, 0); // Register loescht die Grenzabsicht des Slots
     return pAbe;
 }
 
@@ -51,6 +53,7 @@ void CoopSetUpHeroes(Abe* pFirstHero, FP xpos, FP ypos)
     {
         return;
     }
+    CoopSetBorderIntent(kFirstHeroSlot, 0); // Register loescht die Grenzabsicht des Slots
     CoopSpawnSecondHero(xpos + FP_FromInteger(kSecondHeroOffsetX), ypos);
 }
 

@@ -464,6 +464,9 @@ EXPORT void CC Game_Loop_437630()
                             if (coopSlot >= 0)
                             {
                                 ScopedPlayerContext<Abe*, u16> coopContext(sActiveHero_507678, sCurrentControllerIndex_5076B8, Coop().mPlayers.HeroAt(static_cast<u32>(coopSlot)), static_cast<u16>(Coop().mPlayers.PadIndexAt(static_cast<u32>(coopSlot))));
+                                // COOP: Grenzabsicht dieses Slots vor seinem Update loeschen; MapFollowMe_401D30 schreibt sie neu, wenn es gerufen wird.
+                                // Nur hier, nicht zentral am Frameanfang: der Folger liest die Absicht des anderen noch mit dem Wert des Vorframes.
+                                CoopSetBorderIntent(static_cast<u32>(coopSlot), 0);
                                 pObjIter->VUpdate();
                             }
                             else
