@@ -870,7 +870,12 @@ Abe* Abe::ctor_420770(s32 frameTableOffset, s32 /*r*/, s32 /*g*/, s32 /*b*/)
 
     field_6_flags.Set(Options::eSurviveDeathReset_Bit9);
 
+#if !NETPLAY_COOP
     Init_GameStates_41CEC0();
+#else
+    // COOP: Spec 5.4 - der Aufruf im Konstruktor loescht mit zwei Abes bei jedem Pfadwechsel
+    // sSwitchStates_505568 und den Mudokon-Fortschritt; er laeuft stattdessen einmal in Game_InitLevelState().
+#endif
 
     // Zero out the resource array
     field_1A4_resources = {};

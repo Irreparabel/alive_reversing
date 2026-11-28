@@ -30,6 +30,7 @@ ALIVE_VAR_EXTERN(s16, gbKillUnsavedMudsDone_5076CC);
 ALIVE_VAR_EXTERN(DynamicArrayT<BaseGameObject>*, ObjListPlatforms_50766C);
 
 EXPORT void CC Init_GameStates_41CEC0();
+EXPORT void CC Game_InitLevelState(); // COOP: Levelstart-Init, siehe Game.cpp
 
 EXPORT void Game_Main_450050();
 

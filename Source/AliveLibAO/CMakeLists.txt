@@ -241,6 +241,8 @@ SET(AliveLibSrcAO
    DynamicArray.cpp
    Game.hpp
    Game.cpp
+   CoopState.hpp
+   CoopState.cpp
    stdlib.hpp
    stdlib.cpp
    EffectBase.hpp

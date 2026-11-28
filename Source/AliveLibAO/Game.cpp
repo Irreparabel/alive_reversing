@@ -297,6 +297,13 @@ EXPORT void CC Init_GameStates_41CEC0()
 }
 
 
+// COOP: Einstiegspunkt fuer die Levelstart-Initialisierung (reine Extraktion, kein Verhalten geaendert)
+EXPORT void CC Game_InitLevelState()
+{
+    Init_GameStates_41CEC0();
+}
+
+
 EXPORT void CC Init_Sound_DynamicArrays_And_Others_41CD20()
 {
     DebugFont_Init_487EC0();
@@ -340,7 +347,7 @@ EXPORT void CC Init_Sound_DynamicArrays_And_Others_41CD20()
     SND_Init_Ambiance_4765C0();
     MusicController::Create_4436C0();
 
-    Init_GameStates_41CEC0(); // Note: inlined
+    Game_InitLevelState(); // Note: Init_GameStates_41CEC0 inlined
 
     // TODO: The switch state clearing is done in Init_GameStates in AE
     // check this is not an AO bug
