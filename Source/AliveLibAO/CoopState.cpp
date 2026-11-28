@@ -1,6 +1,7 @@
 #include "stdafx_ao.h"
 #include "CoopState.hpp"
 #include "Abe.hpp"
+#include "Game.hpp"
 #include "stdlib.hpp"
 
 namespace AO {
@@ -131,6 +132,8 @@ void CoopSaveHeroSnapshot(u32 slot, const Abe& hero)
     s.mThrowableCount = hero.field_19C_throwable_count;
     s.mZoneTopLeftX = hero.field_138_zone_top_left.field_0_x;
     s.mZoneTopLeftY = hero.field_138_zone_top_left.field_2_y;
+    s.mZoneBottomRightX = hero.field_13C_zone_bottom_right.field_0_x;
+    s.mZoneBottomRightY = hero.field_13C_zone_bottom_right.field_2_y;
     s.mSavedCamera = hero.field_140_saved_camera;
     s.mSavedPath = hero.field_142_saved_path;
     s.mSavedLevel = static_cast<s16>(hero.field_144_saved_level);
@@ -151,17 +154,26 @@ bool CoopRestoreHeroSnapshot(u32 slot, Abe& hero)
     hero.field_B8_vely = FP_FromRaw(s.mVelY);
     hero.field_BC_sprite_scale = FP_FromRaw(s.mSpriteScale);
     hero.field_E8_LastLineYPos = FP_FromRaw(s.mLastLineYPos);
-    hero.field_100_health = FP_FromRaw(s.mHealth);
     hero.field_FC_current_motion = s.mCurrentMotion;
     hero.field_FE_next_motion = s.mNextMotion;
     hero.field_E4_previous_motion = s.mPreviousMotion;
-    hero.field_106_shot = s.mShot;
     hero.field_19C_throwable_count = s.mThrowableCount;
     hero.field_138_zone_top_left.field_0_x = s.mZoneTopLeftX;
     hero.field_138_zone_top_left.field_2_y = s.mZoneTopLeftY;
+    hero.field_13C_zone_bottom_right.field_0_x = s.mZoneBottomRightX;
+    hero.field_13C_zone_bottom_right.field_2_y = s.mZoneBottomRightY;
     hero.field_140_saved_camera = s.mSavedCamera;
     hero.field_142_saved_path = s.mSavedPath;
     hero.field_144_saved_level = static_cast<LevelIds>(s.mSavedLevel);
+
+    // Heldenlokale Respawn-Ruecksetzungen aus LoadFromMemory_459970, die nicht aus den Spielstanddaten
+    // kommen (health/shot werden deshalb nicht aus dem Schnappschuss gelesen). Bewusst NICHT:
+    // sControlledCharacter_50767C (Kamerabesitz) und der Weltzustand (Mudokon-Zaehler u. a.).
+    hero.field_100_health = FP_FromInteger(1);
+    hero.field_11C_regen_health_timer = gnFrameCount_507670;
+    hero.field_106_shot = 0;
+    hero.field_2A8_flags.Clear(Flags_2A8::e2A8_Bit6_bShrivel);
+    hero.field_10_anim.field_4_flags.Clear(AnimFlags::eBit3_Render);
     return true;
 }
 

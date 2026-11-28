@@ -25,10 +25,12 @@ struct HeroSnapshot final
     s16 mShot; // Abe::field_106_shot, siehe Task-7-Bericht
     s16 mZoneTopLeftX;
     s16 mZoneTopLeftY;
+    s16 mZoneBottomRightX;
+    s16 mZoneBottomRightY;
     s16 mSavedCamera;
     s16 mSavedPath;
     s16 mSavedLevel;
     s8 mThrowableCount;
     bool mValid;
 };
-static_assert(sizeof(HeroSnapshot) == 48, "HeroSnapshot darf keine Fuellbytes enthalten");
+static_assert(sizeof(HeroSnapshot) == 52, "HeroSnapshot darf keine Fuellbytes enthalten");

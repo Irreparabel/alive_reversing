@@ -35,10 +35,25 @@ eigener Plan.
 | --- | --- | --- |
 | offen | offen | offen |
 
-## Bekannte, ungepruefte Abweichung vom SaveData-Pfad
+## Bekannte Abweichungen vom SaveData-Pfad
 
-`SaveGame::LoadFromMemory_459970` setzt neben den Heldenfeldern auch Dinge, die
-der Schnappschuss nicht fuehrt (u. a. `e2A8_Bit6_bShrivel` loeschen,
-`field_11C_regen_health_timer`, Render-Flag, Gas-Timer, Mudokon-Zaehler). Im
-Coop-Pfad bleiben diese unveraendert. Beim Spielen darauf achten, ob ein
-Held nach einem Tod durch Schrumpfen (Shrivel) wieder normal respawnt.
+`SaveGame::LoadFromMemory_459970` tut drei Dinge. Der Coop-Respawn bildet
+(A) nach, fuehrt von (B) nur eine Teilmenge und laesst (C) bewusst aus.
+
+- (A) nachgebildet: `field_100_health = 1`, `field_11C_regen_health_timer`,
+  `field_106_shot = 0`, Shrivel-Bit loeschen, Render-Flag loeschen.
+  `sControlledCharacter_50767C` bleibt unberuehrt (Kamerabesitz, Task 10).
+- (B) im Schnappschuss: Position, Geschwindigkeit, Sprite-Scale, Bewegungszustaende,
+  Wurfobjekt-Anzahl, `zone_top_left`, `zone_bottom_right`, saved camera/path/level.
+- (B) **nicht** im Schnappschuss, daher beim Coop-Respawn unveraendert und eine
+  bekannte Verhaltensabweichung: `field_146_zone_number`, `field_148_clear_from_id`,
+  `field_14A_clear_to_id`, `field_14C_saved_sprite_scale`, `field_150_saved_ring_timer`,
+  `field_154_bSavedHaveShrykull`, `field_168_ring_pulse_timer`, `field_16C_bHaveShrykull`,
+  `field_118_timer`, Blickrichtung (flipX), `paramonia_done`, `scrabania_done`.
+  Konkrete Folge: ein Held, der am Pruefpunkt Shrykull hatte, verliert es beim
+  Coop-Respawn bzw. behaelt den Zustand seiner Todesstunde; Blickrichtung kann abweichen.
+  Das ist eine Abweichung, kein Absturz; sie gehoert in die Spielpruefung.
+- (C) Weltzustand, absichtlich nicht angefasst: Mudokon-Zaehler, RuptureFarms-Zaehler,
+  `bUseAltSaveHeader_5076B4`, `gMap.field_E0_save_data`, `Kill_Objects`.
+
+Beim Spielen pruefen: Respawn nach Shrivel-Tod, Shrykull-Verlust, Blickrichtung.
