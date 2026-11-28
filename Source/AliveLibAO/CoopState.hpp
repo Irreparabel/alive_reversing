@@ -1,6 +1,8 @@
 #pragma once
 
 #include "../AliveLibCommon/Netplay/CoopPlayers.hpp"
+#include "../AliveLibCommon/Netplay/HeroSnapshot.hpp"
+#include <array>
 #include "FixedPoint.hpp"
 
 namespace AO {
@@ -14,6 +16,8 @@ struct CoopState final
     // Absicht pro Slot an der Zellgrenze: 0 = keine, -1 = links, +1 = rechts. Wird von jedem Helden
     // in seinem eigenen MapFollowMe_401D30 jedes Frame neu geschrieben, bevor die Leine velx nullt.
     s32 mBorderIntent[kMaxCoopPlayers] = {};
+    // Pruefpunkt-Schnappschuss pro Slot; ersetzt beim Coop-Respawn den SaveData-Rueckgriff.
+    std::array<HeroSnapshot, kMaxCoopPlayers> mSnapshots = {};
 };
 
 CoopState& Coop();
@@ -34,6 +38,13 @@ u32 CoopActiveSlotMask();
 // COOP: Schreibt bzw. liest die Grenzabsicht eines Slots (ausserhalb des Bereichs: ignoriert bzw. 0).
 void CoopSetBorderIntent(u32 slot, s32 dir);
 s32 CoopBorderIntent(u32 slot);
+
+// COOP: Schreibt den Schnappschuss des Helden in den Slot und setzt mValid (ausserhalb des Bereichs: ignoriert).
+void CoopSaveHeroSnapshot(u32 slot, const Abe& hero);
+
+// COOP: Schreibt den Schnappschuss des Slots zurueck in den Helden. Liefert false und ruehrt den
+// Helden nicht an, wenn der Slot ausserhalb des Bereichs liegt oder noch kein Pruefpunkt erreicht wurde.
+bool CoopRestoreHeroSnapshot(u32 slot, Abe& hero);
 
 // COOP: Faerbt Abe 2 waehrend seines Renders ein. field_10_anim.field_8_r/g/b taugen dafuer nicht,
 // weil BaseAnimatedWithPhysicsGameObject::VRender sie jedes Bild aus field_C0_r/C2_g/C4_b neu setzt;

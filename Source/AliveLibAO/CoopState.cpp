@@ -109,4 +109,60 @@ CoopHeroTintScope::~CoopHeroTintScope()
     }
 }
 
+void CoopSaveHeroSnapshot(u32 slot, const Abe& hero)
+{
+    if (slot >= kMaxCoopPlayers)
+    {
+        return;
+    }
+
+    HeroSnapshot& s = Coop().mSnapshots[slot];
+    s.mXPos = hero.field_A8_xpos.fpValue;
+    s.mYPos = hero.field_AC_ypos.fpValue;
+    s.mVelX = hero.field_B4_velx.fpValue;
+    s.mVelY = hero.field_B8_vely.fpValue;
+    s.mSpriteScale = hero.field_BC_sprite_scale.fpValue;
+    s.mLastLineYPos = hero.field_E8_LastLineYPos.fpValue;
+    s.mHealth = hero.field_100_health.fpValue;
+    s.mCurrentMotion = hero.field_FC_current_motion;
+    s.mNextMotion = hero.field_FE_next_motion;
+    s.mPreviousMotion = hero.field_E4_previous_motion;
+    s.mShot = hero.field_106_shot;
+    s.mThrowableCount = hero.field_19C_throwable_count;
+    s.mZoneTopLeftX = hero.field_138_zone_top_left.field_0_x;
+    s.mZoneTopLeftY = hero.field_138_zone_top_left.field_2_y;
+    s.mSavedCamera = hero.field_140_saved_camera;
+    s.mSavedPath = hero.field_142_saved_path;
+    s.mSavedLevel = static_cast<s16>(hero.field_144_saved_level);
+    s.mValid = true;
+}
+
+bool CoopRestoreHeroSnapshot(u32 slot, Abe& hero)
+{
+    if (slot >= kMaxCoopPlayers || !Coop().mSnapshots[slot].mValid)
+    {
+        return false;
+    }
+
+    const HeroSnapshot& s = Coop().mSnapshots[slot];
+    hero.field_A8_xpos = FP_FromRaw(s.mXPos);
+    hero.field_AC_ypos = FP_FromRaw(s.mYPos);
+    hero.field_B4_velx = FP_FromRaw(s.mVelX);
+    hero.field_B8_vely = FP_FromRaw(s.mVelY);
+    hero.field_BC_sprite_scale = FP_FromRaw(s.mSpriteScale);
+    hero.field_E8_LastLineYPos = FP_FromRaw(s.mLastLineYPos);
+    hero.field_100_health = FP_FromRaw(s.mHealth);
+    hero.field_FC_current_motion = s.mCurrentMotion;
+    hero.field_FE_next_motion = s.mNextMotion;
+    hero.field_E4_previous_motion = s.mPreviousMotion;
+    hero.field_106_shot = s.mShot;
+    hero.field_19C_throwable_count = s.mThrowableCount;
+    hero.field_138_zone_top_left.field_0_x = s.mZoneTopLeftX;
+    hero.field_138_zone_top_left.field_2_y = s.mZoneTopLeftY;
+    hero.field_140_saved_camera = s.mSavedCamera;
+    hero.field_142_saved_path = s.mSavedPath;
+    hero.field_144_saved_level = static_cast<LevelIds>(s.mSavedLevel);
+    return true;
+}
+
 } // namespace AO

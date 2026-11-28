@@ -3254,6 +3254,17 @@ void Abe::VOn_Tlv_Collision_421130(Path_TLV* pTlv)
                 gOldSavedMuds_5076D4 = sRescuedMudokons_5076C0;
 
                 SaveGame::SaveToMemory_459490(&gSaveBuffer_505668);
+#if NETPLAY_COOP
+                // COOP: Weltzustand bleibt in gSaveBuffer; zusaetzlich der eigene Schnappschuss dieses Helden.
+                // Slot -1 (nicht registriert): nichts tun.
+                {
+                    const s32 coopSlot = Coop().mPlayers.SlotOf(this);
+                    if (coopSlot >= 0)
+                    {
+                        CoopSaveHeroSnapshot(static_cast<u32>(coopSlot), *this);
+                    }
+                }
+#endif
 
                 const FP camXPos = FP_NoFractional(pScreenManager_4FF7C8->field_10_pCamPos->field_0_x - FP_FromInteger(pScreenManager_4FF7C8->field_14_xpos));
 
@@ -7185,7 +7196,19 @@ void Abe::Motion_61_Respawn_42CD20()
                     field_138_zone_top_left.field_0_x = camPos.field_0_x + 512;
                     field_138_zone_top_left.field_2_y = camPos.field_2_y + 240;
                 }
+#if NETPLAY_COOP
+                // COOP: Nur dieser Held geht auf seinen Schnappschuss zurueck; der Weltzustand (und der
+                // andere Held) bleibt stehen. Ohne Slot oder ohne Pruefpunkt: bisheriger SaveData-Pfad.
+                {
+                    const s32 coopSlot = Coop().mPlayers.SlotOf(this);
+                    if (coopSlot < 0 || !CoopRestoreHeroSnapshot(static_cast<u32>(coopSlot), *this))
+                    {
+                        SaveGame::LoadFromMemory_459970(&gSaveBuffer_505668, 0);
+                    }
+                }
+#else
                 SaveGame::LoadFromMemory_459970(&gSaveBuffer_505668, 0);
+#endif
                 if (field_19C_throwable_count)
                 {
                     LoadRockTypes_454370(gSaveBuffer_505668.field_234_current_level, gSaveBuffer_505668.field_236_current_path);

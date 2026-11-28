@@ -1,8 +1,12 @@
 #include <gmock/gmock.h>
 
+#include <cstring>
+#include <type_traits>
+
 #include "Netplay/CellLeash.hpp"
 #include "Netplay/CoopPlayers.hpp"
 #include "Netplay/EventSlots.hpp"
+#include "Netplay/HeroSnapshot.hpp"
 #include "Netplay/InputSourceCache.hpp"
 #include "Netplay/ScopedPlayerContext.hpp"
 
@@ -293,4 +297,25 @@ TEST(CellLeash, EinzelnerSpielerWechseltAllein) {
 
 TEST(CellLeash, OhneAktiveSpielerKeinPfadwechsel) {
     EXPECT_FALSE(IsPathChangeAllowed(0b00, 0b00));
+}
+
+TEST(HeroSnapshot, FrischAngelegtIstUngueltig) {
+    HeroSnapshot s{};
+    EXPECT_FALSE(s.mValid);
+}
+
+TEST(HeroSnapshot, RundreiseErhaeltAlleFelder) {
+    HeroSnapshot a{};
+    a.mValid = true;
+    a.mXPos = 1234; a.mYPos = -567; a.mVelX = 8; a.mVelY = -9;
+    a.mHealth = 65536; a.mCurrentMotion = 61; a.mNextMotion = 0;
+    a.mPreviousMotion = 7; a.mThrowableCount = 3;
+    a.mSavedCamera = 5; a.mSavedPath = 16; a.mSavedLevel = 1;
+    const HeroSnapshot b = a;
+    EXPECT_EQ(0, std::memcmp(&a, &b, sizeof(HeroSnapshot)));
+}
+
+TEST(HeroSnapshot, IstTrivialKopierbarUndOhneLuecken) {
+    EXPECT_TRUE(std::is_trivially_copyable<HeroSnapshot>::value);
+    EXPECT_TRUE(std::is_standard_layout<HeroSnapshot>::value);
 }
