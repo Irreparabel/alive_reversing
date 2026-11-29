@@ -1033,6 +1033,14 @@ BaseGameObject* Abe::dtor_420C80()
     SetVTable(this, 0x4BB158);
 
 #if NETPLAY_COOP
+    {
+        // COOP: Sperren freigeben, solange der Slot noch ermittelbar ist (vor Unregister)
+        const s32 coopSlot = Coop().mPlayers.SlotOf(this);
+        if (coopSlot >= 0)
+        {
+            CoopOnHeroGone(static_cast<u32>(coopSlot));
+        }
+    }
     Coop().mPlayers.Unregister(this); // COOP: kein dangling Zeiger in der Spielertabelle (Neustart, Spielende)
 #endif
 
@@ -1786,6 +1794,9 @@ void Abe::ToKnockback_422D90(s16 bKnockbackSound, s16 bDelayedAnger)
         if (!field_1A4_resources.res[0] && !field_104_pending_resource_count)
         {
             sControlledCharacter_50767C = this;
+#if NETPLAY_COOP
+            CoopRelease(Coop().mElum, this); // COOP: vom Elum abgeworfen, Sperre freigeben
+#endif
             field_E8_LastLineYPos = field_AC_ypos;
             field_F4_pLine = nullptr;
             field_AC_ypos -= (field_BC_sprite_scale * FP_FromInteger(20));
@@ -2716,6 +2727,9 @@ void Abe::SetActiveControlledCharacter_421480()
 {
     field_2A8_flags.Set(Flags_2A8::e2A8_Bit7);
     sControlledCharacter_50767C = this;
+#if NETPLAY_COOP
+    Coop().mPossession.ForceRelease(); // COOP: ChimeLock-Possession endet, die Sperre ist frei
+#endif
 }
 
 PullRingRope* Abe::GetPullRope_422580()
@@ -2805,6 +2819,9 @@ void Abe::ElumKnockForward_42E780(s32 /*not_used*/)
         StateToAnimResource_4204F0(eAbeMotions::Motion_128_KnockForward_429330));
 
     sControlledCharacter_50767C = sActiveHero_507678;
+#if NETPLAY_COOP
+    CoopRelease(Coop().mElum, this); // COOP: vom Elum gestossen, Sperre freigeben
+#endif
     gElum_507680->field_154_bAbeForcedDownFromElum = 1;
 }
 
@@ -2827,6 +2844,13 @@ s16 Abe::TryMountElum_42E600()
                 return eAbeMotions::Motion_0_Idle_423520;
             }
 
+#if NETPLAY_COOP
+            // COOP: Elum nur fuer den ersten Reiter; sonst wie "nicht aufsteigbar".
+            if (!CoopTryAcquire(Coop().mElum, this))
+            {
+                return eAbeMotions::Motion_0_Idle_423520;
+            }
+#endif
             LoadMountElumResources_42E690();
             return eAbeMotions::Motion_139_ElumMountBegin_42E090;
         }
@@ -3299,6 +3323,9 @@ void Abe::VOn_Tlv_Collision_421130(Path_TLV* pTlv)
             if (!field_1A4_resources.res[0] && sControlledCharacter_50767C != this)
             {
                 sControlledCharacter_50767C = sActiveHero_507678;
+#if NETPLAY_COOP
+                CoopRelease(Coop().mElum, this); // COOP: Elum-Ritt endet im Todessturz, Sperre freigeben
+#endif
                 FreeElumRes_420F80();
             }
             ToDeathDropFall_42C3D0();
@@ -3895,6 +3922,9 @@ s16 Abe::VTakeDamage_4214E0(BaseGameObject* pFrom)
             sControlledCharacter_50767C->VUnPosses();
             field_2A8_flags.Set(Flags_2A8::e2A8_Bit7);
             sControlledCharacter_50767C = this;
+#if NETPLAY_COOP
+            Coop().mPossession.ForceRelease(); // COOP: der Besessene wird freigegeben, die Sperre ist frei
+#endif
         }
     }
 
@@ -4520,7 +4550,11 @@ void Abe::Motion_2_StandingTurn_426040()
 
             if (gElum_507680)
             {
-                if (gElum_507680->field_FC_current_motion == eElumMotions::Motion_1_Idle_412990 && !(gElum_507680->field_170_flags.Get(Elum::Flags_170::eStrugglingWithBees_Bit1)))
+                if (gElum_507680->field_FC_current_motion == eElumMotions::Motion_1_Idle_412990 && !(gElum_507680->field_170_flags.Get(Elum::Flags_170::eStrugglingWithBees_Bit1))
+#if NETPLAY_COOP
+                    && CoopTryAcquire(Coop().mElum, this) // COOP: Elum nur fuer den ersten Reiter
+#endif
+                )
                 {
                     LoadMountElumResources_42E690();
                     field_FE_next_motion = eAbeMotions::Motion_0_Idle_423520;
@@ -7164,6 +7198,16 @@ void Abe::Motion_61_Respawn_42CD20()
     {
         case 0:
         {
+#if NETPLAY_COOP
+            {
+                // COOP: Der Held ist gestorben; haelt er Possession oder Elum, jetzt freigeben (idempotent).
+                const s32 coopSlot = Coop().mPlayers.SlotOf(this);
+                if (coopSlot >= 0)
+                {
+                    CoopOnHeroGone(static_cast<u32>(coopSlot));
+                }
+            }
+#endif
             field_100_health = FP_FromInteger(1);
             if (field_19C_throwable_count != 0)
             {
@@ -9380,6 +9424,9 @@ void Abe::Motion_138_ElumUnmountEnd_42E390()
             }
         }
         sControlledCharacter_50767C = sActiveHero_507678;
+#if NETPLAY_COOP
+        CoopRelease(Coop().mElum, this); // COOP: abgestiegen, Sperre freigeben
+#endif
         MusicController::PlayMusic_443810(MusicController::MusicTypes::eType0, this, 0, 0);
         sActiveHero_507678->field_D0_pShadow->field_14_flags.Clear(Shadow::Flags::eBit2_Enabled);
         ToIdle_422D50();
@@ -9813,6 +9860,15 @@ void Abe::Motion_150_Chant_42FD50()
                     field_18C_pObjToPossess = nullptr;
                 }
             }
+#if NETPLAY_COOP
+            // COOP: Possession nur fuer den ersten Chanter. Scheitert die Sperre, verhaelt sich das wie bei
+            // einem toten Opfer: Referenz abgeben, der Chant laeuft ueber den Zweig darunter zu Ende.
+            if (field_18C_pObjToPossess && !CoopTryAcquire(Coop().mPossession, this))
+            {
+                field_18C_pObjToPossess->field_C_refCount--;
+                field_18C_pObjToPossess = nullptr;
+            }
+#endif
             if (field_18C_pObjToPossess)
             {
                 sControlledCharacter_50767C = field_18C_pObjToPossess;

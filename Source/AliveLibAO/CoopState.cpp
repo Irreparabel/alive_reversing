@@ -177,4 +177,35 @@ bool CoopRestoreHeroSnapshot(u32 slot, Abe& hero)
     return true;
 }
 
+bool CoopTryAcquire(ExclusiveLock& lock, const Abe* hero)
+{
+    const s32 slot = Coop().mPlayers.SlotOf(const_cast<Abe*>(hero));
+    if (slot < 0)
+    {
+        return true;
+    }
+    return lock.TryAcquire(static_cast<u32>(slot));
+}
+
+void CoopRelease(ExclusiveLock& lock, const Abe* hero)
+{
+    const s32 slot = Coop().mPlayers.SlotOf(const_cast<Abe*>(hero));
+    if (slot >= 0)
+    {
+        lock.Release(static_cast<u32>(slot));
+    }
+}
+
+void CoopOnHeroGone(u32 slot)
+{
+    if (Coop().mPossession.IsHeldBy(slot))
+    {
+        Coop().mPossession.ForceRelease();
+    }
+    if (Coop().mElum.IsHeldBy(slot))
+    {
+        Coop().mElum.ForceRelease();
+    }
+}
+
 } // namespace AO

@@ -6,6 +6,7 @@
 #include "Netplay/CellLeash.hpp"
 #include "Netplay/CoopPlayers.hpp"
 #include "Netplay/EventSlots.hpp"
+#include "Netplay/ExclusiveLock.hpp"
 #include "Netplay/HeroSnapshot.hpp"
 #include "Netplay/InputSourceCache.hpp"
 #include "Netplay/ScopedPlayerContext.hpp"
@@ -318,4 +319,52 @@ TEST(HeroSnapshot, RundreiseErhaeltAlleFelder) {
 TEST(HeroSnapshot, IstTrivialKopierbarUndOhneLuecken) {
     EXPECT_TRUE(std::is_trivially_copyable<HeroSnapshot>::value);
     EXPECT_TRUE(std::is_standard_layout<HeroSnapshot>::value);
+}
+
+TEST(ExclusiveLock, FrischIstFrei) {
+    ExclusiveLock l;
+    EXPECT_EQ(-1, l.Holder());
+}
+
+TEST(ExclusiveLock, ErsterNehmerBekommtSie) {
+    ExclusiveLock l;
+    EXPECT_TRUE(l.TryAcquire(0));
+    EXPECT_EQ(0, l.Holder());
+    EXPECT_TRUE(l.IsHeldBy(0));
+}
+
+TEST(ExclusiveLock, ZweiterNehmerWirdAbgewiesen) {
+    ExclusiveLock l;
+    l.TryAcquire(0);
+    EXPECT_FALSE(l.TryAcquire(1));
+    EXPECT_EQ(0, l.Holder());
+}
+
+TEST(ExclusiveLock, HalterDarfErneutNehmen) {
+    ExclusiveLock l;
+    l.TryAcquire(0);
+    EXPECT_TRUE(l.TryAcquire(0));
+}
+
+TEST(ExclusiveLock, FreigabeDurchDenHalterGibtSieFrei) {
+    ExclusiveLock l;
+    l.TryAcquire(0);
+    l.Release(0);
+    EXPECT_EQ(-1, l.Holder());
+    EXPECT_TRUE(l.TryAcquire(1));
+}
+
+TEST(ExclusiveLock, FreigabeDurchEinenFremdenAendertNichts) {
+    ExclusiveLock l;
+    l.TryAcquire(0);
+    l.Release(1);
+    EXPECT_EQ(0, l.Holder());
+}
+
+TEST(ExclusiveLock, ForceReleaseGibtSieUnabhaengigVomHalterFrei) {
+    ExclusiveLock l;
+    l.TryAcquire(0);
+    l.ForceRelease();
+    EXPECT_EQ(-1, l.Holder());
+    EXPECT_TRUE(l.TryAcquire(1));
 }

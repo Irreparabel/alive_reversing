@@ -13,6 +13,9 @@
 #include "Gibs.hpp"
 #include "MusicTrigger.hpp"
 #include "Shadow.hpp"
+#if NETPLAY_COOP
+#include "CoopState.hpp" // COOP:
+#endif
 #include "Midi.hpp"
 #include "Events.hpp"
 #include "DDCheat.hpp"
@@ -650,6 +653,9 @@ void Elum::SetAbeAsPlayer_412520(s16 abeMotion)
     if (sControlledCharacter_50767C == this)
     {
         sControlledCharacter_50767C = sActiveHero_507678;
+#if NETPLAY_COOP
+        Coop().mElum.ForceRelease(); // COOP: Elum wird nicht mehr geritten, die Sperre ist frei
+#endif
         sActiveHero_507678->field_FE_next_motion = abeMotion;
     }
 

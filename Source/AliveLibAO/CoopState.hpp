@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../AliveLibCommon/Netplay/CoopPlayers.hpp"
+#include "../AliveLibCommon/Netplay/ExclusiveLock.hpp"
 #include "../AliveLibCommon/Netplay/HeroSnapshot.hpp"
 #include <array>
 #include "FixedPoint.hpp"
@@ -18,6 +19,10 @@ struct CoopState final
     s32 mBorderIntent[kMaxCoopPlayers] = {};
     // Pruefpunkt-Schnappschuss pro Slot; ersetzt beim Coop-Respawn den SaveData-Rueckgriff.
     std::array<HeroSnapshot, kMaxCoopPlayers> mSnapshots = {};
+    // Einhalter-Sperren: sControlledCharacter_50767C bleibt einwertig, also darf Possession bzw. das
+    // Reiten auf Elum nur ein Held zur Zeit haben. Sie reglementieren nur die Zuweisung, nicht die Steuerung.
+    ExclusiveLock mPossession;
+    ExclusiveLock mElum;
 };
 
 CoopState& Coop();
@@ -45,6 +50,18 @@ void CoopSaveHeroSnapshot(u32 slot, const Abe& hero);
 // COOP: Schreibt den Schnappschuss des Slots zurueck in den Helden. Liefert false und ruehrt den
 // Helden nicht an, wenn der Slot ausserhalb des Bereichs liegt oder noch kein Pruefpunkt erreicht wurde.
 bool CoopRestoreHeroSnapshot(u32 slot, Abe& hero);
+
+// COOP: Nimmt die Sperre fuer den Slot des Helden. Ist der Held in keinem Slot registriert, wird
+// nichts gesperrt und true geliefert (Verhalten wie ohne Coop). false: ein anderer Held haelt sie.
+bool CoopTryAcquire(ExclusiveLock& lock, const Abe* hero);
+
+// COOP: Gibt die Sperre frei, wenn dieser Held sie haelt (unbekannter Held: ignoriert).
+void CoopRelease(ExclusiveLock& lock, const Abe* hero);
+
+// COOP: Gibt beide Sperren frei, wenn der Slot ihr Halter war. Aufzurufen, wenn der Held stirbt oder
+// zerstoert wird, ohne vorher freigegeben zu haben; sonst bliebe die Sperre fuer den anderen Spieler zu.
+// Muss VOR Unregister() laufen, danach ist der Slot des Helden nicht mehr zu ermitteln.
+void CoopOnHeroGone(u32 slot);
 
 // COOP: Faerbt Abe 2 waehrend seines Renders ein. field_10_anim.field_8_r/g/b taugen dafuer nicht,
 // weil BaseAnimatedWithPhysicsGameObject::VRender sie jedes Bild aus field_C0_r/C2_g/C4_b neu setzt;
