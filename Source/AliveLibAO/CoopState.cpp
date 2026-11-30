@@ -72,6 +72,45 @@ u32 CoopActiveSlotMask()
     return mask;
 }
 
+Abe* CoopNearestHeroTo(FP xpos, FP ypos)
+{
+    const u32 activeMask = CoopActiveSlotMask();
+
+    HeroPos heroes[kMaxCoopPlayers] = {};
+    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    {
+        const Abe* pHero = Coop().mPlayers.HeroAt(slot);
+        heroes[slot].mX = pHero ? FP_GetExponent(pHero->field_A8_xpos) : 0;
+        heroes[slot].mY = pHero ? FP_GetExponent(pHero->field_AC_ypos) : 0;
+        heroes[slot].mAlive = (activeMask & (1u << slot)) != 0;
+    }
+
+    const s32 nearest = SelectNearestHero(heroes, kMaxCoopPlayers, FP_GetExponent(xpos), FP_GetExponent(ypos));
+    return nearest >= 0 ? Coop().mPlayers.HeroAt(static_cast<u32>(nearest)) : nullptr;
+}
+
+Abe* CoopAiTargetHero(FP xpos, FP ypos)
+{
+    Abe* pNearest = CoopNearestHeroTo(xpos, ypos);
+    return pNearest ? pNearest : sActiveHero_507678;
+}
+
+bool CoopIsHero(const BaseGameObject* pObj)
+{
+    if (!pObj)
+    {
+        return false;
+    }
+    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    {
+        if (static_cast<const BaseGameObject*>(Coop().mPlayers.HeroAt(slot)) == pObj)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 void CoopSetBorderIntent(u32 slot, s32 dir)
 {
     if (slot < kMaxCoopPlayers)

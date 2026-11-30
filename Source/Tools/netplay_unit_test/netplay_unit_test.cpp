@@ -9,6 +9,7 @@
 #include "Netplay/ExclusiveLock.hpp"
 #include "Netplay/HeroSnapshot.hpp"
 #include "Netplay/InputSourceCache.hpp"
+#include "Netplay/NearestHero.hpp"
 #include "Netplay/ScopedPlayerContext.hpp"
 
 TEST(CoopPlayers, LeereTabelleKenntKeineHelden) {
@@ -367,4 +368,41 @@ TEST(ExclusiveLock, ForceReleaseGibtSieUnabhaengigVomHalterFrei) {
     l.ForceRelease();
     EXPECT_EQ(-1, l.Holder());
     EXPECT_TRUE(l.TryAcquire(1));
+}
+
+TEST(NearestHero, OhneHeldenMinusEins) {
+    EXPECT_EQ(-1, SelectNearestHero(nullptr, 0, 0, 0));
+}
+
+TEST(NearestHero, AlleTotMinusEins) {
+    const HeroPos h[2] = {{0, 0, false}, {10, 0, false}};
+    EXPECT_EQ(-1, SelectNearestHero(h, 2, 5, 0));
+}
+
+TEST(NearestHero, EinzigerLebenderWirdGewaehltAuchWennWeiterWeg) {
+    const HeroPos h[2] = {{0, 0, false}, {1000, 0, true}};
+    EXPECT_EQ(1, SelectNearestHero(h, 2, 1, 0));
+}
+
+TEST(NearestHero, WaehltDenNaeheren) {
+    const HeroPos h[2] = {{0, 0, true}, {100, 0, true}};
+    EXPECT_EQ(0, SelectNearestHero(h, 2, 10, 0));
+    EXPECT_EQ(1, SelectNearestHero(h, 2, 90, 0));
+}
+
+TEST(NearestHero, BeiGleicherDistanzGewinntDerKleinereIndex) {
+    const HeroPos h[2] = {{-50, 0, true}, {50, 0, true}};
+    EXPECT_EQ(0, SelectNearestHero(h, 2, 0, 0));
+}
+
+TEST(NearestHero, TiebreakerIstUnabhaengigVonDerPruefreihenfolge) {
+    const HeroPos vorwaerts[2] = {{-50, 0, true}, {50, 0, true}};
+    const HeroPos rueckwaerts[2] = {{50, 0, true}, {-50, 0, true}};
+    EXPECT_EQ(0, SelectNearestHero(vorwaerts, 2, 0, 0));
+    EXPECT_EQ(0, SelectNearestHero(rueckwaerts, 2, 0, 0));
+}
+
+TEST(NearestHero, BeruecksichtigtBeideAchsen) {
+    const HeroPos h[2] = {{0, 100, true}, {30, 0, true}};
+    EXPECT_EQ(1, SelectNearestHero(h, 2, 0, 0));
 }

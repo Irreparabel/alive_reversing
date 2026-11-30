@@ -22,6 +22,9 @@
 #include "Midi.hpp"
 #include "SwitchStates.hpp"
 #include "Grid.hpp"
+#if NETPLAY_COOP
+#include "CoopState.hpp" // COOP:
+#endif
 
 void Scrab_ForceLink()
 { }
@@ -326,8 +329,17 @@ void Scrab::VUpdate_45B360()
         }
     }
 
-    const FP hero_xd = FP_Abs(field_A8_xpos - sActiveHero_507678->field_A8_xpos);
-    const FP hero_yd = FP_Abs(field_AC_ypos - sActiveHero_507678->field_AC_ypos);
+#if NETPLAY_COOP
+    // COOP: Spec 5.5.5 - der Scrab laeuft in seinem eigenen Update, der Kontextwaechter schaltet
+    // sActiveHero_507678 dort nicht um. Entfernung deshalb zum naechsten lebenden Abe messen,
+    // sonst stellt der Scrab Animation und Render ein, obwohl Abe 2 direkt neben ihm steht.
+    Abe* const pHero = CoopAiTargetHero(field_A8_xpos, field_AC_ypos);
+#else
+    Abe* const pHero = sActiveHero_507678;
+#endif
+
+    const FP hero_xd = FP_Abs(field_A8_xpos - pHero->field_A8_xpos);
+    const FP hero_yd = FP_Abs(field_AC_ypos - pHero->field_AC_ypos);
 
     if (hero_xd > FP_FromInteger(2048) || hero_yd > FP_FromInteger(960))
     {
@@ -991,9 +1003,17 @@ Scrab* Scrab::FindScrabToFight_45BE30()
 
 s16 Scrab::FindAbeOrMud_45BEF0()
 {
-    if (CanSeeAbe_45C100(sActiveHero_507678) && sActiveHero_507678->field_100_health > FP_FromInteger(0) && sActiveHero_507678->field_BC_sprite_scale == field_BC_sprite_scale && !WallHit_401930(sActiveHero_507678->field_A8_xpos - field_A8_xpos, field_BC_sprite_scale * FP_FromInteger(35)))
+#if NETPLAY_COOP
+    // COOP: Spec 5.5.5 - Zielsuche im eigenen Update des Scrabs: der naechste lebende Abe
+    // statt immer Abe 1. Alle Pruefungen und SetTarget gelten demselben Helden.
+    Abe* const pHero = CoopAiTargetHero(field_A8_xpos, field_AC_ypos);
+#else
+    Abe* const pHero = sActiveHero_507678;
+#endif
+
+    if (CanSeeAbe_45C100(pHero) && pHero->field_100_health > FP_FromInteger(0) && pHero->field_BC_sprite_scale == field_BC_sprite_scale && !WallHit_401930(pHero->field_A8_xpos - field_A8_xpos, field_BC_sprite_scale * FP_FromInteger(35)))
     {
-        SetTarget(sActiveHero_507678);
+        SetTarget(pHero);
         return 1;
     }
 
@@ -1029,6 +1049,18 @@ s16 Scrab::CanSeeAbe_45C100(BaseAliveGameObject* pObj)
         return 0;
     }
 
+#if NETPLAY_COOP
+    // COOP: Identitaetsfrage - ist pObj einer der beiden Helden? Die Bewegungspruefung gilt dann
+    // genau diesem Helden (pObj), nicht sActiveHero_507678, das hier immer Abe 1 waere.
+    if (CoopIsHero(pObj))
+    {
+        if (pObj->field_FC_current_motion == eAbeMotions::Motion_66_LedgeHang_428D90
+            || pObj->field_FC_current_motion == eAbeMotions::Motion_68_LedgeHangWobble_428E50)
+        {
+            return VOnSameYLevel(pObj);
+        }
+    }
+#else
     if (pObj == sActiveHero_507678)
     {
         if (sActiveHero_507678->field_FC_current_motion == eAbeMotions::Motion_66_LedgeHang_428D90
@@ -1037,6 +1069,7 @@ s16 Scrab::CanSeeAbe_45C100(BaseAliveGameObject* pObj)
             return VOnSameYLevel(pObj);
         }
     }
+#endif
     return pObj->field_AC_ypos > (field_AC_ypos - field_BC_sprite_scale * FP_FromInteger(35));
 }
 
@@ -1240,7 +1273,12 @@ void Scrab::Motion_3_Run_45EAB0()
 
         if (field_FC_current_motion == eScrabMotions::Motion_3_Run_45EAB0)
         {
+#if NETPLAY_COOP
+            // COOP: Identitaetsfrage - ist das Ziel einer der beiden Helden (statt eines Mudokons)?
+            if (CoopIsHero(field_120_pTarget))
+#else
             if (field_120_pTarget == sActiveHero_507678)
+#endif
             {
                 PSX_RECT objRect = {};
                 field_120_pTarget->VGetBoundingRect(&objRect, 1);

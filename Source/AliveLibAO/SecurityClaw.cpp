@@ -18,6 +18,9 @@
 #include "Alarm.hpp"
 #include "ScreenShake.hpp"
 #include "PossessionFlicker.hpp"
+#if NETPLAY_COOP
+#include "CoopState.hpp" // COOP:
+#endif
 
 namespace AO {
 
@@ -270,6 +273,14 @@ void SecurityClaw::VUpdate()
 
 void SecurityClaw::VUpdate_418DE0()
 {
+#if NETPLAY_COOP
+    // COOP: Spec 5.5.5 - die Klaue laeuft in ihrem eigenen Update, der Kontextwaechter schaltet
+    // sActiveHero_507678 dort nicht um. Zielheld ist deshalb der naechste lebende Abe statt immer Abe 1.
+    Abe* const pHero = CoopAiTargetHero(field_A8_xpos, field_AC_ypos);
+#else
+    Abe* const pHero = sActiveHero_507678;
+#endif
+
     if (Event_Get_417250(kEventDeathReset_4))
     {
         field_6_flags.Set(BaseGameObject::eDead_Bit3);
@@ -284,9 +295,14 @@ void SecurityClaw::VUpdate_418DE0()
         field_128_sound_channels = SFX_Play_43AE60(SoundEffect::SecurityOrb_56, 55, -300, 0);
     }
 
+#if NETPLAY_COOP
+    // COOP: Identitaetsfrage - gesteuert wird einer der beiden Helden und kein Besessener.
+    if (CoopIsHero(sControlledCharacter_50767C))
+#else
     if (sActiveHero_507678 == sControlledCharacter_50767C)
+#endif
     {
-        if (sActiveHero_507678->field_A8_xpos < field_11C_clawX)
+        if (pHero->field_A8_xpos < field_11C_clawX)
         {
             if (FP_GetExponent(field_11C_clawX) > field_134.field_0_x)
             {
@@ -294,7 +310,7 @@ void SecurityClaw::VUpdate_418DE0()
             }
         }
 
-        if (sActiveHero_507678->field_A8_xpos >= field_11C_clawX)
+        if (pHero->field_A8_xpos >= field_11C_clawX)
         {
             if (FP_GetExponent(field_11C_clawX) < field_138.field_0_x)
             {
@@ -390,7 +406,7 @@ void SecurityClaw::VUpdate_418DE0()
             if (static_cast<s32>(gnFrameCount_507670) > field_114_timer)
             {
                 PSX_RECT rect = {};
-                sActiveHero_507678->VGetBoundingRect(&rect, 1);
+                pHero->VGetBoundingRect(&rect, 1);
                 const FP hero_mid_x = FP_FromInteger((rect.w + rect.x) / 2);
                 const FP hero_mid_y = FP_FromInteger((rect.h + rect.y) / 2);
 
@@ -416,14 +432,14 @@ void SecurityClaw::VUpdate_418DE0()
                 if (pPossessionFlicker)
                 {
                     pPossessionFlicker->ctor_41A8C0(
-                        sActiveHero_507678,
+                        pHero,
                         8,
                         255,
                         100,
                         100);
                 }
 
-                sActiveHero_507678->VTakeDamage(this);
+                pHero->VTakeDamage(this);
 
                 auto pSpark = ao_new<Sparks>();
                 if (pSpark)

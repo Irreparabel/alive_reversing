@@ -25,6 +25,9 @@
 #include "Particle.hpp"
 #include "SwitchStates.hpp"
 #include "Grid.hpp"
+#if NETPLAY_COOP
+#include "CoopState.hpp" // COOP:
+#endif
 
 void Paramite_ForceLink()
 { }
@@ -197,7 +200,12 @@ Paramite* Paramite::ctor_44A7A0(Path_Paramite* pTlv, s32 tlvInfo)
     field_128_never_read = 0;
     field_12C_tlvInfo = tlvInfo;
 
+#if NETPLAY_COOP
+    // COOP: naechster lebender Abe statt immer Abe 1 (Spec 5.5.5)
+    if (!VIsFacingMe(CoopAiTargetHero(field_A8_xpos, field_AC_ypos)))
+#else
     if (!VIsFacingMe(sActiveHero_507678))
+#endif
     {
         field_10_anim.field_4_flags.Toggle(AnimFlags::eBit5_FlipX);
     }
@@ -536,7 +544,15 @@ void Paramite::VUpdate_44A490()
         field_6_flags.Set(Options::eDead_Bit3);
     }
 
-    if (FP_Abs(field_A8_xpos - sActiveHero_507678->field_A8_xpos) > FP_FromInteger(1536) || FP_Abs(field_AC_ypos - sActiveHero_507678->field_AC_ypos) > FP_FromInteger(480))
+#if NETPLAY_COOP
+    // COOP: Entfernung zum naechsten lebenden Abe statt immer zu Abe 1 (Spec 5.5.5), sonst stellt
+    // der Paramit Animation und Render ein, obwohl Abe 2 direkt neben ihm steht.
+    Abe* const pHero = CoopAiTargetHero(field_A8_xpos, field_AC_ypos);
+#else
+    Abe* const pHero = sActiveHero_507678;
+#endif
+
+    if (FP_Abs(field_A8_xpos - pHero->field_A8_xpos) > FP_FromInteger(1536) || FP_Abs(field_AC_ypos - pHero->field_AC_ypos) > FP_FromInteger(480))
     {
         if (field_144_delete_when_far_away == Choice_short::eYes_1)
         {
@@ -1011,6 +1027,15 @@ enum Brain_0_Patrol
 
 s16 Paramite::Brain_0_Patrol_447A10()
 {
+#if NETPLAY_COOP
+    // COOP: Spec 5.5.5 - ein Zielheld fuer die ganze Hirnfunktion, damit alle Pruefungen
+    // demselben Abe gelten: dem naechsten lebenden statt immer Abe 1. sActiveHero_507678
+    // wird im eigenen Update des Paramiten nicht vom Kontextwaechter umgeschaltet.
+    Abe* const pHero = CoopAiTargetHero(field_A8_xpos, field_AC_ypos);
+#else
+    Abe* const pHero = sActiveHero_507678;
+#endif
+
     if (Event_Get_417250(kEventDeathReset_4) || Event_Get_417250(kEvent_9))
     {
         field_6_flags.Set(BaseGameObject::eDead_Bit3);
@@ -1040,15 +1065,15 @@ s16 Paramite::Brain_0_Patrol_447A10()
                 return Brain_0_Patrol::eBrain0_Inactive_0;
             }
 
-            if (!VOnSameYLevel(sActiveHero_507678)
-                || field_BC_sprite_scale != sActiveHero_507678->field_BC_sprite_scale
-                || WallHit_401930(field_BC_sprite_scale * FP_FromInteger(5), sActiveHero_507678->field_A8_xpos - field_A8_xpos))
+            if (!VOnSameYLevel(pHero)
+                || field_BC_sprite_scale != pHero->field_BC_sprite_scale
+                || WallHit_401930(field_BC_sprite_scale * FP_FromInteger(5), pHero->field_A8_xpos - field_A8_xpos))
             {
                 field_120_wait_timer = gnFrameCount_507670 + Math_RandomRange_450F20(45, 135);
                 return Brain_0_Patrol::eBrain0_Idle_12;
             }
 
-            if (Event_Get_417250(kEventAbeOhm_8) && VIsFacingMe(sActiveHero_507678))
+            if (Event_Get_417250(kEventAbeOhm_8) && VIsFacingMe(pHero))
             {
                 field_FE_next_motion = eParamiteMotions::Motion_15_Hiss_44D300;
                 return Brain_0_Patrol::eBrain0_Panic_15;
@@ -1065,7 +1090,7 @@ s16 Paramite::Brain_0_Patrol_447A10()
             if (field_F0_pTlv)
             {
                 auto pStopper = static_cast<Path_EnemyStopper*>(field_F0_pTlv);
-                if ((pStopper->field_18_direction == Path_EnemyStopper::StopDirection::Left_0 && sActiveHero_507678->field_A8_xpos < field_A8_xpos) || (pStopper->field_18_direction == Path_EnemyStopper::StopDirection::Right_1 && sActiveHero_507678->field_A8_xpos > field_A8_xpos))
+                if ((pStopper->field_18_direction == Path_EnemyStopper::StopDirection::Left_0 && pHero->field_A8_xpos < field_A8_xpos) || (pStopper->field_18_direction == Path_EnemyStopper::StopDirection::Right_1 && pHero->field_A8_xpos > field_A8_xpos))
                 {
                     if (!SwitchStates_Get(pStopper->field_1A_switch_id))
                     {
@@ -1074,7 +1099,7 @@ s16 Paramite::Brain_0_Patrol_447A10()
                 }
             }
 
-            if ((AnotherParamiteNear_44AF80() || sActiveHero_507678->field_100_health <= FP_FromInteger(0)) && field_BC_sprite_scale == sActiveHero_507678->field_BC_sprite_scale)
+            if ((AnotherParamiteNear_44AF80() || pHero->field_100_health <= FP_FromInteger(0)) && field_BC_sprite_scale == pHero->field_BC_sprite_scale)
             {
                 Sound_44DBB0(ParamiteSpeak::Howdy_5);
                 field_FE_next_motion = eParamiteMotions::Motion_0_Idle_44B900;
@@ -1083,11 +1108,11 @@ s16 Paramite::Brain_0_Patrol_447A10()
                 return Brain_0_Patrol::eBrain0_Inactive_0;
             }
 
-            if (!VIsObjNearby(kGridSize * FP_FromInteger(6), sActiveHero_507678))
+            if (!VIsObjNearby(kGridSize * FP_FromInteger(6), pHero))
             {
-                if (!VIsObjNearby(kGridSize * FP_FromInteger(8), sActiveHero_507678))
+                if (!VIsObjNearby(kGridSize * FP_FromInteger(8), pHero))
                 {
-                    if (!VIsFacingMe(sActiveHero_507678))
+                    if (!VIsFacingMe(pHero))
                     {
                         if ((field_10_anim.field_4_flags.Get(AnimFlags::eBit5_FlipX) && !Check_IsOnEndOfLine_4021A0(0, 2)) || (!field_10_anim.field_4_flags.Get(AnimFlags::eBit5_FlipX) && !Check_IsOnEndOfLine_4021A0(1, 2)))
                         {
@@ -1105,7 +1130,7 @@ s16 Paramite::Brain_0_Patrol_447A10()
                     }
                 }
 
-                if (!VIsFacingMe(sActiveHero_507678))
+                if (!VIsFacingMe(pHero))
                 {
                     field_FE_next_motion = eParamiteMotions::Motion_5_Turn_44C8E0;
                     return Brain_0_Patrol::eBrain0_TurningForAbe_6;
@@ -1113,7 +1138,7 @@ s16 Paramite::Brain_0_Patrol_447A10()
 
                 return field_110_brain_sub_state;
             }
-            else if (VIsFacingMe(sActiveHero_507678))
+            else if (VIsFacingMe(pHero))
             {
                 if ((field_10_anim.field_4_flags.Get(AnimFlags::eBit5_FlipX) && Check_IsOnEndOfLine_4021A0(0, 2)) || (!field_10_anim.field_4_flags.Get(AnimFlags::eBit5_FlipX) && Check_IsOnEndOfLine_4021A0(1, 2)))
                 {
@@ -1125,7 +1150,7 @@ s16 Paramite::Brain_0_Patrol_447A10()
                 field_FE_next_motion = eParamiteMotions::Motion_5_Turn_44C8E0;
                 return Brain_0_Patrol::eBrain0_TurningForAbe_6;
             }
-            else if (!VIsObjNearby(kGridSize * FP_FromInteger(4), sActiveHero_507678))
+            else if (!VIsObjNearby(kGridSize * FP_FromInteger(4), pHero))
             {
                 if ((field_10_anim.field_4_flags.Get(AnimFlags::eBit5_FlipX) && Check_IsOnEndOfLine_4021A0(1, 2)) || (!field_10_anim.field_4_flags.Get(AnimFlags::eBit5_FlipX) && Check_IsOnEndOfLine_4021A0(0, 2)))
                 {
@@ -1151,7 +1176,7 @@ s16 Paramite::Brain_0_Patrol_447A10()
         }
 
         case Brain_0_Patrol::eBrain0_FearingAbe_2:
-            if (!VOnSameYLevel(sActiveHero_507678) || field_BC_sprite_scale != sActiveHero_507678->field_BC_sprite_scale)
+            if (!VOnSameYLevel(pHero) || field_BC_sprite_scale != pHero->field_BC_sprite_scale)
             {
                 field_FE_next_motion = eParamiteMotions::Motion_0_Idle_44B900;
                 return Brain_0_Patrol::eBrain0_IdleForAbe_1;
@@ -1184,18 +1209,18 @@ s16 Paramite::Brain_0_Patrol_447A10()
                 return 0;
             }
 
-            if (VIsObj_GettingNear_On_X(sActiveHero_507678) && VIsObjNearby(kGridSize * FP_FromInteger(4), sActiveHero_507678))
+            if (VIsObj_GettingNear_On_X(pHero) && VIsObjNearby(kGridSize * FP_FromInteger(4), pHero))
             {
                 field_FE_next_motion = eParamiteMotions::Motion_3_Running_44C070;
                 return Brain_0_Patrol::eBrain0_RunningFromAbe_3;
             }
 
-            if (VIsObj_GettingNear_On_X(sActiveHero_507678))
+            if (VIsObj_GettingNear_On_X(pHero))
             {
                 return field_110_brain_sub_state;
             }
 
-            if (VIsObjNearby(kGridSize * FP_FromInteger(7), sActiveHero_507678))
+            if (VIsObjNearby(kGridSize * FP_FromInteger(7), pHero))
             {
                 return field_110_brain_sub_state;
             }
@@ -1205,7 +1230,7 @@ s16 Paramite::Brain_0_Patrol_447A10()
             return Brain_0_Patrol::eBrain0_IdleForAbe_1;
 
         case Brain_0_Patrol::eBrain0_RunningFromAbe_3:
-            if (!VOnSameYLevel(sActiveHero_507678) || field_BC_sprite_scale != sActiveHero_507678->field_BC_sprite_scale)
+            if (!VOnSameYLevel(pHero) || field_BC_sprite_scale != pHero->field_BC_sprite_scale)
             {
                 field_FE_next_motion = eParamiteMotions::Motion_0_Idle_44B900;
                 return Brain_0_Patrol::eBrain0_IdleForAbe_1;
@@ -1238,12 +1263,12 @@ s16 Paramite::Brain_0_Patrol_447A10()
                 return 0;
             }
 
-            if (VIsObj_GettingNear_On_X(sActiveHero_507678))
+            if (VIsObj_GettingNear_On_X(pHero))
             {
                 return field_110_brain_sub_state;
             }
 
-            if (VIsObjNearby(kGridSize * FP_FromInteger(7), sActiveHero_507678))
+            if (VIsObjNearby(kGridSize * FP_FromInteger(7), pHero))
             {
                 return field_110_brain_sub_state;
             }
@@ -1252,7 +1277,7 @@ s16 Paramite::Brain_0_Patrol_447A10()
             return Brain_0_Patrol::eBrain0_FearingAbe_2;
 
         case Brain_0_Patrol::eBrain0_ApproachingAbe_4:
-            if (!VOnSameYLevel(sActiveHero_507678) || field_BC_sprite_scale != sActiveHero_507678->field_BC_sprite_scale)
+            if (!VOnSameYLevel(pHero) || field_BC_sprite_scale != pHero->field_BC_sprite_scale)
             {
                 field_FE_next_motion = eParamiteMotions::Motion_0_Idle_44B900;
                 return Brain_0_Patrol::eBrain0_IdleForAbe_1;
@@ -1297,14 +1322,14 @@ s16 Paramite::Brain_0_Patrol_447A10()
                 }
             }
 
-            if (VIsObj_GettingNear_On_X(sActiveHero_507678) || VIsObjNearby(kGridSize * FP_FromInteger(10), sActiveHero_507678))
+            if (VIsObj_GettingNear_On_X(pHero) || VIsObjNearby(kGridSize * FP_FromInteger(10), pHero))
             {
-                if (!VIsObj_GettingNear_On_X(sActiveHero_507678))
+                if (!VIsObj_GettingNear_On_X(pHero))
                 {
                     return field_110_brain_sub_state;
                 }
 
-                if (!VIsObjNearby(kGridSize * FP_FromInteger(8), sActiveHero_507678))
+                if (!VIsObjNearby(kGridSize * FP_FromInteger(8), pHero))
                 {
                     return field_110_brain_sub_state;
                 }
@@ -1315,7 +1340,7 @@ s16 Paramite::Brain_0_Patrol_447A10()
             return Brain_0_Patrol::eBrain0_StopApproachingAbe_5;
 
         case Brain_0_Patrol::eBrain0_StopApproachingAbe_5:
-            if (!VOnSameYLevel(sActiveHero_507678) || field_BC_sprite_scale != sActiveHero_507678->field_BC_sprite_scale)
+            if (!VOnSameYLevel(pHero) || field_BC_sprite_scale != pHero->field_BC_sprite_scale)
             {
                 field_FE_next_motion = eParamiteMotions::Motion_0_Idle_44B900;
                 return Brain_0_Patrol::eBrain0_IdleForAbe_1;
@@ -1360,18 +1385,18 @@ s16 Paramite::Brain_0_Patrol_447A10()
                 }
             }
 
-            if (!VIsObj_GettingNear_On_X(sActiveHero_507678))
+            if (!VIsObj_GettingNear_On_X(pHero))
             {
                 return field_110_brain_sub_state;
             }
 
-            if (VIsObjNearby(kGridSize * FP_FromInteger(8), sActiveHero_507678))
+            if (VIsObjNearby(kGridSize * FP_FromInteger(8), pHero))
             {
                 field_FE_next_motion = eParamiteMotions::Motion_0_Idle_44B900;
                 return Brain_0_Patrol::eBrain0_IdleForAbe_1;
             }
 
-            if (!VIsObjNearby(kGridSize * FP_FromInteger(10), sActiveHero_507678))
+            if (!VIsObjNearby(kGridSize * FP_FromInteger(10), pHero))
             {
                 return field_110_brain_sub_state;
             }
@@ -1404,25 +1429,25 @@ s16 Paramite::Brain_0_Patrol_447A10()
                 return 0;
             }
 
-            if (!VOnSameYLevel(sActiveHero_507678) || field_BC_sprite_scale != sActiveHero_507678->field_BC_sprite_scale)
+            if (!VOnSameYLevel(pHero) || field_BC_sprite_scale != pHero->field_BC_sprite_scale)
             {
                 field_FE_next_motion = eParamiteMotions::Motion_0_Idle_44B900;
                 return Brain_0_Patrol::eBrain0_IdleForAbe_1;
             }
 
-            if (VIsObjNearby(kGridSize * FP_FromInteger(3), sActiveHero_507678))
+            if (VIsObjNearby(kGridSize * FP_FromInteger(3), pHero))
             {
                 field_FE_next_motion = eParamiteMotions::Motion_18_RunningAttack_44D5D0;
                 return Brain_0_Patrol::eBrain0_Attacking_9;
             }
 
-            if (VIsObj_GettingNear_On_X(sActiveHero_507678))
+            if (VIsObj_GettingNear_On_X(pHero))
             {
                 field_FE_next_motion = eParamiteMotions::Motion_15_Hiss_44D300;
             }
             else
             {
-                if (!VIsObjNearby(kGridSize * FP_FromInteger(8), sActiveHero_507678))
+                if (!VIsObjNearby(kGridSize * FP_FromInteger(8), pHero))
                 {
                     field_FE_next_motion = eParamiteMotions::Motion_2_Walking_44B9E0;
                     return Brain_0_Patrol::eBrain0_ApproachingAbe_4;
@@ -1449,7 +1474,7 @@ s16 Paramite::Brain_0_Patrol_447A10()
                 return field_110_brain_sub_state;
             }
             field_FE_next_motion = eParamiteMotions::Motion_0_Idle_44B900;
-            if (sActiveHero_507678->field_100_health > FP_FromInteger(0))
+            if (pHero->field_100_health > FP_FromInteger(0))
             {
                 return Brain_0_Patrol::eBrain0_IdleForAbe_1;
             }
@@ -1465,9 +1490,9 @@ s16 Paramite::Brain_0_Patrol_447A10()
                 return 0;
             }
 
-            if (VOnSameYLevel(sActiveHero_507678)
-                && field_BC_sprite_scale == sActiveHero_507678->field_BC_sprite_scale
-                && !WallHit_401930(field_BC_sprite_scale * FP_FromInteger(5), sActiveHero_507678->field_A8_xpos - field_A8_xpos))
+            if (VOnSameYLevel(pHero)
+                && field_BC_sprite_scale == pHero->field_BC_sprite_scale
+                && !WallHit_401930(field_BC_sprite_scale * FP_FromInteger(5), pHero->field_A8_xpos - field_A8_xpos))
             {
                 return Brain_0_Patrol::eBrain0_IdleForAbe_1;
             }
@@ -1538,6 +1563,15 @@ enum Brain_1_SurpriseWeb
 
 s16 Paramite::Brain_1_SurpriseWeb_448D00()
 {
+#if NETPLAY_COOP
+    // COOP: Spec 5.5.5 - ein Zielheld fuer die ganze Hirnfunktion, damit alle Pruefungen
+    // demselben Abe gelten: dem naechsten lebenden statt immer Abe 1. sActiveHero_507678
+    // wird im eigenen Update des Paramiten nicht vom Kontextwaechter umgeschaltet.
+    Abe* const pHero = CoopAiTargetHero(field_A8_xpos, field_AC_ypos);
+#else
+    Abe* const pHero = sActiveHero_507678;
+#endif
+
     if (Event_Get_417250(kEventDeathReset_4) || Event_Get_417250(kEvent_9))
     {
         field_6_flags.Set(BaseGameObject::eDead_Bit3);
@@ -1566,7 +1600,7 @@ s16 Paramite::Brain_1_SurpriseWeb_448D00()
                 pWeb->field_C_refCount++;
             }
             field_14C_pWeb = pWeb;
-            if (sActiveHero_507678->field_A8_xpos >= field_A8_xpos)
+            if (pHero->field_A8_xpos >= field_A8_xpos)
             {
                 return Brain_1_SurpriseWeb::eBrain1_AppearingLeft_2;
             }
@@ -1574,8 +1608,8 @@ s16 Paramite::Brain_1_SurpriseWeb_448D00()
         }
 
         case Brain_1_SurpriseWeb::eBrain1_AppearingRight_1:
-            if (sActiveHero_507678->field_A8_xpos <= field_A8_xpos
-                || field_BC_sprite_scale != sActiveHero_507678->field_BC_sprite_scale
+            if (pHero->field_A8_xpos <= field_A8_xpos
+                || field_BC_sprite_scale != pHero->field_BC_sprite_scale
                 || !gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
                     field_B2_lvl_number,
                     field_B0_path_number,
@@ -1593,8 +1627,8 @@ s16 Paramite::Brain_1_SurpriseWeb_448D00()
             return Brain_1_SurpriseWeb::eBrain1_StartAnimation_3;
 
         case Brain_1_SurpriseWeb::eBrain1_AppearingLeft_2:
-            if (sActiveHero_507678->field_A8_xpos >= field_A8_xpos
-                || field_BC_sprite_scale != sActiveHero_507678->field_BC_sprite_scale
+            if (pHero->field_A8_xpos >= field_A8_xpos
+                || field_BC_sprite_scale != pHero->field_BC_sprite_scale
                 || !gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
                     field_B2_lvl_number,
                     field_B0_path_number,
@@ -1789,15 +1823,24 @@ enum Brain_4_ChasingAbe
 
 s16 Paramite::Brain_4_ChasingAbe_449170()
 {
+#if NETPLAY_COOP
+    // COOP: Spec 5.5.5 - ein Zielheld fuer die ganze Hirnfunktion, damit alle Pruefungen
+    // demselben Abe gelten: dem naechsten lebenden statt immer Abe 1. sActiveHero_507678
+    // wird im eigenen Update des Paramiten nicht vom Kontextwaechter umgeschaltet.
+    Abe* const pHero = CoopAiTargetHero(field_A8_xpos, field_AC_ypos);
+#else
+    Abe* const pHero = sActiveHero_507678;
+#endif
+
     if (Event_Get_417250(kEventDeathReset_4) || Event_Get_417250(kEvent_9))
     {
         field_6_flags.Set(BaseGameObject::eDead_Bit3);
     }
 
     if (field_138_attack_timer <= static_cast<s32>(gnFrameCount_507670)
-        && (!VOnSameYLevel(sActiveHero_507678)
-            || field_BC_sprite_scale != sActiveHero_507678->field_BC_sprite_scale)
-        && sActiveHero_507678->field_100_health > FP_FromInteger(0))
+        && (!VOnSameYLevel(pHero)
+            || field_BC_sprite_scale != pHero->field_BC_sprite_scale)
+        && pHero->field_100_health > FP_FromInteger(0))
     {
         field_FE_next_motion = eParamiteMotions::Motion_0_Idle_44B900;
         SetBrain(&Paramite::Brain_0_Patrol_447A10);
@@ -1815,14 +1858,14 @@ s16 Paramite::Brain_4_ChasingAbe_449170()
     switch (field_110_brain_sub_state)
     {
         case Brain_4_ChasingAbe::eBrain4_Inactive_0:
-            if (!VOnSameYLevel(sActiveHero_507678))
+            if (!VOnSameYLevel(pHero))
             {
                 return Brain_4_ChasingAbe::eBrain4_Inactive_0;
             }
 
-            if (sActiveHero_507678->field_100_health > FP_FromInteger(0))
+            if (pHero->field_100_health > FP_FromInteger(0))
             {
-                if (VIsFacingMe(sActiveHero_507678))
+                if (VIsFacingMe(pHero))
                 {
                     if (field_13E_hiss_before_attack == Choice_short::eYes_1)
                     {
@@ -1843,9 +1886,9 @@ s16 Paramite::Brain_4_ChasingAbe_449170()
             }
             else
             {
-                if (VIsFacingMe(sActiveHero_507678))
+                if (VIsFacingMe(pHero))
                 {
-                    if (VIsObjNearby(kGridSize, sActiveHero_507678))
+                    if (VIsObjNearby(kGridSize, pHero))
                     {
                         field_FE_next_motion = eParamiteMotions::Motion_23_Eating_44B970;
                         field_114_timer = gnFrameCount_507670 + 28;
@@ -1886,13 +1929,13 @@ s16 Paramite::Brain_4_ChasingAbe_449170()
                 return field_110_brain_sub_state;
             }
 
-            if (sActiveHero_507678->field_100_health > FP_FromInteger(0))
+            if (pHero->field_100_health > FP_FromInteger(0))
             {
-                if (VIsFacingMe(sActiveHero_507678))
+                if (VIsFacingMe(pHero))
                 {
-                    if (VIsObjNearby(kGridSize * FP_FromInteger(4), sActiveHero_507678))
+                    if (VIsObjNearby(kGridSize * FP_FromInteger(4), pHero))
                     {
-                        if (WallHit_401930(field_BC_sprite_scale * FP_FromInteger(10), sActiveHero_507678->field_A8_xpos - field_A8_xpos))
+                        if (WallHit_401930(field_BC_sprite_scale * FP_FromInteger(10), pHero->field_A8_xpos - field_A8_xpos))
                         {
                             field_FE_next_motion = eParamiteMotions::Motion_0_Idle_44B900;
                             return Brain_4_ChasingAbe::eBrain4_ToChasing_5;
@@ -1931,9 +1974,9 @@ s16 Paramite::Brain_4_ChasingAbe_449170()
             }
             else
             {
-                if (VIsFacingMe(sActiveHero_507678))
+                if (VIsFacingMe(pHero))
                 {
-                    if (VIsObjNearby(kGridSize, sActiveHero_507678))
+                    if (VIsObjNearby(kGridSize, pHero))
                     {
                         field_FE_next_motion = eParamiteMotions::Motion_23_Eating_44B970;
                         field_114_timer = gnFrameCount_507670 + 28;
@@ -2003,12 +2046,12 @@ s16 Paramite::Brain_4_ChasingAbe_449170()
             break;
 
         case Brain_4_ChasingAbe::eBrain4_ToChasing_5:
-            if (!VOnSameYLevel(sActiveHero_507678))
+            if (!VOnSameYLevel(pHero))
             {
                 return Brain_4_ChasingAbe::eBrain4_Inactive_0;
             }
 
-            if (!VIsFacingMe(sActiveHero_507678))
+            if (!VIsFacingMe(pHero))
             {
                 field_FE_next_motion = eParamiteMotions::Motion_5_Turn_44C8E0;
                 return 6;
@@ -2025,7 +2068,7 @@ s16 Paramite::Brain_4_ChasingAbe_449170()
             if (field_F0_pTlv)
             {
                 auto pStopper = static_cast<Path_EnemyStopper*>(field_F0_pTlv);
-                if ((pStopper->field_18_direction == Path_EnemyStopper::StopDirection::Left_0 && sActiveHero_507678->field_A8_xpos < field_A8_xpos) || (pStopper->field_18_direction == Path_EnemyStopper::StopDirection::Right_1 && sActiveHero_507678->field_A8_xpos > field_A8_xpos))
+                if ((pStopper->field_18_direction == Path_EnemyStopper::StopDirection::Left_0 && pHero->field_A8_xpos < field_A8_xpos) || (pStopper->field_18_direction == Path_EnemyStopper::StopDirection::Right_1 && pHero->field_A8_xpos > field_A8_xpos))
                 {
                     if (!SwitchStates_Get(pStopper->field_1A_switch_id))
                     {
@@ -2034,9 +2077,9 @@ s16 Paramite::Brain_4_ChasingAbe_449170()
                 }
             }
 
-            if (VIsObjNearby(kGridSize * FP_FromInteger(4), sActiveHero_507678))
+            if (VIsObjNearby(kGridSize * FP_FromInteger(4), pHero))
             {
-                if (WallHit_401930(field_BC_sprite_scale * FP_FromInteger(10), sActiveHero_507678->field_A8_xpos - field_A8_xpos))
+                if (WallHit_401930(field_BC_sprite_scale * FP_FromInteger(10), pHero->field_A8_xpos - field_A8_xpos))
                 {
                     field_FE_next_motion = eParamiteMotions::Motion_0_Idle_44B900;
                     return Brain_4_ChasingAbe::eBrain4_ToChasing_5;
@@ -2088,13 +2131,13 @@ s16 Paramite::Brain_4_ChasingAbe_449170()
 
         case Brain_4_ChasingAbe::eBrain4_Chasing_7:
         {
-            if (!VOnSameYLevel(sActiveHero_507678))
+            if (!VOnSameYLevel(pHero))
             {
                 field_FE_next_motion = eParamiteMotions::Motion_0_Idle_44B900;
                 return Brain_4_ChasingAbe::eBrain4_Inactive_0;
             }
 
-            if (!VIsFacingMe(sActiveHero_507678))
+            if (!VIsFacingMe(pHero))
             {
                 field_FE_next_motion = eParamiteMotions::Motion_5_Turn_44C8E0;
                 return Brain_4_ChasingAbe::eBrain4_TurningWhileChasing_9;
@@ -2139,12 +2182,12 @@ s16 Paramite::Brain_4_ChasingAbe_449170()
                 }
             }
 
-            if (!VIsObjNearby(kGridSize * FP_FromInteger(4), sActiveHero_507678))
+            if (!VIsObjNearby(kGridSize * FP_FromInteger(4), pHero))
             {
                 return field_110_brain_sub_state;
             }
 
-            if (WallHit_401930(field_BC_sprite_scale * FP_FromInteger(10), sActiveHero_507678->field_A8_xpos - field_A8_xpos))
+            if (WallHit_401930(field_BC_sprite_scale * FP_FromInteger(10), pHero->field_A8_xpos - field_A8_xpos))
             {
                 field_FE_next_motion = eParamiteMotions::Motion_0_Idle_44B900;
                 return Brain_4_ChasingAbe::eBrain4_ToChasing_5;
@@ -2180,7 +2223,7 @@ s16 Paramite::Brain_4_ChasingAbe_449170()
                 return field_110_brain_sub_state;
             }
 
-            if (VIsObjNearby(kGridSize, sActiveHero_507678))
+            if (VIsObjNearby(kGridSize, pHero))
             {
                 field_FE_next_motion = eParamiteMotions::Motion_23_Eating_44B970;
                 field_114_timer = gnFrameCount_507670 + 28;
@@ -2208,19 +2251,19 @@ s16 Paramite::Brain_4_ChasingAbe_449170()
 
         case Brain_4_ChasingAbe::eBrain4_Walking_11:
         {
-            if (!VIsFacingMe(sActiveHero_507678))
+            if (!VIsFacingMe(pHero))
             {
                 field_FE_next_motion = eParamiteMotions::Motion_5_Turn_44C8E0;
                 return Brain_4_ChasingAbe::eBrain4_Turning_10;
             }
 
-            if (!VOnSameYLevel(sActiveHero_507678))
+            if (!VOnSameYLevel(pHero))
             {
                 field_FE_next_motion = eParamiteMotions::Motion_0_Idle_44B900;
                 return Brain_4_ChasingAbe::eBrain4_Walking_11;
             }
 
-            if (VIsObjNearby(kGridSize, sActiveHero_507678))
+            if (VIsObjNearby(kGridSize, pHero))
             {
                 field_FE_next_motion = eParamiteMotions::Motion_23_Eating_44B970;
                 field_114_timer = gnFrameCount_507670 + 28;
@@ -2254,9 +2297,9 @@ s16 Paramite::Brain_4_ChasingAbe_449170()
                 return field_110_brain_sub_state;
             }
 
-            if (VIsFacingMe(sActiveHero_507678))
+            if (VIsFacingMe(pHero))
             {
-                if (VIsObjNearby(kGridSize, sActiveHero_507678))
+                if (VIsObjNearby(kGridSize, pHero))
                 {
                     field_FE_next_motion = eParamiteMotions::Motion_23_Eating_44B970;
                     field_114_timer = gnFrameCount_507670 + 28;
@@ -3365,8 +3408,16 @@ void Paramite::Motion_12_Falling_44C960()
 
 void Paramite::Motion_13_GameSpeakBegin_44D050()
 {
+#if NETPLAY_COOP
+    // COOP: Zielheld fuer Trefferrechteck, Skalierung und Schaden: der naechste lebende
+    // Abe statt immer Abe 1 (Spec 5.5.5).
+    Abe* const pHero = CoopAiTargetHero(field_A8_xpos, field_AC_ypos);
+#else
+    Abe* const pHero = sActiveHero_507678;
+#endif
+
     PSX_RECT abeRect = {};
-    sActiveHero_507678->VGetBoundingRect(&abeRect, 1);
+    pHero->VGetBoundingRect(&abeRect, 1);
 
     PSX_RECT ourRect = {};
     VGetBoundingRect(&ourRect, 1);
@@ -3376,16 +3427,16 @@ void Paramite::Motion_13_GameSpeakBegin_44D050()
         && abeRect.h >= ourRect.y
         && abeRect.y <= ourRect.h)
     {
-        if (VIsObj_GettingNear_On_X(sActiveHero_507678))
+        if (VIsObj_GettingNear_On_X(pHero))
         {
-            if (field_BC_sprite_scale == sActiveHero_507678->field_BC_sprite_scale)
+            if (field_BC_sprite_scale == pHero->field_BC_sprite_scale)
             {
-                if (sActiveHero_507678->field_100_health > FP_FromInteger(0))
+                if (pHero->field_100_health > FP_FromInteger(0))
                 {
                     SFX_Play_43AD70(SoundEffect::KillEffect_78, 0, 0);
-                    Mudokon_SFX_42A4D0(MudSounds::eKnockbackOuch_10, 0, 0, sActiveHero_507678);
+                    Mudokon_SFX_42A4D0(MudSounds::eKnockbackOuch_10, 0, 0, pHero);
                 }
-                sActiveHero_507678->VTakeDamage(this);
+                pHero->VTakeDamage(this);
             }
         }
     }
@@ -3408,8 +3459,16 @@ void Paramite::Motion_13_GameSpeakBegin_44D050()
 
 void Paramite::Motion_14_PreHiss_44D170()
 {
+#if NETPLAY_COOP
+    // COOP: Zielheld fuer Trefferrechteck, Skalierung und Schaden: der naechste lebende
+    // Abe statt immer Abe 1 (Spec 5.5.5).
+    Abe* const pHero = CoopAiTargetHero(field_A8_xpos, field_AC_ypos);
+#else
+    Abe* const pHero = sActiveHero_507678;
+#endif
+
     PSX_RECT abeRect = {};
-    sActiveHero_507678->VGetBoundingRect(&abeRect, 1);
+    pHero->VGetBoundingRect(&abeRect, 1);
 
     PSX_RECT rect = {};
     VGetBoundingRect(&rect, 1);
@@ -3419,11 +3478,11 @@ void Paramite::Motion_14_PreHiss_44D170()
         && abeRect.h >= rect.y
         && abeRect.y <= rect.h)
     {
-        if (VIsObj_GettingNear_On_X(sActiveHero_507678))
+        if (VIsObj_GettingNear_On_X(pHero))
         {
-            if (field_BC_sprite_scale == sActiveHero_507678->field_BC_sprite_scale)
+            if (field_BC_sprite_scale == pHero->field_BC_sprite_scale)
             {
-                sActiveHero_507678->VTakeDamage(this);
+                pHero->VTakeDamage(this);
             }
         }
     }
@@ -3472,8 +3531,16 @@ void Paramite::Motion_14_PreHiss_44D170()
 
 void Paramite::Motion_15_Hiss_44D300()
 {
+#if NETPLAY_COOP
+    // COOP: Zielheld fuer Trefferrechteck, Skalierung und Schaden: der naechste lebende
+    // Abe statt immer Abe 1 (Spec 5.5.5).
+    Abe* const pHero = CoopAiTargetHero(field_A8_xpos, field_AC_ypos);
+#else
+    Abe* const pHero = sActiveHero_507678;
+#endif
+
     PSX_RECT abeRect = {};
-    sActiveHero_507678->VGetBoundingRect(&abeRect, 1);
+    pHero->VGetBoundingRect(&abeRect, 1);
 
     PSX_RECT rect = {};
     VGetBoundingRect(&rect, 1);
@@ -3488,11 +3555,11 @@ void Paramite::Motion_15_Hiss_44D300()
         && abeRect.h >= rect.y
         && abeRect.y <= rect.h)
     {
-        if (VIsObj_GettingNear_On_X(sActiveHero_507678))
+        if (VIsObj_GettingNear_On_X(pHero))
         {
-            if (field_BC_sprite_scale == sActiveHero_507678->field_BC_sprite_scale)
+            if (field_BC_sprite_scale == pHero->field_BC_sprite_scale)
             {
-                sActiveHero_507678->VTakeDamage(this);
+                pHero->VTakeDamage(this);
             }
         }
     }
@@ -3518,8 +3585,16 @@ void Paramite::Motion_15_Hiss_44D300()
 
 void Paramite::Motion_16_PostHiss_44D440()
 {
+#if NETPLAY_COOP
+    // COOP: Zielheld fuer Trefferrechteck, Skalierung und Schaden: der naechste lebende
+    // Abe statt immer Abe 1 (Spec 5.5.5).
+    Abe* const pHero = CoopAiTargetHero(field_A8_xpos, field_AC_ypos);
+#else
+    Abe* const pHero = sActiveHero_507678;
+#endif
+
     PSX_RECT abeRect = {};
-    sActiveHero_507678->VGetBoundingRect(&abeRect, 1);
+    pHero->VGetBoundingRect(&abeRect, 1);
 
     PSX_RECT rect = {};
     VGetBoundingRect(&rect, 1);
@@ -3529,11 +3604,11 @@ void Paramite::Motion_16_PostHiss_44D440()
         && abeRect.h >= rect.y
         && abeRect.y <= rect.h)
     {
-        if (VIsObj_GettingNear_On_X(sActiveHero_507678))
+        if (VIsObj_GettingNear_On_X(pHero))
         {
-            if (field_BC_sprite_scale == sActiveHero_507678->field_BC_sprite_scale)
+            if (field_BC_sprite_scale == pHero->field_BC_sprite_scale)
             {
-                sActiveHero_507678->VTakeDamage(this);
+                pHero->VTakeDamage(this);
             }
         }
     }
@@ -3546,8 +3621,16 @@ void Paramite::Motion_16_PostHiss_44D440()
 
 void Paramite::Motion_17_GameSpeakEnd_44D4F0()
 {
+#if NETPLAY_COOP
+    // COOP: Zielheld fuer Trefferrechteck, Skalierung und Schaden: der naechste lebende
+    // Abe statt immer Abe 1 (Spec 5.5.5).
+    Abe* const pHero = CoopAiTargetHero(field_A8_xpos, field_AC_ypos);
+#else
+    Abe* const pHero = sActiveHero_507678;
+#endif
+
     PSX_RECT abeRect = {};
-    sActiveHero_507678->VGetBoundingRect(&abeRect, 1);
+    pHero->VGetBoundingRect(&abeRect, 1);
 
     PSX_RECT rect = {};
     VGetBoundingRect(&rect, 1);
@@ -3557,11 +3640,11 @@ void Paramite::Motion_17_GameSpeakEnd_44D4F0()
         && abeRect.h >= rect.y
         && abeRect.y <= rect.h)
     {
-        if (VIsObj_GettingNear_On_X(sActiveHero_507678))
+        if (VIsObj_GettingNear_On_X(pHero))
         {
-            if (field_BC_sprite_scale == sActiveHero_507678->field_BC_sprite_scale)
+            if (field_BC_sprite_scale == pHero->field_BC_sprite_scale)
             {
-                sActiveHero_507678->VTakeDamage(this);
+                pHero->VTakeDamage(this);
             }
         }
     }
@@ -3593,8 +3676,16 @@ void Paramite::Motion_18_RunningAttack_44D5D0()
     field_A8_xpos += field_B4_velx;
     MapFollowMe_401D30(FALSE);
 
+#if NETPLAY_COOP
+    // COOP: Zielheld fuer Trefferrechteck, Skalierung und Schaden: der naechste lebende
+    // Abe statt immer Abe 1 (Spec 5.5.5).
+    Abe* const pHero = CoopAiTargetHero(field_A8_xpos, field_AC_ypos);
+#else
+    Abe* const pHero = sActiveHero_507678;
+#endif
+
     PSX_RECT abeRect = {};
-    sActiveHero_507678->VGetBoundingRect(&abeRect, 1);
+    pHero->VGetBoundingRect(&abeRect, 1);
 
     PSX_RECT rect = {};
     VGetBoundingRect(&rect, 1);
@@ -3603,9 +3694,9 @@ void Paramite::Motion_18_RunningAttack_44D5D0()
         && abeRect.w >= rect.x
         && abeRect.h >= rect.y
         && abeRect.y <= rect.h
-        && field_BC_sprite_scale == sActiveHero_507678->field_BC_sprite_scale)
+        && field_BC_sprite_scale == pHero->field_BC_sprite_scale)
     {
-        sActiveHero_507678->VTakeDamage(this);
+        pHero->VTakeDamage(this);
     }
 
     if (field_10_anim.field_92_current_frame == 3)
@@ -3756,8 +3847,16 @@ void Paramite::Motion_21_WebLeaveDown_44DB00()
 
 void Paramite::Motion_22_Unknown_44D8F0()
 {
+#if NETPLAY_COOP
+    // COOP: Zielheld fuer Trefferrechteck, Skalierung und Schaden: der naechste lebende
+    // Abe statt immer Abe 1 (Spec 5.5.5).
+    Abe* const pHero = CoopAiTargetHero(field_A8_xpos, field_AC_ypos);
+#else
+    Abe* const pHero = sActiveHero_507678;
+#endif
+
     PSX_RECT abeRect = {};
-    sActiveHero_507678->VGetBoundingRect(&abeRect, 1);
+    pHero->VGetBoundingRect(&abeRect, 1);
 
     PSX_RECT rect = {};
     VGetBoundingRect(&rect, 1);
@@ -3766,9 +3865,9 @@ void Paramite::Motion_22_Unknown_44D8F0()
         && abeRect.w >= rect.x
         && abeRect.h >= rect.y
         && abeRect.y <= rect.h
-        && field_BC_sprite_scale == sActiveHero_507678->field_BC_sprite_scale)
+        && field_BC_sprite_scale == pHero->field_BC_sprite_scale)
     {
-        sActiveHero_507678->VTakeDamage(this);
+        pHero->VTakeDamage(this);
     }
 
     if (field_10_anim.field_4_flags.Get(AnimFlags::eBit18_IsLastFrame))

@@ -3,12 +3,14 @@
 #include "../AliveLibCommon/Netplay/CoopPlayers.hpp"
 #include "../AliveLibCommon/Netplay/ExclusiveLock.hpp"
 #include "../AliveLibCommon/Netplay/HeroSnapshot.hpp"
+#include "../AliveLibCommon/Netplay/NearestHero.hpp"
 #include <array>
 #include "FixedPoint.hpp"
 
 namespace AO {
 
 class Abe;
+class BaseGameObject;
 
 // COOP: einziger neuer Zustandshalter des Zwei-Spieler-Coop in AO
 struct CoopState final
@@ -39,6 +41,24 @@ void CoopSetUpHeroes(Abe* pFirstHero, FP xpos, FP ypos);
 // COOP: Bit s ist gesetzt, wenn Slot s belegt ist UND sein Held nicht eDead_Bit3 ist.
 // Einzige Stelle, die entscheidet, ob ein Slot "aktiv" ist; 0, wenn niemand lebt.
 u32 CoopActiveSlotMask();
+
+// COOP: Naechster lebender Abe zu (xpos, ypos), nullptr wenn keiner lebt. Bei nur einem
+// registrierten Helden derselbe Held, auf den sActiveHero_507678 heute zeigt.
+Abe* CoopNearestHeroTo(FP xpos, FP ypos);
+
+// COOP: Zielheld der Gegner-KI, die bei (xpos, ypos) steht; der Ersatz fuer sActiveHero_507678
+// ausserhalb eines Helden-Updates, wo der Kontextwaechter nicht greift (Spec 5.5.5).
+// Das ist der naechste lebende Abe; lebt keiner mehr, sActiveHero_507678 selbst. Dieser
+// Rueckgriff ist wichtig: so verhaelt sich der Bildschritt, in dem beide Abes tot sind, genau
+// wie ohne Coop - die Gesundheitspruefungen der Aufrufstellen greifen auf dem toten Helden,
+// statt dass die KI in einen Nullzeiger laeuft.
+Abe* CoopAiTargetHero(FP xpos, FP ypos);
+
+// COOP: Identitaetsfrage "ist dieses Objekt einer der Helden?", der Ersatz fuer
+// "pObj == sActiveHero_507678", das nur Abe 1 erkennt. Nimmt BaseGameObject*, weil die
+// Aufrufstellen Zeiger auf das Ziel bzw. den gesteuerten Charakter vergleichen; verglichen
+// wird der hochgecastete Abe* der Spielertabelle, nie ein heruntergecasteter Fremdzeiger.
+bool CoopIsHero(const BaseGameObject* pObj);
 
 // COOP: Schreibt bzw. liest die Grenzabsicht eines Slots (ausserhalb des Bereichs: ignoriert bzw. 0).
 void CoopSetBorderIntent(u32 slot, s32 dir);
