@@ -333,13 +333,13 @@ void Scrab::VUpdate_45B360()
     // COOP: Spec 5.5.5 - der Scrab laeuft in seinem eigenen Update, der Kontextwaechter schaltet
     // sActiveHero_507678 dort nicht um. Entfernung deshalb zum naechsten lebenden Abe messen,
     // sonst stellt der Scrab Animation und Render ein, obwohl Abe 2 direkt neben ihm steht.
-    Abe* const pHero = CoopAiTargetHero(field_A8_xpos, field_AC_ypos);
+    Abe* const pCoopTargetHero = CoopAiTargetHero(field_A8_xpos, field_AC_ypos);
 #else
-    Abe* const pHero = sActiveHero_507678;
+    Abe* const pCoopTargetHero = sActiveHero_507678;
 #endif
 
-    const FP hero_xd = FP_Abs(field_A8_xpos - pHero->field_A8_xpos);
-    const FP hero_yd = FP_Abs(field_AC_ypos - pHero->field_AC_ypos);
+    const FP hero_xd = FP_Abs(field_A8_xpos - pCoopTargetHero->field_A8_xpos);
+    const FP hero_yd = FP_Abs(field_AC_ypos - pCoopTargetHero->field_AC_ypos);
 
     if (hero_xd > FP_FromInteger(2048) || hero_yd > FP_FromInteger(960))
     {
@@ -1006,14 +1006,14 @@ s16 Scrab::FindAbeOrMud_45BEF0()
 #if NETPLAY_COOP
     // COOP: Spec 5.5.5 - Zielsuche im eigenen Update des Scrabs: der naechste lebende Abe
     // statt immer Abe 1. Alle Pruefungen und SetTarget gelten demselben Helden.
-    Abe* const pHero = CoopAiTargetHero(field_A8_xpos, field_AC_ypos);
+    Abe* const pCoopTargetHero = CoopAiTargetHero(field_A8_xpos, field_AC_ypos);
 #else
-    Abe* const pHero = sActiveHero_507678;
+    Abe* const pCoopTargetHero = sActiveHero_507678;
 #endif
 
-    if (CanSeeAbe_45C100(pHero) && pHero->field_100_health > FP_FromInteger(0) && pHero->field_BC_sprite_scale == field_BC_sprite_scale && !WallHit_401930(pHero->field_A8_xpos - field_A8_xpos, field_BC_sprite_scale * FP_FromInteger(35)))
+    if (CanSeeAbe_45C100(pCoopTargetHero) && pCoopTargetHero->field_100_health > FP_FromInteger(0) && pCoopTargetHero->field_BC_sprite_scale == field_BC_sprite_scale && !WallHit_401930(pCoopTargetHero->field_A8_xpos - field_A8_xpos, field_BC_sprite_scale * FP_FromInteger(35)))
     {
-        SetTarget(pHero);
+        SetTarget(pCoopTargetHero);
         return 1;
     }
 
