@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../AliveLibCommon/Netplay/CameraOwner.hpp"
 #include "../AliveLibCommon/Netplay/CoopPlayers.hpp"
 #include "../AliveLibCommon/Netplay/ExclusiveLock.hpp"
 #include "../AliveLibCommon/Netplay/HeroSnapshot.hpp"
@@ -41,6 +42,10 @@ void CoopSetUpHeroes(Abe* pFirstHero, FP xpos, FP ypos);
 // COOP: Bit s ist gesetzt, wenn Slot s belegt ist UND sein Held nicht eDead_Bit3 ist.
 // Einzige Stelle, die entscheidet, ob ein Slot "aktiv" ist; 0, wenn niemand lebt.
 u32 CoopActiveSlotMask();
+
+// COOP: Slot, dessen Held die Kamera zieht: der erste aktive Slot, 0 wenn niemand lebt. Duenne Bindung an
+// SelectCameraOwnerSlot(CoopActiveSlotMask()); Regel "Kamera beim ersten lebenden Slot", im Spiel noch nicht bewertet.
+u32 CoopCameraOwnerSlot();
 
 // COOP: Naechster lebender Abe zu (xpos, ypos), nullptr wenn keiner lebt. Bei nur einem
 // registrierten Helden derselbe Held, auf den sActiveHero_507678 heute zeigt.

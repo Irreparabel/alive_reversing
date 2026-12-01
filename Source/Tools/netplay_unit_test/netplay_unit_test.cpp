@@ -3,6 +3,7 @@
 #include <cstring>
 #include <type_traits>
 
+#include "Netplay/CameraOwner.hpp"
 #include "Netplay/CellLeash.hpp"
 #include "Netplay/CoopPlayers.hpp"
 #include "Netplay/EventSlots.hpp"
@@ -405,4 +406,16 @@ TEST(NearestHero, TiebreakerIstUnabhaengigVonDerPruefreihenfolge) {
 TEST(NearestHero, BeruecksichtigtBeideAchsen) {
     const HeroPos h[2] = {{0, 100, true}, {30, 0, true}};
     EXPECT_EQ(1, SelectNearestHero(h, 2, 0, 0));
+}
+
+TEST(CameraOwner, BeideLebenSlotNullZiehtDieKamera) {
+    EXPECT_EQ(0u, SelectCameraOwnerSlot(0b11u));
+}
+
+TEST(CameraOwner, SlotNullTotDerLebendeSlotEinsZieht) {
+    EXPECT_EQ(1u, SelectCameraOwnerSlot(0b10u));
+}
+
+TEST(CameraOwner, NiemandLebtLiefertSlotNull) {
+    EXPECT_EQ(0u, SelectCameraOwnerSlot(0u));
 }

@@ -535,11 +535,27 @@ static u32 CoopReadyMask(const BaseAliveGameObject& self, const PSX_Point& camCo
     return mask;
 }
 
+// COOP: Kamerafolger-Kriterium an einer einzigen Stelle. Registrierte Helden folgen der Kamera genau dann, wenn ihr
+// Slot der Kamerabesitzer ist. Alle anderen Objekte (der besessene Gegner, sControlledCharacter_50767C ist dann nicht
+// Abe) behalten das Upstream-Kriterium; SlotOf liefert fuer sie -1 und wuerde sie sonst nie die Kamera ziehen lassen.
+static bool CoopIsCameraFollower(BaseAliveGameObject& obj)
+{
+    if (obj.field_4_typeId == Types::eAbe_43)
+    {
+        const s32 slot = Coop().mPlayers.SlotOf(static_cast<Abe*>(&obj));
+        if (slot >= 0)
+        {
+            return slot == static_cast<s32>(CoopCameraOwnerSlot());
+        }
+    }
+    return sControlledCharacter_50767C == &obj;
+}
+
 // COOP: Leine. Haelt den Helden an der Zellgrenze wie an einer Wand (kein Zuruecksetzen), wenn er nicht
 // der Kamerafolger ist, bzw. den Kamerafolger, solange nicht alle aktiven Helden bereit sind.
 static bool CoopHoldAtCellEdge(BaseAliveGameObject& obj, const PSX_Point& camCoords, s32 snappedXLocalCoords)
 {
-    const bool bIsFollower = sControlledCharacter_50767C == &obj;
+    const bool bIsFollower = CoopIsCameraFollower(obj); // COOP: Kamerabesitzer statt sControlledCharacter
     const s32 velXSign = CoopVelXSign(obj.field_B4_velx);
     const bool bBlocked = IsCellExitBlocked(snappedXLocalCoords, velXSign, bIsFollower)
                        || (bIsFollower && !IsPathChangeAllowed(CoopReadyMask(obj, camCoords, velXSign), CoopActiveSlotMask()));
@@ -583,7 +599,11 @@ s16 BaseAliveGameObject::MapFollowMe_401D30(s16 snapToGrid)
                 return 0;
             }
 #endif
+#if NETPLAY_COOP
+            if (CoopIsCameraFollower(*this) && gMap_507BA8.SetActiveCameraDelayed_444CA0(Map::MapDirections::eMapLeft_0, this, -1)) // COOP: Kamerabesitzer
+#else
             if (sControlledCharacter_50767C == this && gMap_507BA8.SetActiveCameraDelayed_444CA0(Map::MapDirections::eMapLeft_0, this, -1))
+#endif
             {
                 field_B0_path_number = gMap_507BA8.field_2_current_path;
                 field_B2_lvl_number = gMap_507BA8.field_0_current_level;
@@ -616,7 +636,11 @@ s16 BaseAliveGameObject::MapFollowMe_401D30(s16 snapToGrid)
             }
 #endif
             // Go to the right camera in under player control
+#if NETPLAY_COOP
+            if (CoopIsCameraFollower(*this) && gMap_507BA8.SetActiveCameraDelayed_444CA0(Map::MapDirections::eMapRight_1, this, -1)) // COOP: Kamerabesitzer
+#else
             if (sControlledCharacter_50767C == this && gMap_507BA8.SetActiveCameraDelayed_444CA0(Map::MapDirections::eMapRight_1, this, -1))
+#endif
             {
                 field_B0_path_number = gMap_507BA8.field_2_current_path;
                 field_B2_lvl_number = gMap_507BA8.field_0_current_level;

@@ -72,6 +72,11 @@ u32 CoopActiveSlotMask()
     return mask;
 }
 
+u32 CoopCameraOwnerSlot()
+{
+    return SelectCameraOwnerSlot(CoopActiveSlotMask());
+}
+
 Abe* CoopNearestHeroTo(FP xpos, FP ypos)
 {
     const u32 activeMask = CoopActiveSlotMask();

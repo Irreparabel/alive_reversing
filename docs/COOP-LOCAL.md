@@ -66,3 +66,49 @@ Zu pruefen (Restgeschwindigkeit): Der Restore setzt `velx`, `vely` und
 Respawn unveraendert. Wird ein Pruefpunkt im Gehen besucht, koennte der Held
 mit Restgeschwindigkeit zurueckkommen. Ob die Idle-Motion sie nullt, ist
 ungeprueft: rutscht Abe nach dem Respawn? Bewusst nicht behoben (Minor).
+
+## Kameraregel (Spec 7, Plan Task 10)
+
+### Geltende Regel
+
+**Die Kamera gehoert dem ersten lebenden Slot.** `CoopCameraOwnerSlot()`
+(`CoopState.cpp`) liefert `SelectCameraOwnerSlot(CoopActiveSlotMask())`
+(`Netplay/CameraOwner.hpp`): das niedrigste gesetzte Bit der Aktivmaske, `0`,
+wenn niemand lebt. Solange Spieler 1 lebt, ist das Slot 0; Spieler 2 laeuft
+an der Leine (Task 6) hinterher und wird an der Zellgrenze gehalten.
+
+Das Kamerafolger-Kriterium steht an genau einer Stelle,
+`CoopIsCameraFollower` in `BaseAliveGameObject.cpp`, und wird von der Leine
+und von beiden Pfadwechsel-Pruefungen in `MapFollowMe_401D30` benutzt. Es
+haengt dadurch nicht mehr an der Possession-Sperre: registrierte Helden
+folgen der Kamera, wenn ihr Slot der Besitzer ist. Alle anderen Objekte, vor
+allem der besessene Gegner, behalten das Upstream-Kriterium
+`sControlledCharacter_50767C == this`, sonst bliebe er an der Zellgrenze
+haengen.
+
+### Warum der Rueckfall auf den anderen Slot
+
+Stirbt Spieler 1, waere ein fester Slot 0 ohne Rueckfall fatal: die Kamera
+fiele aus, und Spieler 2 stuende wegen der Leine an der Zellgrenze fest.
+Beide warteten bis zum Respawn. Darum zieht, solange Slot 0 tot ist, der
+naechste lebende Slot die Kamera. Dass ein Slot "lebt", entscheidet allein
+`CoopActiveSlotMask()`. Lebt niemand, bleibt es bei Slot 0 (der Respawn
+bringt ihn zurueck).
+
+### Offen: die Spielbewertung
+
+**Die Bewertung im Spiel steht noch aus.** Es ist nicht entschieden, ob die
+feste Regel "Kamera bei Spieler 1" spielbar ist oder ob das Hinterherlaufen
+von Spieler 2 so stoert, dass eine Alternative aus Spec 7 noetig wird
+("Kamera folgt dem Vorauslaufenden" oder "Kamera wechselt auf Zuruf"). Die
+Regel ist der Platzhalter aus Spec 7 plus Rueckfall, kein Ergebnis. Die
+Pruefung ist Spielpruefung Nr. 24 in `spielpruefungen.md` (Route Pfad 15 ->
+16 -> 18 zu zweit). Die Designfrage bleibt bewusst offen, weil sie nur im
+Spiel beantwortbar ist. Der Umbau auf eine Alternative waere eine Aenderung
+von `SelectCameraOwnerSlot` und seiner Eingaben, nicht der Aufrufstellen.
+
+### Nicht erfasst
+
+Der vertikale Kamerawechsel (`SetActiveCameraDelayedFromDir_401C90`) bleibt
+unveraendert beim Upstream-Kriterium; die Leine aus Task 6 deckt nur die
+horizontale Zellgrenze ab.
