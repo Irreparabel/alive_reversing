@@ -1039,6 +1039,9 @@ BaseGameObject* Abe::dtor_420C80()
         if (coopSlot >= 0)
         {
             CoopOnHeroGone(static_cast<u32>(coopSlot));
+            // COOP: kein dangling Zeiger in der Ablage des gesteuerten Charakters. Der Slot wird
+            // gleich frei und bis zu einem neuen Register() nicht mehr gewaechtert.
+            CoopControlled(static_cast<u32>(coopSlot)) = nullptr;
         }
     }
     Coop().mPlayers.Unregister(this); // COOP: kein dangling Zeiger in der Spielertabelle (Neustart, Spielende)

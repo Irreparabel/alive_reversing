@@ -464,6 +464,12 @@ EXPORT void CC Game_Loop_437630()
                             if (coopSlot >= 0)
                             {
                                 ScopedPlayerContext<Abe*, u16> coopContext(sActiveHero_507678, sCurrentControllerIndex_5076B8, Coop().mPlayers.HeroAt(static_cast<u32>(coopSlot)), static_cast<u16>(Coop().mPlayers.PadIndexAt(static_cast<u32>(coopSlot))));
+                                // COOP: ... und den gesteuerten Charakter dieses Slots. Ohne das zeigt
+                                // sControlledCharacter_50767C dauerhaft auf Abe 2 (gesetzt von dessen Konstruktor),
+                                // und Abe::ToLeftRightMovement_422AA0 (Abe.cpp:2628) laesst Abe 1 keinen Schritt gehen.
+                                // Mit Rueckschreiben, weil Motion_150_Chant_42FD50 (Possession) und
+                                // Motion_136_ElumMountEnd_42E110 (Aufsteigen) den Wert im Update des Helden selbst setzen.
+                                ScopedSlotValue<BaseAliveGameObject*> coopControlled(sControlledCharacter_50767C, CoopControlled(static_cast<u32>(coopSlot)));
                                 // COOP: Grenzabsicht dieses Slots vor seinem Update loeschen; MapFollowMe_401D30 schreibt sie neu, wenn es gerufen wird.
                                 // Nur hier, nicht zentral am Frameanfang: der Folger liest die Absicht des anderen noch mit dem Wert des Vorframes.
                                 CoopSetBorderIntent(static_cast<u32>(coopSlot), 0);

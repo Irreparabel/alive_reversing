@@ -12,6 +12,7 @@
 #include "Netplay/InputSourceCache.hpp"
 #include "Netplay/NearestHero.hpp"
 #include "Netplay/ScopedPlayerContext.hpp"
+#include "Netplay/ScopedSlotValue.hpp"
 
 TEST(CoopPlayers, LeereTabelleKenntKeineHelden) {
     CoopPlayers<int*> t;
@@ -115,6 +116,74 @@ TEST(ScopedPlayerContext, StelltAuchBeiFruehemRuecksprungWiederHer) {
     fn();
     EXPECT_EQ(&eins, hero);
     EXPECT_EQ(0, idx);
+}
+
+TEST(ScopedSlotValue, SetztDenSlotwertImGueltigkeitsbereich) {
+    int eins{}, zwei{};
+    int* global = &eins;
+    int* slot = &zwei;
+    {
+        ScopedSlotValue<int*> guard(global, slot);
+        EXPECT_EQ(&zwei, global);
+    }
+}
+
+TEST(ScopedSlotValue, StelltDenAeusserenWertWiederHer) {
+    int eins{}, zwei{};
+    int* global = &eins;
+    int* slot = &zwei;
+    {
+        ScopedSlotValue<int*> guard(global, slot);
+    }
+    EXPECT_EQ(&eins, global);
+}
+
+TEST(ScopedSlotValue, SchreibtEineAenderungImGueltigkeitsbereichInDenSlotZurueck) {
+    int eins{}, zwei{}, drei{};
+    int* global = &eins;
+    int* slot = &zwei;
+    {
+        ScopedSlotValue<int*> guard(global, slot);
+        global = &drei; // der Held uebernimmt im eigenen Update einen anderen Charakter
+    }
+    EXPECT_EQ(&drei, slot);
+    EXPECT_EQ(&eins, global);
+}
+
+TEST(ScopedSlotValue, ZweiSlotsBehaltenJederSeinenEigenenWert) {
+    int eins{}, zwei{}, drei{}, vier{};
+    int* global = &eins;
+    int* slotA = &zwei;
+    int* slotB = &drei;
+    {
+        ScopedSlotValue<int*> guard(global, slotA);
+        global = &vier;
+    }
+    {
+        ScopedSlotValue<int*> guard(global, slotB);
+        EXPECT_EQ(&drei, global);
+    }
+    EXPECT_EQ(&vier, slotA);
+    EXPECT_EQ(&drei, slotB);
+}
+
+TEST(ScopedSlotValue, VerschachtelungSchreibtJedemSlotSeinenEigenenWertZurueck) {
+    int eins{}, zwei{}, drei{}, vier{}, fuenf{};
+    int* global = &eins;
+    int* slotA = &zwei;
+    int* slotB = &drei;
+    {
+        ScopedSlotValue<int*> aussen(global, slotA);
+        global = &vier;
+        {
+            ScopedSlotValue<int*> innen(global, slotB);
+            global = &fuenf;
+        }
+        EXPECT_EQ(&fuenf, slotB);
+        EXPECT_EQ(&vier, global);
+    }
+    EXPECT_EQ(&vier, slotA);
+    EXPECT_EQ(&eins, global);
 }
 
 TEST(ScopedPlayerContext, VerschachtelungStelltInUmgekehrterReihenfolgeHer) {

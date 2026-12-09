@@ -20,6 +20,17 @@ static constexpr u32 kSecondHeroPad = 1; // Gamepad
 static constexpr s32 kFirstHeroSlot = 0;
 static constexpr s32 kSecondHeroSlot = 1;
 
+BaseAliveGameObject*& CoopControlled(u32 slot)
+{
+    static BaseAliveGameObject* sOutOfRange = nullptr;
+    if (slot >= kMaxCoopPlayers)
+    {
+        sOutOfRange = nullptr;
+        return sOutOfRange;
+    }
+    return Coop().mControlled[slot];
+}
+
 Abe* CoopSpawnSecondHero(FP xpos, FP ypos)
 {
     if (Coop().mPlayers.HeroAt(kSecondHeroSlot))
@@ -33,7 +44,14 @@ Abe* CoopSpawnSecondHero(FP xpos, FP ypos)
         return nullptr;
     }
 
+    // COOP: Abe::ctor_420770 setzt sControlledCharacter_50767C auf sich selbst (Abe.cpp:1015,
+    // ausserhalb jedes #if-Blocks) und ueberschreibt damit den Wert von Abe 1. Fuer Abe 2 gehoert
+    // dieser Wert in seinen Slot, nicht ins Global: ungewaechtert meint es weiter Spieler 1, genau
+    // wie sActiveHero_507678. Der Wert von vor dem Konstruktor ist genau dieser Zeiger, er wird
+    // deshalb auf jedem Rueckgabepfad wiederhergestellt.
+    BaseAliveGameObject* const pControlledBefore = sControlledCharacter_50767C;
     pAbe->ctor_420770(55888, 85, 57, 55);
+    sControlledCharacter_50767C = pControlledBefore;
     pAbe->field_A8_xpos = xpos;
     pAbe->field_AC_ypos = ypos;
 
@@ -45,6 +63,7 @@ Abe* CoopSpawnSecondHero(FP xpos, FP ypos)
         return nullptr;
     }
     CoopSetBorderIntent(kSecondHeroSlot, 0); // Register loescht die Grenzabsicht des Slots
+    CoopControlled(kSecondHeroSlot) = pAbe;   // Spieler 2 steuert zu Anfang seinen eigenen Abe
     return pAbe;
 }
 
@@ -54,7 +73,8 @@ void CoopSetUpHeroes(Abe* pFirstHero, FP xpos, FP ypos)
     {
         return;
     }
-    CoopSetBorderIntent(kFirstHeroSlot, 0); // Register loescht die Grenzabsicht des Slots
+    CoopSetBorderIntent(kFirstHeroSlot, 0);      // Register loescht die Grenzabsicht des Slots
+    CoopControlled(kFirstHeroSlot) = pFirstHero; // Spieler 1 steuert zu Anfang seinen eigenen Abe
     CoopSpawnSecondHero(xpos + FP_FromInteger(kSecondHeroOffsetX), ypos);
 }
 
@@ -250,6 +270,11 @@ void CoopOnHeroGone(u32 slot)
     {
         Coop().mElum.ForceRelease();
     }
+    // COOP: Mit den Sperren geht auch der gesteuerte Charakter an den eigenen Abe zurueck, sonst
+    // zeigt die Slotablage nach dem Tod weiter auf das besessene Objekt bzw. den Elum - und
+    // Abe::ToLeftRightMovement_422AA0 liesse diesen Spieler nach dem Respawn nicht mehr laufen.
+    // Beim Zerstoeren des Helden setzt die Aufrufstelle danach auf nullptr; sie laeuft nach hier.
+    CoopControlled(slot) = Coop().mPlayers.HeroAt(slot);
 }
 
 } // namespace AO

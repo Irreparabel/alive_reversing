@@ -5,12 +5,14 @@
 #include "../AliveLibCommon/Netplay/ExclusiveLock.hpp"
 #include "../AliveLibCommon/Netplay/HeroSnapshot.hpp"
 #include "../AliveLibCommon/Netplay/NearestHero.hpp"
+#include "../AliveLibCommon/Netplay/ScopedSlotValue.hpp"
 #include <array>
 #include "FixedPoint.hpp"
 
 namespace AO {
 
 class Abe;
+class BaseAliveGameObject;
 class BaseGameObject;
 
 // COOP: einziger neuer Zustandshalter des Zwei-Spieler-Coop in AO
@@ -26,6 +28,10 @@ struct CoopState final
     // Reiten auf Elum nur ein Held zur Zeit haben. Sie reglementieren nur die Zuweisung, nicht die Steuerung.
     ExclusiveLock mPossession;
     ExclusiveLock mElum;
+    // Gesteuerter Charakter pro Slot: der eigene Abe, oder bei Possession das besessene Objekt bzw.
+    // der Elum. sControlledCharacter_50767C ist einwertig, also braucht jeder Slot seine eigene
+    // Ablage; ScopedSlotValue tauscht sie fuer die Dauer des Heldenupdates ein und schreibt zurueck.
+    BaseAliveGameObject* mControlled[kMaxCoopPlayers] = {};
 };
 
 CoopState& Coop();
@@ -38,6 +44,11 @@ Abe* CoopSpawnSecondHero(FP xpos, FP ypos);
 // COOP: Registriert den ersten Abe auf Slot 0 mit Pad-Index 0 und erzeugt danach den zweiten
 // Abe um den festen X-Versatz neben (xpos, ypos).
 void CoopSetUpHeroes(Abe* pFirstHero, FP xpos, FP ypos);
+
+// COOP: Verweis auf die Ablage des gesteuerten Charakters eines Slots, als Gegenstueck zu
+// sControlledCharacter_50767C. Ausserhalb des Bereichs: ein Ablagefach, das nie gelesen wird,
+// damit die Aufrufstelle keine Bereichspruefung braucht.
+BaseAliveGameObject*& CoopControlled(u32 slot);
 
 // COOP: Bit s ist gesetzt, wenn Slot s belegt ist UND sein Held nicht eDead_Bit3 ist.
 // Einzige Stelle, die entscheidet, ob ein Slot "aktiv" ist; 0, wenn niemand lebt.
