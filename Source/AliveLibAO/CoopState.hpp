@@ -6,6 +6,7 @@
 #include "../AliveLibCommon/Netplay/HeroSnapshot.hpp"
 #include "../AliveLibCommon/Netplay/NearestHero.hpp"
 #include "../AliveLibCommon/Netplay/ScopedSlotValue.hpp"
+#include "../AliveLibCommon/Netplay/ScreenChangeFollow.hpp"
 #include <array>
 #include "FixedPoint.hpp"
 
@@ -49,6 +50,11 @@ void CoopSetUpHeroes(Abe* pFirstHero, FP xpos, FP ypos);
 // sControlledCharacter_50767C. Ausserhalb des Bereichs: ein Ablagefach, das nie gelesen wird,
 // damit die Aufrufstelle keine Bereichspruefung braucht.
 BaseAliveGameObject*& CoopControlled(u32 slot);
+
+// COOP: Zieht dieser Held beim Bildschirmwechsel auf den neuen Pfad mit? Stellt die Frage von
+// Abe::vScreenChanged_422640 an der Slotablage statt am ungewaechterten Global. Nicht registriert
+// (Slot < 0): Upstream-Verhalten am Global, damit ein Abe ohne Slot genau wie bisher mitzieht.
+bool CoopHeroFollowsScreenChange(Abe* pHero);
 
 // COOP: Bit s ist gesetzt, wenn Slot s belegt ist UND sein Held nicht eDead_Bit3 ist.
 // Einzige Stelle, die entscheidet, ob ein Slot "aktiv" ist; 0, wenn niemand lebt.

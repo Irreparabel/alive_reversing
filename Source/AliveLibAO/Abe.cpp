@@ -3199,11 +3199,31 @@ s16 Abe::MoveLiftUpOrDown_42F190(FP yVelocity)
 
 void Abe::vScreenChanged_422640()
 {
+#if NETPLAY_COOP
+    // COOP: pro Slot fragen, nicht am Global. Der Verteiler Map::ScreenChange_4444D0 laeuft ueber alle
+    // Objekte und steht ausserhalb jedes Kontextwaechters; dort meint sControlledCharacter_50767C immer
+    // Spieler 1, und Abe 2 blieb auf Level/Pfad seiner Erzeugung (dem Menue) stehen - unsichtbar, weil
+    // VRender_417DA0 nur zeichnet, was auf dem aktiven Level und Pfad steht.
+    if (CoopHeroFollowsScreenChange(this))
+#else
     if (sControlledCharacter_50767C == this || sControlledCharacter_50767C == gElum_507680)
+#endif
     {
         field_B2_lvl_number = gMap_507BA8.field_A_level;
         field_B0_path_number = gMap_507BA8.field_C_path;
     }
+
+#if NETPLAY_COOP
+    // COOPDIAG: wer wird beim Bildschirmwechsel auf den neuen Pfad gezogen und wer nicht?
+    LOG_INFO("COOPDIAG ScreenChanged slot " << Coop().mPlayers.SlotOf(this)
+             << " mitgezogen " << static_cast<s32>(CoopHeroFollowsScreenChange(this))
+             << " heldPfad " << field_B0_path_number
+             << " heldLevel " << static_cast<s32>(field_B2_lvl_number)
+             << " karteZielLevel " << static_cast<s32>(gMap_507BA8.field_A_level)
+             << " karteZielPfad " << gMap_507BA8.field_C_path
+             << " x " << FP_GetExponent(field_A8_xpos)
+             << " y " << FP_GetExponent(field_AC_ypos));
+#endif
 
     // Level has changed?
     if (gMap_507BA8.field_0_current_level != gMap_507BA8.field_A_level)

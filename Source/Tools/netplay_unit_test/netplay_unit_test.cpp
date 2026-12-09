@@ -13,6 +13,7 @@
 #include "Netplay/NearestHero.hpp"
 #include "Netplay/ScopedPlayerContext.hpp"
 #include "Netplay/ScopedSlotValue.hpp"
+#include "Netplay/ScreenChangeFollow.hpp"
 
 TEST(CoopPlayers, LeereTabelleKenntKeineHelden) {
     CoopPlayers<int*> t;
@@ -487,4 +488,35 @@ TEST(CameraOwner, SlotNullTotDerLebendeSlotEinsZieht) {
 
 TEST(CameraOwner, NiemandLebtLiefertSlotNull) {
     EXPECT_EQ(0u, SelectCameraOwnerSlot(0u));
+}
+
+TEST(ScreenChangeFollow, WerSichSelbstSteuertZiehtMit) {
+    int abe2{}, elum{};
+    EXPECT_TRUE(CoopFollowsScreenChange(&abe2, &abe2, &elum));
+}
+
+TEST(ScreenChangeFollow, WerAufElumReitetZiehtMit) {
+    int abe2{}, elum{};
+    EXPECT_TRUE(CoopFollowsScreenChange(&elum, &abe2, &elum));
+}
+
+TEST(ScreenChangeFollow, WerEinenGegnerBesitztBleibtStehen) {
+    int abe2{}, elum{}, slig{};
+    EXPECT_FALSE(CoopFollowsScreenChange(&slig, &abe2, &elum));
+}
+
+TEST(ScreenChangeFollow, DerGesteuerteCharakterEinesFremdenSlotsZiehtNichtMit) {
+    // Genau der Fehler: am ungewaechterten Global steht Abe 1, gefragt ist aber Abe 2.
+    int abe1{}, abe2{}, elum{};
+    EXPECT_FALSE(CoopFollowsScreenChange(&abe1, &abe2, &elum));
+}
+
+TEST(ScreenChangeFollow, OhneGesteuertenCharakterZiehtNiemandMit) {
+    int abe2{};
+    EXPECT_FALSE(CoopFollowsScreenChange<int>(nullptr, &abe2, nullptr));
+}
+
+TEST(ScreenChangeFollow, OhneElumBleibtDieSelbststeuerungMassgeblich) {
+    int abe2{};
+    EXPECT_TRUE(CoopFollowsScreenChange<int>(&abe2, &abe2, nullptr));
 }

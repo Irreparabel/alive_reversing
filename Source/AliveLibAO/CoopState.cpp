@@ -1,7 +1,11 @@
 #include "stdafx_ao.h"
 #include "CoopState.hpp"
 #include "Abe.hpp"
+#include "Elum.hpp"
 #include "Game.hpp"
+#if NETPLAY_COOP
+#include "Map.hpp" // COOPDIAG: Kartenzustand fuer die Spawn-Diagnose
+#endif
 #include "stdlib.hpp"
 
 namespace AO {
@@ -31,10 +35,22 @@ BaseAliveGameObject*& CoopControlled(u32 slot)
     return Coop().mControlled[slot];
 }
 
+bool CoopHeroFollowsScreenChange(Abe* pHero)
+{
+    const s32 slot = Coop().mPlayers.SlotOf(pHero);
+    const BaseAliveGameObject* pControlled = slot >= 0
+        ? CoopControlled(static_cast<u32>(slot))
+        : sControlledCharacter_50767C;
+    return CoopFollowsScreenChange<BaseAliveGameObject>(pControlled, pHero, gElum_507680);
+}
+
 Abe* CoopSpawnSecondHero(FP xpos, FP ypos)
 {
     if (Coop().mPlayers.HeroAt(kSecondHeroSlot))
     {
+#if NETPLAY_COOP
+        LOG_INFO("COOPDIAG SpawnSecondHero abbruch slotBelegt");
+#endif
         return nullptr;
     }
 
@@ -60,10 +76,24 @@ Abe* CoopSpawnSecondHero(FP xpos, FP ypos)
         // Slot 0 war nicht belegt oder kein Slot frei: kein halb registrierter Held.
         Coop().mPlayers.Unregister(pAbe);
         pAbe->field_6_flags.Set(BaseGameObject::eDead_Bit3);
+#if NETPLAY_COOP
+        LOG_INFO("COOPDIAG SpawnSecondHero abbruch registerFehlgeschlagen");
+#endif
         return nullptr;
     }
     CoopSetBorderIntent(kSecondHeroSlot, 0); // Register loescht die Grenzabsicht des Slots
     CoopControlled(kSecondHeroSlot) = pAbe;   // Spieler 2 steuert zu Anfang seinen eigenen Abe
+#if NETPLAY_COOP
+    LOG_INFO("COOPDIAG SpawnSecondHero ok"
+             << " x " << FP_GetExponent(pAbe->field_A8_xpos)
+             << " y " << FP_GetExponent(pAbe->field_AC_ypos)
+             << " heldPfad " << pAbe->field_B0_path_number
+             << " heldLevel " << static_cast<s32>(pAbe->field_B2_lvl_number)
+             << " karteAktuellLevel " << static_cast<s32>(gMap_507BA8.field_0_current_level)
+             << " karteAktuellPfad " << gMap_507BA8.field_2_current_path
+             << " karteZielLevel " << static_cast<s32>(gMap_507BA8.field_A_level)
+             << " karteZielPfad " << gMap_507BA8.field_C_path);
+#endif
     return pAbe;
 }
 
