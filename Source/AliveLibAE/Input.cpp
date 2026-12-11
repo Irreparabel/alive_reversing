@@ -14,6 +14,7 @@
 #include "GameAutoPlayer.hpp"
 #if NETPLAY_COOP
     #include "Netplay/InputSourceCache.hpp" // COOP:
+    #include "Netplay/CoopPadSplit.hpp"     // COOP:
 #endif
 #include <cmath>
 
@@ -1956,7 +1957,7 @@ EXPORT s32 CC Input_Read_Pad_4FA9C0(s32 padNum)
 
     if (padNum == 0)
     {
-        sLastPad_Input_BD1878 = static_cast<s32>(sCoopInputCache.Read(0, []() -> u32 { return static_cast<u32>(Input_Convert_KeyboardGamePadInput_To_Internal_Format_492150(true, false)); }));
+        sLastPad_Input_BD1878 = static_cast<s32>(sCoopInputCache.Read(0, []() -> u32 { return static_cast<u32>(Input_Convert_KeyboardGamePadInput_To_Internal_Format_492150(true, !gCoopSplitPads)); }));
     }
     else
     {

@@ -39,6 +39,7 @@
 #if NETPLAY_COOP
 #include "CoopState.hpp"
 #include "../AliveLibCommon/Netplay/ScopedPlayerContext.hpp"
+#include "../AliveLibCommon/Netplay/CoopPadSplit.hpp"
 #endif
 
 namespace AO {
@@ -429,6 +430,10 @@ EXPORT void CC Game_Loop_437630()
     bool bPauseMenuObjectFound = false;
     while (!gBaseGameObject_list_9F2DF0->Empty())
     {
+#if NETPLAY_COOP
+        // COOP: ohne registrierten Helden (Menue, Laden) liest Pad 0 Tastatur und Gamepad, sonst getrennt
+        gCoopSplitPads = Coop().mPlayers.Count() > 0;
+#endif
         GetGameAutoPlayer().SyncPoint(SyncPoints::MainLoopStart);
 
         Events_Reset_Active_417320();
