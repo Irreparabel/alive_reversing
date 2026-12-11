@@ -1,5 +1,6 @@
 #include "stdafx_ao.h"
 #include "Map.hpp"
+#include "CoopState.hpp"
 #include "Function.hpp"
 #include "stdlib.hpp"
 #include "ResourceManager.hpp"
@@ -2018,7 +2019,12 @@ void Map::GoTo_Camera_445050()
         if (field_1E_door)
         {
             Path_Door* pTlvIter = static_cast<Path_Door*>(TLV_First_Of_Type_In_Camera_4464A0(TlvTypes::Door_6, 0));
-            while (pTlvIter->field_20_door_number != sActiveHero_507678->field_196_door_id)
+#if NETPLAY_COOP
+            const s16 doorId = CoopDoorHero()->field_196_door_id; // COOP: die Tuer, durch die der Held gerade geht
+#else
+            const s16 doorId = sActiveHero_507678->field_196_door_id;
+#endif
+            while (pTlvIter->field_20_door_number != doorId)
             {
                 pTlvIter = static_cast<Path_Door*>(Path_TLV::TLV_Next_Of_Type_446500(pTlvIter, TlvTypes::Door_6));
             }

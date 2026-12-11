@@ -150,6 +150,37 @@ Abe* CoopAiTargetHero(FP xpos, FP ypos)
     return pNearest ? pNearest : sActiveHero_507678;
 }
 
+Abe* CoopDoorHero()
+{
+    u32 mask = 0;
+    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    {
+        const Abe* pHero = Coop().mPlayers.HeroAt(slot);
+        if (pHero && (pHero->field_FC_current_motion == eAbeMotions::Motion_156_DoorEnter_42D370 || pHero->field_FC_current_motion == eAbeMotions::Motion_157_DoorExit_42D780))
+        {
+            mask |= (1u << slot);
+        }
+    }
+    const s32 slot = SelectFirstMatchingSlot(mask);
+    return slot >= 0 ? Coop().mPlayers.HeroAt(static_cast<u32>(slot)) : sActiveHero_507678;
+}
+
+Abe* CoopHeroTriggering(bool (*pTrigger)(const Abe& hero, void* ctx), void* ctx)
+{
+    const u32 activeMask = CoopActiveSlotMask();
+    u32 mask = 0;
+    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    {
+        const Abe* pHero = Coop().mPlayers.HeroAt(slot);
+        if (pHero && (activeMask & (1u << slot)) && pTrigger(*pHero, ctx))
+        {
+            mask |= (1u << slot);
+        }
+    }
+    const s32 slot = SelectFirstMatchingSlot(mask);
+    return slot >= 0 ? Coop().mPlayers.HeroAt(static_cast<u32>(slot)) : nullptr;
+}
+
 bool CoopIsHero(const BaseGameObject* pObj)
 {
     if (!pObj)

@@ -3,6 +3,7 @@
 #include "../AliveLibCommon/Netplay/CameraOwner.hpp"
 #include "../AliveLibCommon/Netplay/CoopPlayers.hpp"
 #include "../AliveLibCommon/Netplay/ExclusiveLock.hpp"
+#include "../AliveLibCommon/Netplay/FirstMatchingHero.hpp"
 #include "../AliveLibCommon/Netplay/HeroSnapshot.hpp"
 #include "../AliveLibCommon/Netplay/NearestHero.hpp"
 #include "../AliveLibCommon/Netplay/ScopedSlotValue.hpp"
@@ -75,6 +76,16 @@ Abe* CoopNearestHeroTo(FP xpos, FP ypos);
 // wie ohne Coop - die Gesundheitspruefungen der Aufrufstellen greifen auf dem toten Helden,
 // statt dass die KI in einen Nullzeiger laeuft.
 Abe* CoopAiTargetHero(FP xpos, FP ypos);
+
+// COOP: Held, der gerade eine Tuer benutzt (Motion_156/157), der Ersatz fuer das fest auf Abe 1
+// zeigende sActiveHero_507678 in Door und Map. Gehen beide durch, gewinnt der kleinere Slot; geht
+// keiner durch, ist es sActiveHero_507678 (kann nach dem Tod eines Abe nullptr sein, Aufrufer pruefen).
+Abe* CoopDoorHero();
+
+// COOP: Held, der auf dem Bodenschalter steht (trigger_by Abe), der Ersatz fuer sActiveHero_507678 in
+// FootSwitch; nullptr, wenn keiner steht. Prueft jeden lebenden Helden mit derselben Bedingung.
+// pTrigger ist die Auswahl pro Held: true, wenn dieser Held den Schalter ausloest.
+Abe* CoopHeroTriggering(bool (*pTrigger)(const Abe& hero, void* ctx), void* ctx);
 
 // COOP: Identitaetsfrage "ist dieses Objekt einer der Helden?", der Ersatz fuer
 // "pObj == sActiveHero_507678", das nur Abe 1 erkennt. Nimmt BaseGameObject*, weil die

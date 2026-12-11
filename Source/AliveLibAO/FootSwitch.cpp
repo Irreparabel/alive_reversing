@@ -7,6 +7,7 @@
 #include "BaseAliveGameObject.hpp"
 #include "Sfx.hpp"
 #include "Abe.hpp"
+#include "CoopState.hpp"
 
 namespace AO {
 
@@ -151,6 +152,27 @@ BaseAliveGameObject* FootSwitch::WhoIsStoodOnMe_488A60()
             }
         }
     }
+#if NETPLAY_COOP
+    else if (field_EE_trigger_by == FootSwitchTriggerBy::eAbe_0)
+    {
+        // COOP: jeder lebende Held kann den Schalter ausloesen, nicht nur Abe 1 (sActiveHero_507678).
+        struct Ctx
+        {
+            const PSX_RECT* mSwitchRect;
+            const FootSwitch* mSwitch;
+        } ctx = {&bRectSwitch, this};
+
+        return CoopHeroTriggering(
+            [](const Abe& hero, void* pCtx) {
+                const Ctx& c = *static_cast<Ctx*>(pCtx);
+                PSX_RECT bRect = {};
+                const_cast<Abe&>(hero).VGetBoundingRect(&bRect, 1);
+                const s32 xpos = FP_GetExponent(hero.field_A8_xpos);
+                return xpos > c.mSwitchRect->x && xpos < c.mSwitchRect->w && c.mSwitchRect->x <= bRect.w && c.mSwitchRect->w >= bRect.x && c.mSwitchRect->h >= bRect.y && c.mSwitchRect->y <= bRect.h && hero.field_BC_sprite_scale == c.mSwitch->field_BC_sprite_scale;
+            },
+            &ctx);
+    }
+#else
     else if (field_EE_trigger_by == FootSwitchTriggerBy::eAbe_0)
     {
         PSX_RECT bRect = {};
@@ -163,6 +185,7 @@ BaseAliveGameObject* FootSwitch::WhoIsStoodOnMe_488A60()
             return sActiveHero_507678;
         }
     }
+#endif
     return nullptr;
 }
 

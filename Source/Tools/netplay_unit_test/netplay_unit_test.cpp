@@ -8,6 +8,7 @@
 #include "Netplay/CoopPlayers.hpp"
 #include "Netplay/EventSlots.hpp"
 #include "Netplay/ExclusiveLock.hpp"
+#include "Netplay/FirstMatchingHero.hpp"
 #include "Netplay/HeroSnapshot.hpp"
 #include "Netplay/InputSourceCache.hpp"
 #include "Netplay/NearestHero.hpp"
@@ -519,4 +520,17 @@ TEST(ScreenChangeFollow, OhneGesteuertenCharakterZiehtNiemandMit) {
 TEST(ScreenChangeFollow, OhneElumBleibtDieSelbststeuerungMassgeblich) {
     int abe2{};
     EXPECT_TRUE(CoopFollowsScreenChange<int>(&abe2, &abe2, nullptr));
+}
+
+TEST(FirstMatchingHero, KeinTrefferMinusEins) {
+    EXPECT_EQ(-1, SelectFirstMatchingSlot(0u));
+}
+
+TEST(FirstMatchingHero, NurSlotEinsTrifftLiefertEins) {
+    // Genau der Tuer-/Schalterfall: Abe 1 steht daneben, Abe 2 geht durch die Tuer.
+    EXPECT_EQ(1, SelectFirstMatchingSlot(0b10u));
+}
+
+TEST(FirstMatchingHero, BeideTreffenKleinsterSlotGewinnt) {
+    EXPECT_EQ(0, SelectFirstMatchingSlot(0b11u));
 }
