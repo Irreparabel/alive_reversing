@@ -181,6 +181,23 @@ Abe* CoopHeroTriggering(bool (*pTrigger)(const Abe& hero, void* ctx), void* ctx)
     return slot >= 0 ? Coop().mPlayers.HeroAt(static_cast<u32>(slot)) : nullptr;
 }
 
+s32 CoopRiderSlot(const BaseGameObject* pObj)
+{
+    if (!pObj)
+    {
+        return -1;
+    }
+    u32 mask = 0;
+    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    {
+        if (static_cast<const BaseGameObject*>(CoopControlled(slot)) == pObj && Coop().mPlayers.HeroAt(slot))
+        {
+            mask |= (1u << slot);
+        }
+    }
+    return SelectFirstMatchingSlot(mask);
+}
+
 bool CoopIsHero(const BaseGameObject* pObj)
 {
     if (!pObj)

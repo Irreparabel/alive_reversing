@@ -87,6 +87,10 @@ Abe* CoopDoorHero();
 // pTrigger ist die Auswahl pro Held: true, wenn dieser Held den Schalter ausloest.
 Abe* CoopHeroTriggering(bool (*pTrigger)(const Abe& hero, void* ctx), void* ctx);
 
+// COOP: Slot des Helden, der dieses Objekt gerade steuert (reitet bzw. besitzt), -1 wenn keiner.
+// Der Elum-Update laeuft damit im Kontext seines Reiters statt fest im Kontext von Abe 1.
+s32 CoopRiderSlot(const BaseGameObject* pObj);
+
 // COOP: Identitaetsfrage "ist dieses Objekt einer der Helden?", der Ersatz fuer
 // "pObj == sActiveHero_507678", das nur Abe 1 erkennt. Nimmt BaseGameObject*, weil die
 // Aufrufstellen Zeiger auf das Ziel bzw. den gesteuerten Charakter vergleichen; verglichen

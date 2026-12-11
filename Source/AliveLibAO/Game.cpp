@@ -475,6 +475,27 @@ EXPORT void CC Game_Loop_437630()
                                 CoopSetBorderIntent(static_cast<u32>(coopSlot), 0);
                                 pObjIter->VUpdate();
                             }
+                            else if (pObjIter->field_4_typeId == Types::eElum_26)
+                            {
+                                // COOP: Elum ist ein einzelnes Objekt, sein Update liest aber sActiveHero_507678 (45 Stellen, Folgeziel,
+                                // Auf-/Absteigen) und sControlledCharacter_50767C ("werde ich gesteuert?"). Ausserhalb des Helden-Updates
+                                // meinen beide Abe 1. Reitet ein Held, laeuft das Update in dessen Kontext (Zeiger, Pad, gesteuerter Charakter
+                                // dieses Slots, mit Rueckschreiben wie beim Helden); sonst ist das Folgeziel der naechste lebende Held.
+                                const s32 riderSlot = CoopRiderSlot(pObjIter);
+                                if (riderSlot >= 0)
+                                {
+                                    ScopedPlayerContext<Abe*, u16> coopContext(sActiveHero_507678, sCurrentControllerIndex_5076B8, Coop().mPlayers.HeroAt(static_cast<u32>(riderSlot)), static_cast<u16>(Coop().mPlayers.PadIndexAt(static_cast<u32>(riderSlot))));
+                                    ScopedSlotValue<BaseAliveGameObject*> coopControlled(sControlledCharacter_50767C, CoopControlled(static_cast<u32>(riderSlot)));
+                                    pObjIter->VUpdate();
+                                }
+                                else
+                                {
+                                    const BaseAliveGameObject* pElum = static_cast<BaseAliveGameObject*>(pObjIter);
+                                    Abe* pTarget = CoopAiTargetHero(pElum->field_A8_xpos, pElum->field_AC_ypos);
+                                    ScopedPlayerContext<Abe*, u16> coopContext(sActiveHero_507678, sCurrentControllerIndex_5076B8, pTarget, sCurrentControllerIndex_5076B8);
+                                    pObjIter->VUpdate();
+                                }
+                            }
                             else
                             {
                                 pObjIter->VUpdate();
