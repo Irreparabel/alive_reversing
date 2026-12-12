@@ -106,6 +106,10 @@ RespawnPlan CoopRespawnPlanFor(const Abe& self, const Abe** ppPartner);
 // Motion_61_Respawn_42CD20 Schritt 1 ihn dort absetzt, statt am Pruefpunkt. Kein Kartenwechsel, kein Neustart.
 void CoopPrepareRespawnBeside(Abe& hero, const Abe& partner);
 
+// COOP: Das Objekt, das dieser Held gerade besitzt (Possession), sonst nullptr; ohne Slot immer nullptr.
+// Nimmt zuerst die Ablage des Slots, im eigenen Kontext des Helden (sActiveHero_507678 == hero) auch das Global.
+BaseAliveGameObject* CoopPossessedBy(const Abe* hero);
+
 // COOP: Identitaetsfrage "ist dieses Objekt einer der Helden?", der Ersatz fuer
 // "pObj == sActiveHero_507678", das nur Abe 1 erkennt. Nimmt BaseGameObject*, weil die
 // Aufrufstellen Zeiger auf das Ziel bzw. den gesteuerten Charakter vergleichen; verglichen

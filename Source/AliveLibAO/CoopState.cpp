@@ -287,6 +287,29 @@ void CoopPrepareRespawnBeside(Abe& hero, const Abe& partner)
 }
 #endif
 
+BaseAliveGameObject* CoopPossessedBy(const Abe* hero)
+{
+    const s32 slot = Coop().mPlayers.SlotOf(const_cast<Abe*>(hero));
+    if (slot < 0)
+    {
+        return nullptr;
+    }
+    BaseAliveGameObject* pStored = CoopControlled(static_cast<u32>(slot));
+    if (pStored && pStored != hero && pStored->field_10A_flags.Get(Flags_10A::e10A_Bit2_bPossesed))
+    {
+        return pStored;
+    }
+    if (sActiveHero_507678 == hero)
+    {
+        BaseAliveGameObject* pGlobal = sControlledCharacter_50767C;
+        if (pGlobal && pGlobal != hero && pGlobal->field_10A_flags.Get(Flags_10A::e10A_Bit2_bPossesed))
+        {
+            return pGlobal;
+        }
+    }
+    return nullptr;
+}
+
 bool CoopIsHero(const BaseGameObject* pObj)
 {
     if (!pObj)

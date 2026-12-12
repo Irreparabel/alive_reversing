@@ -7,6 +7,9 @@
 #include "SwitchStates.hpp"
 #include "Game.hpp"
 #include "Abe.hpp"
+#if NETPLAY_COOP
+#include "CoopState.hpp" // COOP:
+#endif
 #include "Sfx.hpp"
 #include "CheatController.hpp"
 #include "Math.hpp"
@@ -205,7 +208,14 @@ void ChimeLock::VUnPosses_40BC90()
 {
     field_10A_flags.Clear(Flags_10A::e10A_Bit2_bPossesed);
     field_110_state = ChimeLockStates::eIdle_0;
+#if NETPLAY_COOP
+    // COOP: die Steuerung geht an den Helden zurueck, der dieses Schloss besitzt, nicht fest an Abe 1
+    const s32 riderSlot = CoopRiderSlot(this);
+    Abe* pOwner = riderSlot >= 0 ? Coop().mPlayers.HeroAt(static_cast<u32>(riderSlot)) : sActiveHero_507678;
+    pOwner->SetActiveControlledCharacter_421480();
+#else
     sActiveHero_507678->SetActiveControlledCharacter_421480();
+#endif
     SFX_Play_43AE60(SoundEffect::PossessEffect_21, 70, 400, 0);
 }
 

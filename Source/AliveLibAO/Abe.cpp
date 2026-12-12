@@ -2729,9 +2729,26 @@ void Abe::ToNewElumSyncMotion_422520(s16 elum_frame)
 void Abe::SetActiveControlledCharacter_421480()
 {
     field_2A8_flags.Set(Flags_2A8::e2A8_Bit7);
-    sControlledCharacter_50767C = this;
 #if NETPLAY_COOP
-    Coop().mPossession.ForceRelease(); // COOP: ChimeLock-Possession endet, die Sperre ist frei
+    // COOP: dieser Held bekommt seine Steuerung zurueck. Die Ablage seines Slots immer; das Global nur in seinem eigenen
+    // Kontext (sActiveHero_507678 == this), sonst wuerde ein Aufruf von aussen (ChimeLock) den Ruhewert von Abe 1 verbiegen.
+    // Die Possession-Sperre gibt nur der Halter frei: der Tod oder das Ende eines Spielers beendet nicht die des anderen.
+    const s32 coopSlot = Coop().mPlayers.SlotOf(this);
+    if (coopSlot >= 0)
+    {
+        CoopControlled(static_cast<u32>(coopSlot)) = this;
+        if (sActiveHero_507678 == this)
+        {
+            sControlledCharacter_50767C = this;
+        }
+    }
+    else
+    {
+        sControlledCharacter_50767C = this;
+    }
+    CoopRelease(Coop().mPossession, this);
+#else
+    sControlledCharacter_50767C = this;
 #endif
 }
 
@@ -3938,6 +3955,35 @@ s16 Abe::VTakeDamage_4214E0(BaseGameObject* pFrom)
             break;
     }
 
+#if NETPLAY_COOP
+    // COOP: Nur der Besessene DIESES Helden wird freigegeben. Upstream fragt das Global sControlledCharacter_50767C; das meint
+    // ausserhalb eines Helden-Updates immer den Besessenen von Abe 1, auch wenn Abe 2 hier Schaden nimmt.
+    BaseAliveGameObject* pCoopPossessed = CoopPossessedBy(this);
+    if (pCoopPossessed)
+    {
+        if (field_100_health == FP_FromInteger(0))
+        {
+            pCoopPossessed->VUnPosses();
+            field_2A8_flags.Set(Flags_2A8::e2A8_Bit7);
+            const s32 coopSlot = Coop().mPlayers.SlotOf(this);
+            CoopControlled(static_cast<u32>(coopSlot)) = this;
+            if (sActiveHero_507678 == this)
+            {
+                sControlledCharacter_50767C = this;
+            }
+            CoopRelease(Coop().mPossession, this);
+        }
+    }
+    else if (Coop().mPlayers.SlotOf(this) < 0 && sControlledCharacter_50767C->field_10A_flags.Get(Flags_10A::e10A_Bit2_bPossesed))
+    {
+        if (field_100_health == FP_FromInteger(0))
+        {
+            sControlledCharacter_50767C->VUnPosses();
+            field_2A8_flags.Set(Flags_2A8::e2A8_Bit7);
+            sControlledCharacter_50767C = this;
+        }
+    }
+#else
     if (sControlledCharacter_50767C->field_10A_flags.Get(Flags_10A::e10A_Bit2_bPossesed))
     {
         if (field_100_health == FP_FromInteger(0))
@@ -3945,11 +3991,9 @@ s16 Abe::VTakeDamage_4214E0(BaseGameObject* pFrom)
             sControlledCharacter_50767C->VUnPosses();
             field_2A8_flags.Set(Flags_2A8::e2A8_Bit7);
             sControlledCharacter_50767C = this;
-#if NETPLAY_COOP
-            Coop().mPossession.ForceRelease(); // COOP: der Besessene wird freigegeben, die Sperre ist frei
-#endif
         }
     }
+#endif
 
     return oldHp > FP_FromInteger(0) ? 1 : 0;
 }
