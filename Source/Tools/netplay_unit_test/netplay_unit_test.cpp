@@ -12,6 +12,7 @@
 #include "Netplay/HeroSnapshot.hpp"
 #include "Netplay/InputSourceCache.hpp"
 #include "Netplay/NearestHero.hpp"
+#include "Netplay/PullAlong.hpp"
 #include "Netplay/ScopedPlayerContext.hpp"
 #include "Netplay/ScopedSlotValue.hpp"
 #include "Netplay/ScreenChangeFollow.hpp"
@@ -533,4 +534,33 @@ TEST(FirstMatchingHero, NurSlotEinsTrifftLiefertEins) {
 
 TEST(FirstMatchingHero, BeideTreffenKleinsterSlotGewinnt) {
     EXPECT_EQ(0, SelectFirstMatchingSlot(0b11u));
+}
+
+TEST(PullAlong, NiemandInDerKameraKeinAnker) {
+    const PullAlongDecision d = DecidePullAlong(0b00u, 0b11u);
+    EXPECT_EQ(-1, d.anchorSlot);
+    EXPECT_EQ(0u, d.pullMask);
+}
+
+TEST(PullAlong, BeideInDerKameraNiemandWirdGezogen) {
+    const PullAlongDecision d = DecidePullAlong(0b11u, 0b11u);
+    EXPECT_EQ(0, d.anchorSlot);
+    EXPECT_EQ(0u, d.pullMask);
+}
+
+TEST(PullAlong, NurSlotEinsImBildZiehtSlotNull) {
+    // Abe 2 loest den Kamerawechsel aus, Abe 1 steht noch in der alten Zelle.
+    const PullAlongDecision d = DecidePullAlong(0b10u, 0b11u);
+    EXPECT_EQ(1, d.anchorSlot);
+    EXPECT_EQ(0b01u, d.pullMask);
+}
+
+TEST(PullAlong, ToterHeldWirdWederAnkerNochGezogen) {
+    // Slot 0 ist tot (nicht aktiv): Slot 1 ist allein, es gibt niemanden zu ziehen.
+    const PullAlongDecision d = DecidePullAlong(0b10u, 0b10u);
+    EXPECT_EQ(1, d.anchorSlot);
+    EXPECT_EQ(0u, d.pullMask);
+    // Ein toter Held im Bild zaehlt nicht als Anker.
+    const PullAlongDecision e = DecidePullAlong(0b01u, 0b10u);
+    EXPECT_EQ(-1, e.anchorSlot);
 }

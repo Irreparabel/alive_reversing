@@ -513,57 +513,16 @@ static s32 CoopComputeBorderIntent(const BaseAliveGameObject& obj, const PSX_Poi
     return IsCellExitBlocked(snappedX, velXSign, false) ? velXSign : 0;
 }
 
-// COOP: Slots, deren Held in Richtung dirSign (-1 links, +1 rechts) an der Zellgrenze laeuft.
-// Das eigene Bit wird live berechnet, die der anderen Slots stammen aus der gespeicherten Absicht
-// (deren velx ist durch die Leine bereits genullt).
-static u32 CoopReadyMask(const BaseAliveGameObject& self, const PSX_Point& camCoords, s32 dirSign)
+// COOP: Wer darf an der Zellgrenze den Kamerawechsel ausloesen? Jeder registrierte Held (Variante A: der Fuehrende
+// zieht, der andere wird danach nachgezogen, siehe CoopPullHeroesAlong). Alle anderen Objekte (besessener Gegner,
+// Elum) behalten das Upstream-Kriterium; fuer sie liefert SlotOf -1.
+static bool CoopMayTriggerCamera(BaseAliveGameObject& obj)
 {
-    u32 mask = 0;
-    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    if (obj.field_4_typeId == Types::eAbe_43 && Coop().mPlayers.SlotOf(static_cast<Abe*>(&obj)) >= 0)
     {
-        const Abe* pHero = Coop().mPlayers.HeroAt(slot);
-        if (!pHero)
-        {
-            continue;
-        }
-        const s32 intent = (pHero == &self) ? CoopComputeBorderIntent(self, camCoords) : CoopBorderIntent(slot);
-        if (intent == dirSign)
-        {
-            mask |= (1u << slot);
-        }
-    }
-    return mask;
-}
-
-// COOP: Kamerafolger-Kriterium an einer einzigen Stelle. Registrierte Helden folgen der Kamera genau dann, wenn ihr
-// Slot der Kamerabesitzer ist. Alle anderen Objekte (der besessene Gegner, sControlledCharacter_50767C ist dann nicht
-// Abe) behalten das Upstream-Kriterium; SlotOf liefert fuer sie -1 und wuerde sie sonst nie die Kamera ziehen lassen.
-static bool CoopIsCameraFollower(BaseAliveGameObject& obj)
-{
-    if (obj.field_4_typeId == Types::eAbe_43)
-    {
-        const s32 slot = Coop().mPlayers.SlotOf(static_cast<Abe*>(&obj));
-        if (slot >= 0)
-        {
-            return slot == static_cast<s32>(CoopCameraOwnerSlot());
-        }
+        return true;
     }
     return sControlledCharacter_50767C == &obj;
-}
-
-// COOP: Leine. Haelt den Helden an der Zellgrenze wie an einer Wand (kein Zuruecksetzen), wenn er nicht
-// der Kamerafolger ist, bzw. den Kamerafolger, solange nicht alle aktiven Helden bereit sind.
-static bool CoopHoldAtCellEdge(BaseAliveGameObject& obj, const PSX_Point& camCoords, s32 snappedXLocalCoords)
-{
-    const bool bIsFollower = CoopIsCameraFollower(obj); // COOP: Kamerabesitzer statt sControlledCharacter
-    const s32 velXSign = CoopVelXSign(obj.field_B4_velx);
-    const bool bBlocked = IsCellExitBlocked(snappedXLocalCoords, velXSign, bIsFollower)
-                       || (bIsFollower && !IsPathChangeAllowed(CoopReadyMask(obj, camCoords, velXSign), CoopActiveSlotMask()));
-    if (bBlocked)
-    {
-        obj.field_B4_velx = FP_FromInteger(0);
-    }
-    return bBlocked;
 }
 #endif
 
@@ -594,13 +553,7 @@ s16 BaseAliveGameObject::MapFollowMe_401D30(s16 snapToGrid)
         if (snappedXLocalCoords < 256 && field_B4_velx < FP_FromInteger(0))
         {
 #if NETPLAY_COOP
-            if (CoopHoldAtCellEdge(*this, camCoords, snappedXLocalCoords)) // COOP: Leine, Pfadwechsel nur gemeinsam
-            {
-                return 0;
-            }
-#endif
-#if NETPLAY_COOP
-            if (CoopIsCameraFollower(*this) && gMap_507BA8.SetActiveCameraDelayed_444CA0(Map::MapDirections::eMapLeft_0, this, -1)) // COOP: Kamerabesitzer
+            if (CoopMayTriggerCamera(*this) && gMap_507BA8.SetActiveCameraDelayed_444CA0(Map::MapDirections::eMapLeft_0, this, -1)) // COOP: jeder Held loest aus
 #else
             if (sControlledCharacter_50767C == this && gMap_507BA8.SetActiveCameraDelayed_444CA0(Map::MapDirections::eMapLeft_0, this, -1))
 #endif
@@ -629,15 +582,9 @@ s16 BaseAliveGameObject::MapFollowMe_401D30(s16 snapToGrid)
         // In the right camera void and moving right?
         else if (snappedXLocalCoords > 624 && field_B4_velx > FP_FromInteger(0))
         {
-#if NETPLAY_COOP
-            if (CoopHoldAtCellEdge(*this, camCoords, snappedXLocalCoords)) // COOP: Leine, Pfadwechsel nur gemeinsam
-            {
-                return 0;
-            }
-#endif
             // Go to the right camera in under player control
 #if NETPLAY_COOP
-            if (CoopIsCameraFollower(*this) && gMap_507BA8.SetActiveCameraDelayed_444CA0(Map::MapDirections::eMapRight_1, this, -1)) // COOP: Kamerabesitzer
+            if (CoopMayTriggerCamera(*this) && gMap_507BA8.SetActiveCameraDelayed_444CA0(Map::MapDirections::eMapRight_1, this, -1)) // COOP: jeder Held loest aus
 #else
             if (sControlledCharacter_50767C == this && gMap_507BA8.SetActiveCameraDelayed_444CA0(Map::MapDirections::eMapRight_1, this, -1))
 #endif

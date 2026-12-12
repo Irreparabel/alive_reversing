@@ -6,6 +6,7 @@
 #include "../AliveLibCommon/Netplay/FirstMatchingHero.hpp"
 #include "../AliveLibCommon/Netplay/HeroSnapshot.hpp"
 #include "../AliveLibCommon/Netplay/NearestHero.hpp"
+#include "../AliveLibCommon/Netplay/PullAlong.hpp"
 #include "../AliveLibCommon/Netplay/ScopedSlotValue.hpp"
 #include "../AliveLibCommon/Netplay/ScreenChangeFollow.hpp"
 #include <array>
@@ -90,6 +91,11 @@ Abe* CoopHeroTriggering(bool (*pTrigger)(const Abe& hero, void* ctx), void* ctx)
 // COOP: Slot des Helden, der dieses Objekt gerade steuert (reitet bzw. besitzt), -1 wenn keiner.
 // Der Elum-Update laeuft damit im Kontext seines Reiters statt fest im Kontext von Abe 1.
 s32 CoopRiderSlot(const BaseGameObject* pObj);
+
+// COOP: Nach einem Kamerawechsel: steht ein aktiver Held im neuen Bild und ein anderer nicht, wird dieser zum
+// Anker gesetzt (neben ihn, faellt auf die Linie). Aufzurufen, nachdem die neue Kamera aktiv ist.
+// Gefahrene Helden (Elum, besessen) bleiben unberuehrt.
+void CoopPullHeroesAlong();
 
 // COOP: Identitaetsfrage "ist dieses Objekt einer der Helden?", der Ersatz fuer
 // "pObj == sActiveHero_507678", das nur Abe 1 erkennt. Nimmt BaseGameObject*, weil die

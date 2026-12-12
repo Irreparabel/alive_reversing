@@ -784,6 +784,11 @@ void Map::ScreenChange_Common()
         GoTo_Camera_445050();
     }
 
+#if NETPLAY_COOP
+    // COOP: Variante A (Kamera): der andere Held wird zum Ausloeser nachgezogen, sobald die neue Kamera aktiv ist
+    CoopPullHeroesAlong();
+#endif
+
     field_6_state = CamChangeStates::eInactive_0;
     SND_Stop_Channels_Mask_4774A0(gSndChannels_507CA0);
     gSndChannels_507CA0 = 0;
