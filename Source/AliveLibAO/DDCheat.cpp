@@ -378,10 +378,15 @@ void DDCheat::VUpdate_4098C0()
                 dword_4C31A8 = 10;
             }
 
+#if NETPLAY_COOP
+            // COOP: kein Umschalten des Debug-Teleportmenues ueber eBack. Das Gamepad (Dreieck = eHop | eBack) steuert Abe 2
+            // und wuerde das Menue mitten im Spiel oeffnen.
+#else
             if (field_24_input & InputCommands::eBack)
             {
                 field_18_backInputPressed = field_18_backInputPressed == 0;
             }
+#endif
 
             if (field_18_backInputPressed)
             {
