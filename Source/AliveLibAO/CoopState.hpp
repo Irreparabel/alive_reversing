@@ -41,6 +41,12 @@ struct CoopState final
 
 CoopState& Coop();
 
+// COOP: Raeumt den Zustand einer Vorsitzung: Pruefpunkt-Schnappschuesse, Grenzabsichten, beide Sperren und die
+// Ablage des gesteuerten Charakters pro Slot. Die Spielertabelle bleibt unberuehrt (die Helden registrieren und
+// entfernen sich selbst). Laeuft am Anfang von CoopSetUpHeroes, also bei neuem Spiel, Spielstand-Laden und dem
+// ersten Abe aus der Factory - ohne das uebersteht ein Pruefpunkt der Vorsitzung "neues Spiel" (Review A-C2).
+void CoopResetState();
+
 // COOP: Erzeugt den zweiten Abe, registriert ihn auf Slot 1 mit Pad-Index 1 und liefert ihn.
 // Liefert nullptr, wenn Slot 1 belegt ist (die Aufrufstelle behandelt das als "schon vorhanden").
 // Slot 0 muss vorher belegt sein, sonst nimmt Register() den ersten freien Slot.

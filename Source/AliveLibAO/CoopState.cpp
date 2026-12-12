@@ -97,10 +97,29 @@ Abe* CoopSpawnSecondHero(FP xpos, FP ypos)
     return pAbe;
 }
 
+void CoopResetState()
+{
+    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    {
+        Coop().mSnapshots[slot] = HeroSnapshot{};
+        Coop().mBorderIntent[slot] = 0;
+        Coop().mControlled[slot] = nullptr;
+    }
+    Coop().mPossession.ForceRelease();
+    Coop().mElum.ForceRelease();
+}
+
 void CoopSetUpHeroes(Abe* pFirstHero, FP xpos, FP ypos)
 {
+    CoopResetState(); // COOP: nichts aus einer frueheren Sitzung uebernehmen
     if (!Coop().mPlayers.Register(pFirstHero, kFirstHeroPad))
     {
+        // Schon registriert: sein gesteuerter Charakter war eben mit geleert worden, zurueck auf ihn selbst.
+        const s32 existingSlot = Coop().mPlayers.SlotOf(pFirstHero);
+        if (existingSlot >= 0)
+        {
+            CoopControlled(static_cast<u32>(existingSlot)) = pFirstHero;
+        }
         return;
     }
     CoopSetBorderIntent(kFirstHeroSlot, 0);      // Register loescht die Grenzabsicht des Slots
