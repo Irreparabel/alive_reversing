@@ -243,6 +243,50 @@ void CoopPullHeroesAlong()
 }
 #endif
 
+#if NETPLAY_COOP
+RespawnPlan CoopRespawnPlanFor(const Abe& self, const Abe** ppPartner)
+{
+    *ppPartner = nullptr;
+    const s32 selfSlot = Coop().mPlayers.SlotOf(const_cast<Abe*>(&self));
+    if (selfSlot < 0)
+    {
+        return RespawnPlan::eReload;
+    }
+    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    {
+        const Abe* pHero = Coop().mPlayers.HeroAt(slot);
+        if (!pHero || static_cast<s32>(slot) == selfSlot || pHero->field_6_flags.Get(BaseGameObject::eDead_Bit3))
+        {
+            continue;
+        }
+        *ppPartner = pHero;
+        const bool respawning = pHero->field_FC_current_motion == eAbeMotions::Motion_61_Respawn_42CD20;
+        // Der Neustart laeuft in Schritt 0 (field_114_gnFrame wird danach auf 1 gesetzt): ab 1 hat der Partner ihn ausgefuehrt.
+        const bool pastReload = respawning && pHero->field_114_gnFrame >= 1;
+        const bool alive = pHero->field_100_health > FP_FromInteger(0);
+        return DecideRespawn(true, respawning, pastReload, alive);
+    }
+    return RespawnPlan::eReload;
+}
+
+void CoopPrepareRespawnBeside(Abe& hero, const Abe& partner)
+{
+    const s32 heroSlot = Coop().mPlayers.SlotOf(&hero);
+    const s32 partnerSlot = Coop().mPlayers.SlotOf(const_cast<Abe*>(&partner));
+    const s32 side = heroSlot > partnerSlot ? 1 : -1; // Slot 1 rechts, Slot 0 links vom Partner
+
+    hero.field_140_saved_camera = gMap_507BA8.field_4_current_camera;
+    hero.field_142_saved_path = gMap_507BA8.field_2_current_path;
+    hero.field_144_saved_level = gMap_507BA8.field_0_current_level;
+    hero.field_BC_sprite_scale = partner.field_BC_sprite_scale;
+    // Schritt 1 setzt ypos = zone.y + scale * 30; also hier um 30 * scale zurueckrechnen
+    hero.field_138_zone_top_left.field_0_x = static_cast<s16>(FP_GetExponent(partner.field_A8_xpos) + (side * kSecondHeroOffsetX));
+    hero.field_138_zone_top_left.field_2_y = static_cast<s16>(FP_GetExponent(partner.field_AC_ypos - (partner.field_BC_sprite_scale * FP_FromInteger(30))));
+    hero.field_2A8_flags.Set(Flags_2A8::e2A8_eBit16_AbeSpawnDir, partner.field_10_anim.field_4_flags.Get(AnimFlags::eBit5_FlipX));
+    LOG_INFO("COOPDIAG RespawnBeside slot " << heroSlot << " neben slot " << partnerSlot << " x " << hero.field_138_zone_top_left.field_0_x << " y " << hero.field_138_zone_top_left.field_2_y);
+}
+#endif
+
 bool CoopIsHero(const BaseGameObject* pObj)
 {
     if (!pObj)

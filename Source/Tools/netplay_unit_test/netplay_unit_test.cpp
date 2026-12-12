@@ -13,6 +13,7 @@
 #include "Netplay/InputSourceCache.hpp"
 #include "Netplay/NearestHero.hpp"
 #include "Netplay/PullAlong.hpp"
+#include "Netplay/RespawnPlan.hpp"
 #include "Netplay/ScopedPlayerContext.hpp"
 #include "Netplay/ScopedSlotValue.hpp"
 #include "Netplay/ScreenChangeFollow.hpp"
@@ -563,4 +564,24 @@ TEST(PullAlong, ToterHeldWirdWederAnkerNochGezogen) {
     // Ein toter Held im Bild zaehlt nicht als Anker.
     const PullAlongDecision e = DecidePullAlong(0b01u, 0b10u);
     EXPECT_EQ(-1, e.anchorSlot);
+}
+
+TEST(RespawnPlan, OhnePartnerNeustartWieUpstream) {
+    EXPECT_EQ(RespawnPlan::eReload, DecideRespawn(false, false, false, false));
+}
+
+TEST(RespawnPlan, LebenderPartnerHeisstNebenIhmWiederKommen) {
+    // Genau der Fehler: der Neustart lud die Karte neu und liess den lebenden Abe ausserhalb des Bildes zurueck.
+    EXPECT_EQ(RespawnPlan::eJoinPartner, DecideRespawn(true, false, false, true));
+}
+
+TEST(RespawnPlan, ToterPartnerNeustart) {
+    EXPECT_EQ(RespawnPlan::eReload, DecideRespawn(true, false, false, false));
+}
+
+TEST(RespawnPlan, BeideTotErsterLaedtDerZweiteWartetAufIhn) {
+    // Partner steht noch im Respawn, hat aber den Neustart noch nicht ausgefuehrt: dieser Held ist der erste.
+    EXPECT_EQ(RespawnPlan::eReload, DecideRespawn(true, true, false, false));
+    // Partner hat den Neustart ausgefuehrt und ist mitten im Respawn: nicht ein zweites Mal laden, warten.
+    EXPECT_EQ(RespawnPlan::eWait, DecideRespawn(true, true, true, true));
 }

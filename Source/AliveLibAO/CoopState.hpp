@@ -7,6 +7,7 @@
 #include "../AliveLibCommon/Netplay/HeroSnapshot.hpp"
 #include "../AliveLibCommon/Netplay/NearestHero.hpp"
 #include "../AliveLibCommon/Netplay/PullAlong.hpp"
+#include "../AliveLibCommon/Netplay/RespawnPlan.hpp"
 #include "../AliveLibCommon/Netplay/ScopedSlotValue.hpp"
 #include "../AliveLibCommon/Netplay/ScreenChangeFollow.hpp"
 #include <array>
@@ -96,6 +97,14 @@ s32 CoopRiderSlot(const BaseGameObject* pObj);
 // Anker gesetzt (neben ihn, faellt auf die Linie). Aufzurufen, nachdem die neue Kamera aktiv ist.
 // Gefahrene Helden (Elum, besessen) bleiben unberuehrt.
 void CoopPullHeroesAlong();
+
+// COOP: Was tut dieser tote Held beim Respawn? Siehe RespawnPlan.hpp. Bei eJoinPartner und eWait ist *ppPartner der
+// andere Held. Nur im Coop-Build aufzurufen; ohne Slot (nicht registriert) immer eReload.
+RespawnPlan CoopRespawnPlanFor(const Abe& self, const Abe** ppPartner);
+
+// COOP: Stellt den Respawn-Ort von hero neben partner ein (Zonenfeld, gespeicherte Karte = aktuelle Karte), damit
+// Motion_61_Respawn_42CD20 Schritt 1 ihn dort absetzt, statt am Pruefpunkt. Kein Kartenwechsel, kein Neustart.
+void CoopPrepareRespawnBeside(Abe& hero, const Abe& partner);
 
 // COOP: Identitaetsfrage "ist dieses Objekt einer der Helden?", der Ersatz fuer
 // "pObj == sActiveHero_507678", das nur Abe 1 erkennt. Nimmt BaseGameObject*, weil die

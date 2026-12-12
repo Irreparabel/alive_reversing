@@ -7231,6 +7231,16 @@ void Abe::Motion_61_Respawn_42CD20()
                 }
             }
 #endif
+#if NETPLAY_COOP
+            // COOP: Lebt der Partner, kommt dieser Held neben ihm zurueck (kein Neustart der Karte); steckt der Partner
+            // schon mitten im Neustart, wird gewartet statt ein zweites Mal zu laden. Siehe RespawnPlan.hpp.
+            const Abe* pCoopPartner = nullptr;
+            const RespawnPlan coopPlan = CoopRespawnPlanFor(*this, &pCoopPartner);
+            if (coopPlan == RespawnPlan::eWait)
+            {
+                break;
+            }
+#endif
             field_100_health = FP_FromInteger(1);
             if (field_19C_throwable_count != 0)
             {
@@ -7268,7 +7278,11 @@ void Abe::Motion_61_Respawn_42CD20()
                 // andere Held) bleibt stehen. Ohne Slot oder ohne Pruefpunkt: bisheriger SaveData-Pfad.
                 {
                     const s32 coopSlot = Coop().mPlayers.SlotOf(this);
-                    if (coopSlot < 0 || !CoopRestoreHeroSnapshot(static_cast<u32>(coopSlot), *this))
+                    if (coopPlan == RespawnPlan::eJoinPartner)
+                    {
+                        CoopPrepareRespawnBeside(*this, *pCoopPartner); // COOP: kein Neustart, der Partner bleibt im Bild
+                    }
+                    else if (coopSlot < 0 || !CoopRestoreHeroSnapshot(static_cast<u32>(coopSlot), *this))
                     {
                         SaveGame::LoadFromMemory_459970(&gSaveBuffer_505668, 0);
                     }

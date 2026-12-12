@@ -1,0 +1,28 @@
+#pragma once
+
+// COOP: Entscheidung beim Respawn eines Helden. Header-only und engine-frei.
+// Upstream laedt beim Respawn den ganzen Spielstand neu (Karte springt zum Pruefpunkt). Mit zwei Helden
+// liesse das den lebenden Partner ausserhalb des Bildes zurueck. Daher:
+//   eJoinPartner: der Partner lebt, der Tote kommt neben ihm zurueck, ohne Kartenwechsel.
+//   eReload:      niemand lebt (oder es gibt keinen Partner): Neustart wie upstream.
+//   eWait:        der Partner steckt mitten in seinem Respawn, nachdem er den Neustart schon ausgefuehrt hat;
+//                 ein zweiter Neustart wuerde seinen unterbrechen, also warten und danach neben ihm erscheinen.
+enum class RespawnPlan
+{
+    eReload,
+    eJoinPartner,
+    eWait,
+};
+
+constexpr RespawnPlan DecideRespawn(bool hasPartner, bool partnerRespawning, bool partnerPastReload, bool partnerAlive)
+{
+    if (!hasPartner)
+    {
+        return RespawnPlan::eReload;
+    }
+    if (partnerRespawning)
+    {
+        return partnerPastReload ? RespawnPlan::eWait : RespawnPlan::eReload;
+    }
+    return partnerAlive ? RespawnPlan::eJoinPartner : RespawnPlan::eReload;
+}
