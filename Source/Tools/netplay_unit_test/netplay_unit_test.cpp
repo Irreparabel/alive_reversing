@@ -9,6 +9,7 @@
 #include "Netplay/EventSlots.hpp"
 #include "Netplay/ExclusiveLock.hpp"
 #include "Netplay/FirstMatchingHero.hpp"
+#include "Netplay/HeroAlive.hpp"
 #include "Netplay/HeroSnapshot.hpp"
 #include "Netplay/InputSourceCache.hpp"
 #include "Netplay/NearestHero.hpp"
@@ -584,4 +585,22 @@ TEST(RespawnPlan, BeideTotErsterLaedtDerZweiteWartetAufIhn) {
     EXPECT_EQ(RespawnPlan::eReload, DecideRespawn(true, true, false, false));
     // Partner hat den Neustart ausgefuehrt und ist mitten im Respawn: nicht ein zweites Mal laden, warten.
     EXPECT_EQ(RespawnPlan::eWait, DecideRespawn(true, true, true, true));
+}
+
+TEST(HeroAlive, GesunderHeldIstAktiv) {
+    EXPECT_TRUE(IsHeroActive(false, true, false));
+}
+
+TEST(HeroAlive, ZerstoertesObjektIstNichtAktiv) {
+    EXPECT_FALSE(IsHeroActive(true, true, false));
+}
+
+TEST(HeroAlive, SterbenderHeldMitGesundheitNullIstNichtAktiv) {
+    // Genau der Fehler: nur das Zerstoert-Bit zaehlte, ein Abe in der Todesanimation blieb "aktiv".
+    EXPECT_FALSE(IsHeroActive(false, false, false));
+}
+
+TEST(HeroAlive, HeldImRespawnIstNichtAktiv) {
+    // Im Respawn hat der Held schon wieder Gesundheit 1, steht aber unsichtbar und ist kein Ziel.
+    EXPECT_FALSE(IsHeroActive(false, true, true));
 }

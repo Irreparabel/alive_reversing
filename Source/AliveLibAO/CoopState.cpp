@@ -114,7 +114,7 @@ u32 CoopActiveSlotMask()
     for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
     {
         Abe* pHero = Coop().mPlayers.HeroAt(slot);
-        if (pHero && !pHero->field_6_flags.Get(BaseGameObject::eDead_Bit3))
+        if (pHero && IsHeroActive(pHero->field_6_flags.Get(BaseGameObject::eDead_Bit3), pHero->field_100_health > FP_FromInteger(0), pHero->field_FC_current_motion == eAbeMotions::Motion_61_Respawn_42CD20))
         {
             mask |= (1u << slot);
         }

@@ -4,6 +4,7 @@
 #include "../AliveLibCommon/Netplay/CoopPlayers.hpp"
 #include "../AliveLibCommon/Netplay/ExclusiveLock.hpp"
 #include "../AliveLibCommon/Netplay/FirstMatchingHero.hpp"
+#include "../AliveLibCommon/Netplay/HeroAlive.hpp"
 #include "../AliveLibCommon/Netplay/HeroSnapshot.hpp"
 #include "../AliveLibCommon/Netplay/NearestHero.hpp"
 #include "../AliveLibCommon/Netplay/PullAlong.hpp"
