@@ -7220,7 +7220,13 @@ void Abe::Motion_60_Dead_42C4C0()
         }
         case 5:
         {
-            Event_Broadcast_417220(kEventDeathReset_4, this);
+#if NETPLAY_COOP
+            // COOP: kein Welt-Reset, wenn danach nichts neu geladen wird - sonst verschwinden alle Objekte im Raum.
+            if (CoopDeathResetsWorld(*this))
+#endif
+            {
+                Event_Broadcast_417220(kEventDeathReset_4, this);
+            }
             if (static_cast<s32>(gnFrameCount_507670) > field_118_timer)
             {
                 field_FC_current_motion = eAbeMotions::Motion_61_Respawn_42CD20;

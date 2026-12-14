@@ -73,6 +73,13 @@ u32 CoopActiveSlotMask();
 // COOP: true, wenn der laufende Heldentod den Elum in Ruhe lassen muss (Regel: Netplay/ElumSurvival.hpp).
 bool CoopElumSurvivesDeath();
 
+// COOP: Mudokon-Besitz (Regel: Netplay/MudokonOwner.hpp).
+// CoopNoteAbeSpeech merkt sich im Helden- bzw. Reiter-Kontext, welcher Abe gerade gesprochen hat.
+void CoopNoteAbeSpeech();
+// Held, in dessen Namen dieser Mudokon jetzt handelt; aktualisiert dabei den Besitzer. Lebt niemand, sActiveHero_507678.
+Abe* CoopMudokonHero(BaseAliveGameObject& mud);
+void CoopForgetMudokon(const BaseGameObject* pMud);
+
 // COOP: true, wenn pObj gerade in der Hand eines Helden liegt. So ein Gegenstand darf nicht von aussen
 // geloescht werden (Todes-Reset des Partners), sonst zeigt Abe::field_198_pThrowable ins Leere.
 bool CoopIsHeldThrowable(const BaseGameObject* pObj);
@@ -120,6 +127,8 @@ void CoopPullHeroesAlong();
 // COOP: Was tut dieser tote Held beim Respawn? Siehe RespawnPlan.hpp. Bei eJoinPartner und eWait ist *ppPartner der
 // andere Held. Nur im Coop-Build aufzurufen; ohne Slot (nicht registriert) immer eReload.
 RespawnPlan CoopRespawnPlanFor(const Abe& self, const Abe** ppPartner);
+// COOP: Soll der Tod dieses Helden die Welt zuruecksetzen? Siehe DeathResetsWorld.
+bool CoopDeathResetsWorld(const Abe& self);
 
 // COOP: Stellt den Respawn-Ort von hero neben partner ein (Zonenfeld, gespeicherte Karte = aktuelle Karte), damit
 // Motion_61_Respawn_42CD20 Schritt 1 ihn dort absetzt, statt am Pruefpunkt. Kein Kartenwechsel, kein Neustart.

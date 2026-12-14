@@ -4,6 +4,9 @@
 #include "Game.hpp"
 #include "stdlib.hpp"
 
+#if NETPLAY_COOP
+#include "CoopState.hpp" // COOP:
+#endif
 namespace AO {
 
 const s32 dword_4CFFCC[11] = {
@@ -98,6 +101,13 @@ void GameSpeak::VPushEvent_40F9E0(GameSpeakEvents event)
 {
     PushEvent_Impl(event);
     field_14_last_event_frame = gnFrameCount_507670 + 60;
+#if NETPLAY_COOP
+    // COOP: Abes Rufe kommen aus seinem eigenen Update; die Slig-Rufe gehoeren keinem Abe.
+    if (event != GameSpeakEvents::Slig_Hi_23 && event != GameSpeakEvents::Slig_HereBoy_24)
+    {
+        CoopNoteAbeSpeech();
+    }
+#endif
 }
 
 

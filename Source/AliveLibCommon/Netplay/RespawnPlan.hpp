@@ -26,3 +26,11 @@ constexpr RespawnPlan DecideRespawn(bool hasPartner, bool partnerRespawning, boo
     }
     return partnerAlive ? RespawnPlan::eJoinPartner : RespawnPlan::eReload;
 }
+
+// Meldet der sterbende Held den Welt-Reset (kEventDeathReset)? Der Reset laesst alle Objekte sich loeschen; nur das
+// Neuladen des ganzen Spielstands stellt sie wieder her. Kommt der Held aus seinem Schnappschuss oder neben dem Partner
+// zurueck, bleibt die Welt stehen.
+constexpr bool DeathResetsWorld(RespawnPlan plan, bool restoresFromSnapshot)
+{
+    return plan == RespawnPlan::eReload && !restoresFromSnapshot;
+}

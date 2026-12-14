@@ -13,6 +13,7 @@
 #include "Netplay/HeroAlive.hpp"
 #include "Netplay/HeroSnapshot.hpp"
 #include "Netplay/InputSourceCache.hpp"
+#include "Netplay/MudokonOwner.hpp"
 #include "Netplay/NearestHero.hpp"
 #include "Netplay/PullAlong.hpp"
 #include "Netplay/RespawnPlan.hpp"
@@ -622,4 +623,33 @@ TEST(ElumSurvival, StirbtDerReiterGiltUpstream) {
 TEST(ElumSurvival, LebtNiemandGiltUpstream) {
     EXPECT_FALSE(ElumSurvivesHeroDeath(0u, -1));
     EXPECT_FALSE(ElumSurvivesHeroDeath(0u, 0));
+}
+
+TEST(MudokonOwner, WerSprichtDemGehoertEr) {
+    EXPECT_EQ(1, MudokonOwnerAfterSpeech(-1, 1, true));
+    EXPECT_EQ(0, MudokonOwnerAfterSpeech(1, 0, true));
+}
+
+TEST(MudokonOwner, UngehoertesOderKeinNeuesGespraechAendertNichts) {
+    EXPECT_EQ(1, MudokonOwnerAfterSpeech(1, 0, false));
+    EXPECT_EQ(1, MudokonOwnerAfterSpeech(1, -1, true));
+}
+
+TEST(MudokonOwner, BesitzerZaehltSolangeErLebt) {
+    EXPECT_EQ(1, MudokonEffectiveSlot(1, 0, 0b11u));
+}
+
+TEST(MudokonOwner, OhneLebendenBesitzerZaehltDerNaechste) {
+    EXPECT_EQ(0, MudokonEffectiveSlot(-1, 0, 0b11u));
+    EXPECT_EQ(0, MudokonEffectiveSlot(1, 0, 0b01u));
+}
+
+TEST(DeathResetsWorld, NurVorEinemEchtenNeustart) {
+    EXPECT_TRUE(DeathResetsWorld(RespawnPlan::eReload, false));
+    EXPECT_FALSE(DeathResetsWorld(RespawnPlan::eReload, true));
+}
+
+TEST(DeathResetsWorld, NieWennDerPartnerWeiterspielt) {
+    EXPECT_FALSE(DeathResetsWorld(RespawnPlan::eJoinPartner, false));
+    EXPECT_FALSE(DeathResetsWorld(RespawnPlan::eWait, false));
 }

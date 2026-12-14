@@ -34,6 +34,9 @@
 void Mud_ForceLink()
 { }
 
+#if NETPLAY_COOP
+#include "CoopState.hpp" // COOP:
+#endif
 namespace AO {
 
 using TMudStateFunction = decltype(&Mudokon::Motion_0_Idle_43CA70);
@@ -387,6 +390,9 @@ Mudokon* Mudokon::ctor_43EED0(Path_TLV* pTlv, s32 tlvInfo)
 BaseGameObject* Mudokon::dtor_43F6A0()
 {
     SetVTable(this, 0x4BBB28);
+#if NETPLAY_COOP
+    CoopForgetMudokon(this); // COOP: eine neue Instanz an derselben Adresse erbt keinen Besitzer
+#endif
 
     if (field_100_health <= FP_FromInteger(0))
     {

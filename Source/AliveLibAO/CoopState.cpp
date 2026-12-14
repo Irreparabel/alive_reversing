@@ -1,6 +1,8 @@
 #include "stdafx_ao.h"
 #include "CoopState.hpp"
 #include "../AliveLibCommon/Netplay/ElumSurvival.hpp"
+#include "../AliveLibCommon/Netplay/MudokonOwner.hpp"
+#include <unordered_map>
 #include "Abe.hpp"
 #include "Elum.hpp"
 #include "Throwable.hpp"
@@ -12,6 +14,19 @@
 #include "stdlib.hpp"
 
 namespace AO {
+
+namespace {
+struct MudokonEntry final
+{
+    s32 mOwnerSlot = -1;
+    u32 mHeardSpeech = 0;
+};
+
+// COOP: nur Nachschlagen, nie durchlaufen - die Reihenfolge der Zeiger darf im Lockstep keine Rolle spielen.
+std::unordered_map<const BaseGameObject*, MudokonEntry> sMudokons;
+u32 sSpeechCount = 0;
+s32 sSpeakerSlot = -1;
+} // namespace
 
 CoopState& Coop()
 {
@@ -110,6 +125,9 @@ void CoopResetState()
     }
     Coop().mPossession.ForceRelease();
     Coop().mElum.ForceRelease();
+    sMudokons.clear();
+    sSpeakerSlot = -1;
+    sSpeechCount = 0;
 }
 
 void CoopSetUpHeroes(Abe* pFirstHero, FP xpos, FP ypos)
@@ -252,6 +270,39 @@ void CoopDropHeldThrowable(Abe& hero)
     }
 }
 
+void CoopNoteAbeSpeech()
+{
+    sSpeakerSlot = Coop().mPlayers.SlotOf(sActiveHero_507678);
+    sSpeechCount++;
+}
+
+Abe* CoopMudokonHero(BaseAliveGameObject& mud)
+{
+    // Ein neu gesehener Mudokon kennt aeltere Rufe nicht.
+    MudokonEntry& entry = sMudokons.emplace(&mud, MudokonEntry{-1, sSpeechCount}).first->second;
+
+    const bool heard = entry.mHeardSpeech != sSpeechCount
+        && gMap_507BA8.Is_Point_In_Current_Camera_4449C0(mud.field_B2_lvl_number, mud.field_B0_path_number, mud.field_A8_xpos, mud.field_AC_ypos, 1);
+    entry.mHeardSpeech = sSpeechCount;
+
+    const s32 owner = MudokonOwnerAfterSpeech(entry.mOwnerSlot, sSpeakerSlot, heard);
+    if (owner != entry.mOwnerSlot)
+    {
+        entry.mOwnerSlot = owner;
+    }
+
+    Abe* pNearest = CoopNearestHeroTo(mud.field_A8_xpos, mud.field_AC_ypos);
+    const s32 nearestSlot = pNearest ? Coop().mPlayers.SlotOf(pNearest) : -1;
+    const s32 slot = MudokonEffectiveSlot(owner, nearestSlot, CoopActiveSlotMask());
+    Abe* pHero = slot >= 0 ? Coop().mPlayers.HeroAt(static_cast<u32>(slot)) : nullptr;
+    return pHero ? pHero : sActiveHero_507678;
+}
+
+void CoopForgetMudokon(const BaseGameObject* pMud)
+{
+    sMudokons.erase(pMud);
+}
+
 #if NETPLAY_COOP
 void CoopPullHeroesAlong()
 {
@@ -322,6 +373,15 @@ RespawnPlan CoopRespawnPlanFor(const Abe& self, const Abe** ppPartner)
         return DecideRespawn(true, respawning, pastReload, alive);
     }
     return RespawnPlan::eReload;
+}
+
+bool CoopDeathResetsWorld(const Abe& self)
+{
+    const Abe* pPartner = nullptr;
+    const RespawnPlan plan = CoopRespawnPlanFor(self, &pPartner);
+    const s32 slot = Coop().mPlayers.SlotOf(const_cast<Abe*>(&self));
+    const bool snapshot = slot >= 0 && static_cast<u32>(slot) < kMaxCoopPlayers && Coop().mSnapshots[slot].mValid;
+    return DeathResetsWorld(plan, snapshot);
 }
 
 void CoopPrepareRespawnBeside(Abe& hero, const Abe& partner)
