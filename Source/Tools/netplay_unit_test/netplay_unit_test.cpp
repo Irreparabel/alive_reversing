@@ -6,6 +6,7 @@
 #include "Netplay/CameraOwner.hpp"
 #include "Netplay/CellLeash.hpp"
 #include "Netplay/CoopPlayers.hpp"
+#include "Netplay/ElumSurvival.hpp"
 #include "Netplay/EventSlots.hpp"
 #include "Netplay/ExclusiveLock.hpp"
 #include "Netplay/FirstMatchingHero.hpp"
@@ -603,4 +604,22 @@ TEST(HeroAlive, SterbenderHeldMitGesundheitNullIstNichtAktiv) {
 TEST(HeroAlive, HeldImRespawnIstNichtAktiv) {
     // Im Respawn hat der Held schon wieder Gesundheit 1, steht aber unsichtbar und ist kein Ziel.
     EXPECT_FALSE(IsHeroActive(false, true, true));
+}
+
+TEST(ElumSurvival, TodDesPartnersLaesstDenGerittenenElumStehen) {
+    // Absturz 12.12. 01:58: Abe 1 starb, seine Todessequenz loeschte den Elum unter Abe 2.
+    EXPECT_TRUE(ElumSurvivesHeroDeath(0b10u, 1));
+}
+
+TEST(ElumSurvival, UngerittenerElumBleibtSolangeEinHeldLebt) {
+    EXPECT_TRUE(ElumSurvivesHeroDeath(0b01u, -1));
+}
+
+TEST(ElumSurvival, StirbtDerReiterGiltUpstream) {
+    EXPECT_FALSE(ElumSurvivesHeroDeath(0b01u, 1));
+}
+
+TEST(ElumSurvival, LebtNiemandGiltUpstream) {
+    EXPECT_FALSE(ElumSurvivesHeroDeath(0u, -1));
+    EXPECT_FALSE(ElumSurvivesHeroDeath(0u, 0));
 }

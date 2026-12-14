@@ -1,5 +1,6 @@
 #include "stdafx_ao.h"
 #include "CoopState.hpp"
+#include "../AliveLibCommon/Netplay/ElumSurvival.hpp"
 #include "Abe.hpp"
 #include "Elum.hpp"
 #include "Game.hpp"
@@ -215,6 +216,11 @@ s32 CoopRiderSlot(const BaseGameObject* pObj)
         }
     }
     return SelectFirstMatchingSlot(mask);
+}
+
+bool CoopElumSurvivesDeath()
+{
+    return ElumSurvivesHeroDeath(CoopActiveSlotMask(), CoopRiderSlot(gElum_507680));
 }
 
 #if NETPLAY_COOP

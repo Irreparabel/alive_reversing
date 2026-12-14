@@ -1345,7 +1345,12 @@ s16 Elum::Brain_0_WithoutAbe_416190()
                 return 10;
             }
 
+#if NETPLAY_COOP
+            // COOP: Stirbt nur der Partner, geht den Elum dessen Todes-Reset nichts an.
+            if (Event_Get_417250(kEventDeathReset_4) == 0 || CoopElumSurvivesDeath())
+#else
             if (Event_Get_417250(kEventDeathReset_4) == 0)
+#endif
             {
                 return field_12A_brain_sub_state;
             }
@@ -3787,7 +3792,11 @@ void Elum::VUpdate_4102A0()
                 }
             }
 
+#if NETPLAY_COOP
+            if (Event_Get_417250(kEventDeathReset_4) && !CoopElumSurvivesDeath()) // COOP: s. ElumSurvival.hpp
+#else
             if (Event_Get_417250(kEventDeathReset_4))
+#endif
             {
                 if (!field_154_bAbeForcedDownFromElum)
                 {

@@ -7179,7 +7179,12 @@ void Abe::Motion_60_Dead_42C4C0()
                 {
                     VOnTrapDoorOpen_42EED0();
                     field_F4_pLine = nullptr;
-                    if (gElum_507680)
+#if NETPLAY_COOP
+                    const bool coopKeepElum = CoopElumSurvivesDeath(); // COOP: Elum des Partners nicht anfassen
+#else
+                    const bool coopKeepElum = false;
+#endif
+                    if (gElum_507680 && !coopKeepElum)
                     {
                         if (!gElum_507680->field_144_bRespawnOnDead)
                         {
@@ -7193,7 +7198,7 @@ void Abe::Motion_60_Dead_42C4C0()
                         field_1A4_resources.res[38] = ResourceManager::GetLoadedResource_4554F0(ResourceManager::Resource_Animation, AOResourceID::kAbeommAOResID, 1, 0);
                         field_1A4_resources.res[9] = ResourceManager::GetLoadedResource_4554F0(ResourceManager::Resource_Animation, AOResourceID::kAbesmashAOResID, 1, 0);
                         field_1A4_resources.res[61] = ResourceManager::GetLoadedResource_4554F0(ResourceManager::Resource_Animation, AOResourceID::kAneprmntAOResID, 1, 0);
-                        if (gElum_507680)
+                        if (gElum_507680 && !coopKeepElum)
                         {
                             if (gElum_507680->field_144_bRespawnOnDead)
                             {

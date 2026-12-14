@@ -70,6 +70,9 @@ bool CoopHeroFollowsScreenChange(Abe* pHero);
 // Einzige Stelle, die entscheidet, ob ein Slot "aktiv" ist; 0, wenn niemand lebt.
 u32 CoopActiveSlotMask();
 
+// COOP: true, wenn der laufende Heldentod den Elum in Ruhe lassen muss (Regel: Netplay/ElumSurvival.hpp).
+bool CoopElumSurvivesDeath();
+
 // COOP: Slot, dessen Held die Kamera zieht: der erste aktive Slot, 0 wenn niemand lebt. Duenne Bindung an
 // SelectCameraOwnerSlot(CoopActiveSlotMask()); Regel "Kamera beim ersten lebenden Slot", im Spiel noch nicht bewertet.
 u32 CoopCameraOwnerSlot();
