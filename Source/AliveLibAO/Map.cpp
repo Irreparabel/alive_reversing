@@ -808,6 +808,21 @@ void Map::ScreenChange_4444D0()
 
     PSX_DrawSync_496750(0);
 
+#if NETPLAY_COOP
+    // COOP: Beim Pfad- oder Levelwechsel loescht VScreenChanged die Wurfgegenstaende, auch den in der Hand des
+    // mitgezogenen Helden. Deshalb vorher zuruecklegen.
+    if (field_2_current_path != field_C_path || field_0_current_level != field_A_level)
+    {
+        for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+        {
+            if (Abe* pHero = Coop().mPlayers.HeroAt(slot))
+            {
+                CoopDropHeldThrowable(*pHero);
+            }
+        }
+    }
+#endif
+
     for (s32 i = 0; i < 2; i++) // Not sure why this is done twice?
     {
         for (s32 j = 0; j < gBaseGameObject_list_9F2DF0->Size(); j++)

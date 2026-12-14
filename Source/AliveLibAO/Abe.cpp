@@ -7278,6 +7278,7 @@ void Abe::Motion_61_Respawn_42CD20()
                 {
                     CoopOnHeroGone(static_cast<u32>(coopSlot));
                 }
+                CoopDropHeldThrowable(*this); // COOP: in den Vorrat zurueck, damit er gleich mit aus dem Gesamtzaehler faellt
             }
 #endif
 #if NETPLAY_COOP

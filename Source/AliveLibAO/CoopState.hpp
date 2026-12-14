@@ -73,6 +73,15 @@ u32 CoopActiveSlotMask();
 // COOP: true, wenn der laufende Heldentod den Elum in Ruhe lassen muss (Regel: Netplay/ElumSurvival.hpp).
 bool CoopElumSurvivesDeath();
 
+// COOP: true, wenn pObj gerade in der Hand eines Helden liegt. So ein Gegenstand darf nicht von aussen
+// geloescht werden (Todes-Reset des Partners), sonst zeigt Abe::field_198_pThrowable ins Leere.
+bool CoopIsHeldThrowable(const BaseGameObject* pObj);
+
+// COOP: Nimmt dem Helden den Gegenstand aus der Hand (eigener Tod, Versetzen, Pfadwechsel) und legt ihn
+// wie ToKnockback_422D90 in den Vorrat zurueck: VToDead allein zieht ihn nicht aus ThrowableArray ab, und solange
+// dort etwas steht, gibt kein Sack mehr etwas her. Ohne Gegenstand passiert nichts.
+void CoopDropHeldThrowable(Abe& hero);
+
 // COOP: Slot, dessen Held die Kamera zieht: der erste aktive Slot, 0 wenn niemand lebt. Duenne Bindung an
 // SelectCameraOwnerSlot(CoopActiveSlotMask()); Regel "Kamera beim ersten lebenden Slot", im Spiel noch nicht bewertet.
 u32 CoopCameraOwnerSlot();

@@ -14,6 +14,9 @@
 #include "Game.hpp"
 #include "Particle.hpp"
 #include "Grid.hpp"
+#if NETPLAY_COOP
+#include "CoopState.hpp" // COOP:
+#endif
 
 namespace AO {
 
@@ -106,7 +109,11 @@ void Rock::VUpdate()
 
 void Rock::VUpdate_456EC0()
 {
+#if NETPLAY_COOP
+    if (Event_Get_417250(kEventDeathReset_4) && !CoopIsHeldThrowable(this)) // COOP: nicht aus der Hand loeschen
+#else
     if (Event_Get_417250(kEventDeathReset_4))
+#endif
     {
         field_6_flags.Set(Options::eDead_Bit3);
     }

@@ -199,12 +199,19 @@ const FP_Point kAbeVelTable_4C6608[6] = {
 EXPORT s16* CC Abe_OnFrame_429E30(void* pObj, s16* pData)
 {
     auto pAbe = static_cast<Abe*>(pObj);
+#if NETPLAY_COOP
+    // COOP: Die Animationen laufen ausserhalb jedes Helden-Kontexts, sActiveHero_507678 ist dort immer Abe 1.
+    // Werfer ist der Abe, dessen Animation den Callback ausloest.
+    Abe* const pThrower = pAbe;
+#else
+    Abe* const pThrower = sActiveHero_507678;
+#endif
 
     FP xVel = kAbeVelTable_4C6608[pAbe->field_19D_throw_direction].field_0_x * pAbe->field_BC_sprite_scale;
     const FP yVel = kAbeVelTable_4C6608[pAbe->field_19D_throw_direction].field_4_y * pAbe->field_BC_sprite_scale;
 
     FP directed_x = {};
-    if (sActiveHero_507678->field_10_anim.field_4_flags.Get(AnimFlags::eBit5_FlipX))
+    if (pThrower->field_10_anim.field_4_flags.Get(AnimFlags::eBit5_FlipX))
     {
         xVel = -xVel;
         directed_x = -(pAbe->field_BC_sprite_scale * FP_FromInteger(pData[0]));
@@ -233,14 +240,14 @@ EXPORT s16* CC Abe_OnFrame_429E30(void* pObj, s16* pData)
         xVel = -xVel;
     }
 
-    if (sActiveHero_507678->field_198_pThrowable)
+    if (pThrower->field_198_pThrowable)
     {
-        sActiveHero_507678->field_198_pThrowable->field_A8_xpos = directed_x + sActiveHero_507678->field_A8_xpos;
-        BaseThrowable* pThrowable = sActiveHero_507678->field_198_pThrowable;
-        pThrowable->field_AC_ypos = (pAbe->field_BC_sprite_scale * data_y) + sActiveHero_507678->field_AC_ypos;
+        pThrower->field_198_pThrowable->field_A8_xpos = directed_x + pThrower->field_A8_xpos;
+        BaseThrowable* pThrowable = pThrower->field_198_pThrowable;
+        pThrowable->field_AC_ypos = (pAbe->field_BC_sprite_scale * data_y) + pThrower->field_AC_ypos;
         pThrowable->VThrow(xVel, yVel);
         pThrowable->field_BC_sprite_scale = pAbe->field_BC_sprite_scale;
-        sActiveHero_507678->field_198_pThrowable = nullptr;
+        pThrower->field_198_pThrowable = nullptr;
     }
     return pData + 2;
 }

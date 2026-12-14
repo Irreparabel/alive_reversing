@@ -16,6 +16,9 @@
 #include "CameraSwapper.hpp"
 #include "Particle.hpp"
 #include "Grid.hpp"
+#if NETPLAY_COOP
+#include "CoopState.hpp" // COOP:
+#endif
 
 namespace AO {
 
@@ -87,7 +90,11 @@ void MeatSack::VUpdate()
 
 void MeatSack::VUpdate_4392C0()
 {
+#if NETPLAY_COOP
+    if (Event_Get_417250(kEventDeathReset_4) && !CoopIsHeldThrowable(this)) // COOP: nicht aus der Hand loeschen
+#else
     if (Event_Get_417250(kEventDeathReset_4))
+#endif
     {
         field_6_flags.Set(BaseGameObject::eDead_Bit3);
     }
@@ -120,6 +127,26 @@ void MeatSack::VUpdate_4392C0()
         return;
     }
 
+#if NETPLAY_COOP
+    // COOP: jeder lebende Abe kann gegen den Sack springen, nicht nur Abe 1.
+    struct Ctx final
+    {
+        MeatSack* mSack;
+    } ctx = {this};
+
+    if (CoopHeroTriggering(
+            [](const Abe& hero, void* pCtx) {
+                MeatSack* pSack = static_cast<Ctx*>(pCtx)->mSack;
+                PSX_RECT abeRect = {};
+                const_cast<Abe&>(hero).VGetBoundingRect(&abeRect, 1);
+                PSX_RECT ourRect = {};
+                pSack->VGetBoundingRect(&ourRect, 1);
+                return RectsOverlap(ourRect, abeRect) && pSack->field_BC_sprite_scale == hero.field_BC_sprite_scale;
+            },
+            &ctx))
+    {
+        {
+#else
     PSX_RECT abeRect = {};
     sActiveHero_507678->VGetBoundingRect(&abeRect, 1);
 
@@ -130,6 +157,7 @@ void MeatSack::VUpdate_4392C0()
     {
         if (field_BC_sprite_scale == sActiveHero_507678->field_BC_sprite_scale)
         {
+#endif
             const AnimRecord& MeatSackHitRec = AO::AnimRec(AnimId::MeatSack_Hit);
             if (!gpThrowableArray_50E26C)
             {
@@ -459,7 +487,11 @@ void Meat::VUpdate_438A20()
 {
     if (sNumCamSwappers_507668 == 0)
     {
+#if NETPLAY_COOP
+        if (Event_Get_417250(kEventDeathReset_4) && !CoopIsHeldThrowable(this)) // COOP: nicht aus der Hand loeschen
+#else
         if (Event_Get_417250(kEventDeathReset_4))
+#endif
         {
             field_6_flags.Set(Options::eDead_Bit3);
         }

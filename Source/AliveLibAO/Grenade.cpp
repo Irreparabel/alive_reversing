@@ -14,6 +14,9 @@
 #include "Collisions.hpp"
 #include "Game.hpp"
 #include "Grid.hpp"
+#if NETPLAY_COOP
+#include "CoopState.hpp" // COOP:
+#endif
 
 namespace AO {
 
@@ -169,7 +172,11 @@ void Grenade::VScreenChanged_41F720()
 
 void Grenade::VUpdate_41F240()
 {
+#if NETPLAY_COOP
+    if (Event_Get_417250(kEventDeathReset_4) && !CoopIsHeldThrowable(this)) // COOP: nicht aus der Hand loeschen
+#else
     if (Event_Get_417250(kEventDeathReset_4))
+#endif
     {
         field_6_flags.Set(Options::eDead_Bit3);
     }

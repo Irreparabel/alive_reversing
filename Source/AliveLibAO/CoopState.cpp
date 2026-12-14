@@ -3,6 +3,8 @@
 #include "../AliveLibCommon/Netplay/ElumSurvival.hpp"
 #include "Abe.hpp"
 #include "Elum.hpp"
+#include "Throwable.hpp"
+#include "Grenade.hpp" // gInfiniteGrenades_5076EC
 #include "Game.hpp"
 #if NETPLAY_COOP
 #include "Map.hpp" // COOPDIAG: Kartenzustand fuer die Spawn-Diagnose
@@ -223,6 +225,33 @@ bool CoopElumSurvivesDeath()
     return ElumSurvivesHeroDeath(CoopActiveSlotMask(), CoopRiderSlot(gElum_507680));
 }
 
+bool CoopIsHeldThrowable(const BaseGameObject* pObj)
+{
+    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    {
+        const Abe* pHero = Coop().mPlayers.HeroAt(slot);
+        if (pHero && static_cast<const BaseGameObject*>(pHero->field_198_pThrowable) == pObj)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+void CoopDropHeldThrowable(Abe& hero)
+{
+    if (!hero.field_198_pThrowable)
+    {
+        return;
+    }
+    hero.field_198_pThrowable->VToDead();
+    hero.field_198_pThrowable = nullptr;
+    if (gInfiniteGrenades_5076EC == 0)
+    {
+        hero.field_19C_throwable_count++;
+    }
+}
+
 #if NETPLAY_COOP
 void CoopPullHeroesAlong()
 {
@@ -252,6 +281,7 @@ void CoopPullHeroesAlong()
         {
             continue;
         }
+        CoopDropHeldThrowable(*pHero); // COOP: die Zielbewegung wird durch den Fall ersetzt
         LOG_INFO("COOPDIAG PullAlong slot " << slot << " zu anker " << decision.anchorSlot << " x " << FP_GetExponent(pAnchor->field_A8_xpos) << " y " << FP_GetExponent(pAnchor->field_AC_ypos));
         pHero->field_A8_xpos = pAnchor->field_A8_xpos + FP_FromInteger((slot > static_cast<u32>(decision.anchorSlot)) ? kSecondHeroOffsetX : -kSecondHeroOffsetX);
         pHero->field_AC_ypos = pAnchor->field_AC_ypos - FP_FromInteger(5);

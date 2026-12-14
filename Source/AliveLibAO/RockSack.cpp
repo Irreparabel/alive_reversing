@@ -1,3 +1,4 @@
+#include "stdafx_ao.h"
 #include "stdlib.hpp"
 #include "BaseGameObject.hpp"
 #include "Events.hpp"
@@ -12,6 +13,9 @@
 #include "Abe.hpp"
 #include "Function.hpp"
 #include "Shadow.hpp"
+#if NETPLAY_COOP
+#include "CoopState.hpp" // COOP:
+#endif
 
 namespace AO {
 
@@ -62,18 +66,41 @@ void RockSack::VUpdate_4575F0()
             field_10_anim.field_E_frame_change_counter = Math_RandomRange_450F20(2, 10);
         }
 
+#if NETPLAY_COOP
+        // COOP: jeder lebende Abe kann gegen den Sack springen, nicht nur Abe 1.
+        struct Ctx final
+        {
+            RockSack* mSack;
+        } ctx = {this};
+
+        const Abe* pHitBy = CoopHeroTriggering(
+            [](const Abe& hero, void* pCtx) {
+                RockSack* pSack = static_cast<Ctx*>(pCtx)->mSack;
+                PSX_RECT bPlayerRect = {};
+                const_cast<Abe&>(hero).VGetBoundingRect(&bPlayerRect, 1);
+                PSX_RECT bRect = {};
+                pSack->VGetBoundingRect(&bRect, 1);
+                return bRect.x <= bPlayerRect.w && bRect.w >= bPlayerRect.x && bRect.h >= bPlayerRect.y && bRect.y <= bPlayerRect.h && pSack->field_BC_sprite_scale == hero.field_BC_sprite_scale;
+            },
+            &ctx);
+
+        if (pHitBy)
+        {
+#else
         PSX_RECT bPlayerRect = {};
         sActiveHero_507678->VGetBoundingRect(&bPlayerRect, 1);
 
         PSX_RECT bRect = {};
         VGetBoundingRect(&bRect, 1);
 
+        const Abe* pHitBy = sActiveHero_507678;
         if (bRect.x <= bPlayerRect.w
             && bRect.w >= bPlayerRect.x
             && bRect.h >= bPlayerRect.y
             && bRect.y <= bPlayerRect.h
             && field_BC_sprite_scale == sActiveHero_507678->field_BC_sprite_scale)
         {
+#endif
             if (!gpThrowableArray_50E26C || !gpThrowableArray_50E26C->field_10_count)
             {
                 if (!gpThrowableArray_50E26C)
@@ -101,7 +128,7 @@ void RockSack::VUpdate_4575F0()
                 Environment_SFX_42A220(EnvironmentSfx::eDeathNoise_7, 0, 0x7FFF, 0);
             }
 
-            if (sActiveHero_507678->field_FC_current_motion == eAbeMotions::Motion_33_RunJumpMid_426FA0)
+            if (pHitBy->field_FC_current_motion == eAbeMotions::Motion_33_RunJumpMid_426FA0)
             {
                 const AnimRecord& hardHitRec = AO::AnimRec(AnimId::RockSack_HardHit);
                 field_10_anim.Set_Animation_Data_402A40(hardHitRec.mFrameTableOffset, 0);
