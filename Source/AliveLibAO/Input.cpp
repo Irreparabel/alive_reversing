@@ -1,4 +1,5 @@
 #include "stdafx_ao.h"
+#include "relive_config.h"
 #include "Input.hpp"
 #include "Function.hpp"
 #include "Game.hpp"
@@ -551,7 +552,13 @@ u16 InputObject::Released() const
 
 Bool32 CC Input_IsChanting_4334C0()
 {
+#if NETPLAY_COOP
+    // COOP: Chant steckt nur in den AE-Bits (die AO-Umrechnung kennt kein eChant), und zwar pro Pad.
+    // Der AE-Weg (Input_IsChanting_45F260) liest fest Pad 0 und kennt Abe 2 (Pad 1) nicht.
+    return (::Input().field_0_pads[sCurrentControllerIndex_5076B8].field_0_pressed & ::InputCommands::Enum::eChant) == ::InputCommands::Enum::eChant;
+#else
     return Input_IsChanting_45F260();
+#endif
 }
 
 void CC Input_SetKeyState_48E610(s32 key, s8 bIsDown)
