@@ -405,6 +405,28 @@ BaseGameObject* Slig::dtor_465320()
 {
     SetVTable(this, 0x4BCA70);
 
+#if NETPLAY_COOP
+    // COOP: Der Destruktor laeuft ausserhalb jedes Heldenkontexts, sControlledCharacter_50767C meint hier nicht den
+    // Besitzer. Haelt ein Slot diesen Slig noch (Tod ohne Brain_ReturnControlToAbeAndDie), zeigt dessen Ablage sonst
+    // auf ein freigegebenes Objekt und der Held bleibt ohne Steuerung. Also dem Besitzer zurueckgeben.
+    {
+        const s32 possessorSlot = CoopRiderSlot(this);
+        if (possessorSlot >= 0)
+        {
+            LOG_INFO("COOPDIAG SligDtor gibt Slot " << possessorSlot << " frei");
+            CoopControlled(static_cast<u32>(possessorSlot)) = Coop().mPlayers.HeroAt(static_cast<u32>(possessorSlot));
+            Coop().mPossession.ForceRelease();
+            MusicController::PlayMusic_443810(MusicController::MusicTypes::eType0, this, 0, 0);
+            // Laeuft schon ein Kartenwechsel (VScreenChanged, etwa weil der Partner den Pfad wechselt), darf die
+            // Rueckkehr zum Besitzer dessen Ziel nicht ueberschreiben.
+            if (gMap_507BA8.field_6_state == Map::CamChangeStates::eInactive_0 && gMap_507BA8.field_A_level != LevelIds::eMenu_0 && gMap_507BA8.field_A_level != LevelIds::eNone)
+            {
+                gMap_507BA8.SetActiveCam_444660(field_14E_level, field_150_path, field_152_camera, CameraSwapEffects::eInstantChange_0, 0, 0);
+            }
+        }
+    }
+#endif
+
     if (sControlledCharacter_50767C == this)
     {
         if (field_14E_level != gMap_507BA8.field_0_current_level
@@ -487,8 +509,16 @@ void Slig::VScreenChanged()
 
 void Slig::VScreenChanged_465480()
 {
+#if NETPLAY_COOP
+    // COOP: Hier meint sControlledCharacter_50767C nie den besessenen Slig. Loest er selbst den Pfadwechsel aus, muss er
+    // ueberleben wie upstream: Map::Handle_PathTransition_444DD0 benutzt ihn danach noch (field_18_pAliveObj).
+    const bool bControlled = this == sControlledCharacter_50767C
+                          || (gMap_507BA8.field_6_state == Map::CamChangeStates::eSliceCam_1 && gMap_507BA8.field_18_pAliveObj == this && CoopRiderSlot(this) >= 0);
+#else
+    const bool bControlled = this == sControlledCharacter_50767C;
+#endif
     if (gMap_507BA8.field_0_current_level != gMap_507BA8.field_A_level
-        || (gMap_507BA8.field_2_current_path != gMap_507BA8.field_C_path && this != sControlledCharacter_50767C))
+        || (gMap_507BA8.field_2_current_path != gMap_507BA8.field_C_path && !bControlled))
     {
         field_6_flags.Set(BaseGameObject::eDead_Bit3);
     }
@@ -4751,6 +4781,9 @@ s16 Slig::Brain_DeathDropDeath_46C5A0()
 
 s16 Slig::Brain_ReturnControlToAbeAndDie_46C760()
 {
+#if NETPLAY_COOP
+    LOG_INFO("COOPDIAG SligReturnControl controlled " << (sControlledCharacter_50767C == this) << " slot " << CoopRiderSlot(this));
+#endif
     if (sControlledCharacter_50767C == this)
     {
         sControlledCharacter_50767C = sActiveHero_507678;

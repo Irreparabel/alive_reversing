@@ -191,6 +191,14 @@ void ChimeLock::VScreenChanged()
 
 void ChimeLock::VScreenChanged_40BCD0()
 {
+#if NETPLAY_COOP
+    // COOP: Ein Bildwechsel des Partners zerstoert auch ein besessenes Schloss. Vorher die Steuerung zurueckgeben,
+    // sonst zeigt die Slotablage auf freigegebenen Speicher und der Besitzer bleibt stehen.
+    if (CoopRiderSlot(this) >= 0)
+    {
+        VUnPosses();
+    }
+#endif
     field_6_flags.Set(Options::eDead_Bit3);
 }
 
