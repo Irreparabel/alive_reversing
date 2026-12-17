@@ -42,3 +42,11 @@ constexpr bool CoopHeroIsStranded(bool onActivePath, bool controlsStranger, bool
 {
     return !onActivePath && !controlsStranger && otherControlsStranger;
 }
+
+// COOP: Stirbt der Shrykull durch den Bildwechsel, wird sein Abe nur zurueckverwandelt, wenn es ihn noch gibt, er noch
+// in der Verwandlung steckt und das Spiel weiterlaeuft. In Menue und Credits ist er schon zerstoert oder wird es gleich,
+// beim Quickload darf die geladene Bewegung nicht ueberschrieben werden.
+constexpr bool CoopShrykullMustRevert(bool heroExists, bool heroTransforming, bool levelIsMenuOrCredits)
+{
+    return heroExists && heroTransforming && !levelIsMenuOrCredits;
+}

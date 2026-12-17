@@ -19,6 +19,7 @@ namespace AO {
 class Abe;
 class BaseAliveGameObject;
 class BaseGameObject;
+class BirdPortal;
 
 // COOP: einziger neuer Zustandshalter des Zwei-Spieler-Coop in AO
 struct CoopState final
@@ -121,9 +122,13 @@ Abe* CoopPortalHero();
 // Gemerkt pro Shrykull-Objekt; CoopForgetShrykull gehoert in dessen Destruktor.
 void CoopSetShrykullHero(const BaseGameObject* pShrykull, const Abe* hero);
 Abe* CoopShrykullHero(const BaseGameObject* pShrykull);
+// Nur der gemerkte Abe, ohne Rueckfall; nullptr, wenn es ihn nicht mehr gibt.
+Abe* CoopRememberedShrykullHero(const BaseGameObject* pShrykull);
 void CoopForgetShrykull(const BaseGameObject* pShrykull);
 // Der singende Abe (bevorzugt sActiveHero_507678), sonst sActiveHero_507678.
 Abe* CoopChantingHero();
+// Gehoert in den Destruktor des Vogelportals: wer noch hineinspringt, bricht ab.
+void CoopOnPortalGone(const BirdPortal* pPortal);
 // Nach einer Portalreise: den anderen lebenden Abe neben den Reisenden setzen.
 void CoopBringPartnerTo(const Abe& leader);
 

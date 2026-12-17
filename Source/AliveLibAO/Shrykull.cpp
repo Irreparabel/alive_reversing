@@ -19,6 +19,7 @@
 #if NETPLAY_COOP
 #include "CoopState.hpp" // COOP:
 #include "../AliveLibCommon/Netplay/ScopedPlayerContext.hpp" // COOP:
+#include "../AliveLibCommon/Netplay/ScreenChangeFollow.hpp" // COOP:
 #endif
 namespace AO {
 
@@ -71,7 +72,13 @@ void Shrykull::VScreenChanged_464280()
         // unsichtbar und ohne Animation.
         if (!field_6_flags.Get(BaseGameObject::eDead_Bit3))
         {
-            CoopShrykullHero(this)->ExitShrykull_42F440(field_122_bResetRingTimer);
+            Abe* pHero = CoopRememberedShrykullHero(this); // ohne Rueckfall, er kann schon zerstoert sein
+            if (CoopShrykullMustRevert(pHero != nullptr,
+                                       pHero && pHero->field_FC_current_motion == eAbeMotions::Motion_162_ToShrykull_42F410,
+                                       gMap_507BA8.field_A_level == LevelIds::eMenu_0 || gMap_507BA8.field_A_level == LevelIds::eCredits_10))
+            {
+                pHero->ExitShrykull_42F440(field_122_bResetRingTimer);
+            }
         }
 #endif
         field_6_flags.Set(BaseGameObject::eDead_Bit3);

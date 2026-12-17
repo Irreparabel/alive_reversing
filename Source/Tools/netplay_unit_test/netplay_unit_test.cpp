@@ -671,3 +671,10 @@ TEST(ScreenChangeFollow, NurDerUnbeteiligteAufFremdemPfadStehtStill) {
     EXPECT_FALSE(CoopHeroIsStranded(false, true, false));
     EXPECT_FALSE(CoopHeroIsStranded(false, false, false));
 }
+
+TEST(ScreenChangeFollow, ShrykullBildwechselVerwandeltNurEinenNochVerwandeltenAbeZurueck) {
+    EXPECT_TRUE(CoopShrykullMustRevert(true, true, false));
+    EXPECT_FALSE(CoopShrykullMustRevert(false, false, false));
+    EXPECT_FALSE(CoopShrykullMustRevert(true, false, false));
+    EXPECT_FALSE(CoopShrykullMustRevert(true, true, true));
+}

@@ -154,6 +154,10 @@ BaseGameObject* BirdPortal::dtor_452230()
 {
     SetVTable(this, 0x4BBFE8);
 
+#if NETPLAY_COOP
+    CoopOnPortalGone(this); // COOP:
+#endif
+
     if (field_3C_pTerminator1)
     {
         field_3C_pTerminator1->field_6_flags.Set(Options::eDead_Bit3);

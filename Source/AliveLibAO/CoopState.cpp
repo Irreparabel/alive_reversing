@@ -350,6 +350,31 @@ void CoopForgetMudokon(const BaseGameObject* pMud)
 }
 
 #if NETPLAY_COOP
+// COOP: Der Sprung ins Portal wird abgebrochen, sonst bliebe der Abe unsichtbar und der Zeiger haenge nach dem Abbau
+// des Portals. Die Bewegung setzt der Aufrufer.
+static void CoopLeavePortal(Abe& hero)
+{
+    hero.field_1A0_portal = nullptr;
+    hero.field_19E_portal_sub_state = PortalSubStates::eJumpingInsidePortal_0;
+    hero.field_10_anim.field_4_flags.Set(AnimFlags::eBit3_Render);
+    // IntoBirdPortal hat ihn in die Ebene des Portals gelegt.
+    hero.field_10_anim.field_C_layer = hero.field_BC_sprite_scale == FP_FromInteger(1) ? Layer::eLayer_AbeMenu_32 : Layer::eLayer_AbeMenu_Half_13;
+}
+
+void CoopOnPortalGone(const BirdPortal* pPortal)
+{
+    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    {
+        Abe* pHero = Coop().mPlayers.HeroAt(slot);
+        if (pHero && pHero->field_1A0_portal == pPortal)
+        {
+            CoopLeavePortal(*pHero);
+            pHero->field_FC_current_motion = eAbeMotions::Motion_3_Fall_42E7F0;
+            pHero->field_2A8_flags.Set(Flags_2A8::e2A8_Bit8_bLandSoft);
+        }
+    }
+}
+
 // COOP: alle Helden aus pullMask neben den Anker setzen.
 static void CoopPlaceBeside(s32 anchorSlot, u32 pullMask)
 {
@@ -374,11 +399,7 @@ static void CoopPlaceBeside(s32 anchorSlot, u32 pullMask)
         pHero->field_F4_pLine = nullptr; // faellt auf die Linie darunter, wie beim Spawn
         if (pHero->field_1A0_portal)
         {
-            // Steckt selbst im Portal: der Sprung wird abgebrochen, sonst bliebe er unsichtbar und der Zeiger
-            // haenge nach dem Abbau des Portals.
-            pHero->field_1A0_portal = nullptr;
-            pHero->field_19E_portal_sub_state = PortalSubStates::eJumpingInsidePortal_0;
-            pHero->field_10_anim.field_4_flags.Set(AnimFlags::eBit3_Render);
+            CoopLeavePortal(*pHero); // COOP: steckt selbst im Portal
         }
         pHero->field_FC_current_motion = eAbeMotions::Motion_3_Fall_42E7F0;
         pHero->field_2A8_flags.Set(Flags_2A8::e2A8_Bit8_bLandSoft);
@@ -416,10 +437,21 @@ void CoopSetShrykullHero(const BaseGameObject* pShrykull, const Abe* hero)
     sShrykullHeroSlots[pShrykull] = Coop().mPlayers.SlotOf(const_cast<Abe*>(hero));
 }
 
-Abe* CoopShrykullHero(const BaseGameObject* pShrykull)
+static s32 CoopShrykullSlot(const BaseGameObject* pShrykull)
 {
     const auto it = sShrykullHeroSlots.find(pShrykull);
-    return CoopHeroOfSlotOrActive(it != sShrykullHeroSlots.end() ? it->second : -1);
+    return it != sShrykullHeroSlots.end() ? it->second : -1;
+}
+
+Abe* CoopShrykullHero(const BaseGameObject* pShrykull)
+{
+    return CoopHeroOfSlotOrActive(CoopShrykullSlot(pShrykull));
+}
+
+Abe* CoopRememberedShrykullHero(const BaseGameObject* pShrykull)
+{
+    const s32 slot = CoopShrykullSlot(pShrykull);
+    return slot >= 0 ? Coop().mPlayers.HeroAt(static_cast<u32>(slot)) : nullptr;
 }
 
 void CoopForgetShrykull(const BaseGameObject* pShrykull)
