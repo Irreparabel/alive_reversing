@@ -30,6 +30,7 @@
 #include "Netplay/ScopedPlayerContext.hpp"
 #include "Netplay/ScopedSlotValue.hpp"
 #include "Netplay/ScreenChangeFollow.hpp"
+#include "Netplay/StateHash.hpp"
 
 TEST(CoopPlayers, LeereTabelleKenntKeineHelden) {
     CoopPlayers<int*> t;
@@ -1165,4 +1166,98 @@ TEST(Lockstep, ZweiSeitenErgebenDieselbeFolge) {
             }
         }
     }
+}
+
+TEST(StateHash, ReihenfolgeZaehlt) {
+    Netplay::StateHasher a; a.AddU32(1); a.AddU32(2);
+    Netplay::StateHasher b; b.AddU32(2); b.AddU32(1);
+    EXPECT_NE(a.Value(), b.Value());
+}
+
+TEST(StateHash, U16IstNichtU32) {
+    Netplay::StateHasher a; a.AddU16(1);
+    Netplay::StateHasher b; b.AddU32(1);
+    EXPECT_NE(a.Value(), b.Value());
+}
+
+TEST(StateHash, GanzzahlenGehenLittleEndianEin) {
+    Netplay::StateHasher a; a.AddU8(0xaa); a.AddU16(0x0201); a.AddU32(0x06050403);
+    const u8 bytes[] = {0xaa, 1, 2, 3, 4, 5, 6};
+    Netplay::StateHasher b; b.AddBytes(bytes, sizeof(bytes));
+    EXPECT_EQ(a.Value(), b.Value());
+    EXPECT_EQ(Netplay::Fnv1a64(bytes, sizeof(bytes)), a.Value());
+}
+
+TEST(StateHash, PruefsummenFrameNachAbstand) {
+    EXPECT_TRUE(Netplay::IsChecksumFrame(0, 30));
+    EXPECT_FALSE(Netplay::IsChecksumFrame(29, 30));
+    EXPECT_TRUE(Netplay::IsChecksumFrame(60, 30));
+}
+
+TEST(StateHash, AbstandNullIstNieEinPruefsummenFrame) {
+    EXPECT_FALSE(Netplay::IsChecksumFrame(0, 0));
+    EXPECT_FALSE(Netplay::IsChecksumFrame(30, 0));
+}
+
+TEST(Ledger, GleicheWerteInBeliebigerAnkunftsreihenfolge) {
+    Netplay::ChecksumLedger l; l.Remote(30, 7); l.Local(0, 5); l.Remote(0, 5); l.Local(30, 7);
+    EXPECT_FALSE(l.FirstMismatch());
+    EXPECT_EQ(0u, l.Pending());
+}
+
+TEST(Ledger, MeldetFruehestenAbweichendenFrame) {
+    Netplay::ChecksumLedger l;
+    l.Local(30, 1); l.Local(60, 2); l.Local(90, 3);
+    l.Remote(30, 1);
+    EXPECT_FALSE(l.FirstMismatch());
+    l.Remote(90, 33);
+    l.Remote(60, 22);
+    ASSERT_TRUE(l.FirstMismatch());
+    EXPECT_EQ(60u, *l.FirstMismatch());
+    EXPECT_EQ(0u, l.Pending());
+}
+
+TEST(Ledger, OffeneEintraegeSindBegrenzt) {
+    Netplay::ChecksumLedger l;
+    for (u32 f = 0; f < 300; ++f) {
+        l.Local(f, f);
+    }
+    EXPECT_EQ(256u, l.Pending());
+    for (u32 f = 0; f < 300; ++f) {
+        l.Remote(1000 + f, f);
+    }
+    EXPECT_EQ(512u, l.Pending());
+}
+
+TEST(Ledger, AeltesterEintragFaelltHeraus) {
+    Netplay::ChecksumLedger l;
+    for (u32 f = 0; f <= 256; ++f) {
+        l.Local(f, 1);
+    }
+    l.Remote(0, 2); // Frame 0 ist verdraengt, bleibt also offen
+    EXPECT_FALSE(l.FirstMismatch());
+    l.Remote(1, 2);
+    ASSERT_TRUE(l.FirstMismatch());
+    EXPECT_EQ(1u, *l.FirstMismatch());
+}
+
+TEST(Ledger, UnsinnigeFramesDerGegenstelleVerstopfenNichts) {
+    Netplay::ChecksumLedger l;
+    for (u32 f = 0; f < 256; ++f) {
+        l.Remote(0xffffff00u + f, 1);
+    }
+    l.Remote(30, 2);
+    l.Local(30, 3);
+    ASSERT_TRUE(l.FirstMismatch());
+    EXPECT_EQ(30u, *l.FirstMismatch());
+}
+
+TEST(Ledger, ZweiterWertFuerOffenenFrameWirdVerworfen) {
+    Netplay::ChecksumLedger l;
+    l.Remote(30, 7);
+    l.Remote(30, 8);
+    EXPECT_EQ(1u, l.Pending());
+    l.Local(30, 7);
+    EXPECT_FALSE(l.FirstMismatch());
+    EXPECT_EQ(0u, l.Pending());
 }
