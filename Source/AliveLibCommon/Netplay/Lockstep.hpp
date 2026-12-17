@@ -34,10 +34,15 @@ public:
     }
 
     // Genau ein Aufruf pro Takt. Liefert die Framenummer, unter der pad versendet wird.
+    // Ein zweiter Aufruf vor dem naechsten Consume aendert nichts: Das zuerst geplante
+    // (und schon versendete) Pad bleibt gueltig, sonst laufen beide Seiten auseinander.
     u32 ScheduleLocal(u32 pad)
     {
         const u32 frame = mCurrent + mDelay;
-        Store(frame, mLocalSlot, pad);
+        if (!At(frame).used[mLocalSlot])
+        {
+            Store(frame, mLocalSlot, pad);
+        }
         return frame;
     }
 

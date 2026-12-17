@@ -243,8 +243,37 @@ RecordedEvent BaseGameAutoPlayer::GetEvent()
     return event;
 }
 
+#if NETPLAY_COOP
+// COOP: Netzwerkspiel
+void BaseGameAutoPlayer::AttachNetplay(Netplay::INetplayDriver* d)
+{
+    mNetplay = d;
+    if (d)
+    {
+        mMode = Mode::Netplay;
+    }
+    else if (mMode == Mode::Netplay)
+    {
+        mMode = Mode::None;
+    }
+}
+
+u32 BaseGameAutoPlayer::ReadLocalPad0(void* ctx)
+{
+    return static_cast<BaseGameAutoPlayer*>(ctx)->ReadInput(0);
+}
+#endif
+
 u32 BaseGameAutoPlayer::GetInput(u32 padIdx)
 {
+#if NETPLAY_COOP
+    // COOP: Ein Takt ist ein InputObject::Update, daher ohne Ruecksicht auf mDisabled.
+    if (mMode == Mode::Netplay)
+    {
+        return mNetplayInput.Get(*mNetplay, padIdx, &BaseGameAutoPlayer::ReadLocalPad0, this);
+    }
+#endif
+
     if (!mDisabled)
     {
         if (mMode == Mode::Play)
@@ -268,6 +297,15 @@ u32 BaseGameAutoPlayer::GetInput(u32 padIdx)
 
 void BaseGameAutoPlayer::ValidateObjectStates()
 {
+#if NETPLAY_COOP
+    // COOP: Frame-Ende fuer den Netplay-Treiber (Pruefsumme, Task 9), auch jeden Frame genau einmal.
+    if (mMode == Mode::Netplay)
+    {
+        mNetplay->OnFrameEnd();
+        return;
+    }
+#endif
+
     if (!mDisabled)
     {
         if (mMode == Mode::Play)

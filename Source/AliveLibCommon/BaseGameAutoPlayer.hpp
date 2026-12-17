@@ -3,6 +3,9 @@
 #include <vector>
 #include <type_traits>
 #include "Sys_common.hpp"
+#if NETPLAY_COOP
+    #include "Netplay/NetplayInput.hpp" // COOP:
+#endif
 
 enum RecordTypes : u32
 {
@@ -261,6 +264,17 @@ public:
 
     std::vector<u8> RestoreFileBuffer(const std::vector<u8>& buffer);
 
+#if NETPLAY_COOP
+    // COOP: Netzwerkspiel. Ein Treiber != nullptr setzt Mode::Netplay, nullptr verlaesst ihn.
+    // Der Treiber muss bis zum Abmelden leben.
+    void AttachNetplay(Netplay::INetplayDriver* d);
+
+    bool IsNetplay() const
+    {
+        return mMode == Mode::Netplay;
+    }
+#endif
+
 private:
 
     enum class Mode
@@ -268,10 +282,21 @@ private:
         None,
         Play,
         Record,
-        Done
+        Done,
+#if NETPLAY_COOP
+        Netplay, // COOP:
+#endif
     };
     Mode mMode = Mode::None;
     bool mDisabled = false;
+
+#if NETPLAY_COOP
+    // COOP: lokales Pad 0 fuer NetplayInput (ReadInput ist protected virtual).
+    static u32 ReadLocalPad0(void* ctx);
+
+    Netplay::INetplayDriver* mNetplay = nullptr;
+    Netplay::NetplayInput mNetplayInput;
+#endif
 
     BaseRecorder& mRecorder;
     BasePlayer& mPlayer;

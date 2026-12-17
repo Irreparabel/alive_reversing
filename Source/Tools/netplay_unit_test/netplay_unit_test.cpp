@@ -23,6 +23,7 @@
 #include "Netplay/InputSourceCache.hpp"
 #include "Netplay/Lockstep.hpp"
 #include "Netplay/MudokonOwner.hpp"
+#include "Netplay/NetplayInput.hpp"
 #include "Netplay/NearestHero.hpp"
 #include "Netplay/Protocol.hpp"
 #include "Netplay/PullAlong.hpp"
@@ -1262,4 +1263,123 @@ TEST(Ledger, ZweiterWertFuerOffenenFrameWirdVerworfen) {
     l.Local(30, 7);
     EXPECT_FALSE(l.FirstMismatch());
     EXPECT_EQ(0u, l.Pending());
+}
+
+// Ein zweites ScheduleLocal im selben Takt (etwa in einer Warteschleife) darf das
+// schon geplante Pad nicht ueberschreiben, sonst rechnen beide Seiten verschieden.
+TEST(Lockstep, ZweitesScheduleLocalImSelbenTaktBehaeltDenErstenWert) {
+    Netplay::Lockstep l(0, 1);
+    EXPECT_EQ(1u, l.ScheduleLocal(0x5));
+    EXPECT_EQ(1u, l.ScheduleLocal(0x6)); // derselbe Takt, kein Consume dazwischen
+    ASSERT_TRUE(l.OnRemote(1, 0x2));
+    l.Consume(); // Frame 0 ist vorbelegt
+    ASSERT_TRUE(l.Ready());
+    const auto p = l.Consume();
+    EXPECT_EQ(0x5u, p.pad[0]);
+    EXPECT_EQ(0x2u, p.pad[1]);
+}
+
+namespace {
+
+struct FakeNetplayDriver final : Netplay::INetplayDriver
+{
+    bool inSession = true;
+    bool tickResult = true;
+    u32 ticks = 0;
+    u32 frameEnds = 0;
+    u32 lastLocal = 0;
+    u32 pads[2] = {0, 0};
+
+    bool InSession() const override { return inSession; }
+    bool Tick(u32 localPad, u32 out[2]) override
+    {
+        ++ticks;
+        lastLocal = localPad;
+        out[0] = pads[0];
+        out[1] = pads[1];
+        return tickResult;
+    }
+    void OnFrameEnd() override { ++frameEnds; }
+};
+
+struct LocalReads
+{
+    u32 count = 0;
+    u32 value = 0x77;
+};
+
+u32 ReadLocalForTest(void* ctx)
+{
+    auto* r = static_cast<LocalReads*>(ctx);
+    ++r->count;
+    return r->value;
+}
+
+} // namespace
+
+TEST(NetplayInput, OhneSitzungLiestPad0LokalUndPad1Null) {
+    FakeNetplayDriver d;
+    d.inSession = false;
+    LocalReads r;
+    Netplay::NetplayInput in;
+    EXPECT_EQ(0x77u, in.Get(d, 0, ReadLocalForTest, &r));
+    EXPECT_EQ(0u, in.Get(d, 1, ReadLocalForTest, &r));
+    EXPECT_EQ(0u, d.ticks);
+    EXPECT_EQ(1u, r.count);
+    EXPECT_FALSE(in.SessionLost());
+}
+
+TEST(NetplayInput, EinTaktProPaar) {
+    FakeNetplayDriver d;
+    LocalReads r;
+    Netplay::NetplayInput in;
+    for (u32 i = 0; i < 3; ++i) {
+        in.Get(d, 0, ReadLocalForTest, &r);
+        in.Get(d, 1, ReadLocalForTest, &r);
+    }
+    EXPECT_EQ(3u, d.ticks);
+    EXPECT_EQ(3u, r.count);
+}
+
+TEST(NetplayInput, Pad1KommtAusDemselbenFrame) {
+    FakeNetplayDriver d;
+    d.pads[0] = 0xA;
+    d.pads[1] = 0xB;
+    LocalReads r;
+    Netplay::NetplayInput in;
+    EXPECT_EQ(0xAu, in.Get(d, 0, ReadLocalForTest, &r));
+    EXPECT_EQ(0x77u, d.lastLocal);
+    d.pads[1] = 0xC; // ein spaeterer Frame darf Pad 1 nicht mehr aendern
+    EXPECT_EQ(0xBu, in.Get(d, 1, ReadLocalForTest, &r));
+    EXPECT_EQ(1u, d.ticks);
+}
+
+// Der Demo-Abbruch in AE InputObject::Update kehrt nach GetInput(0) zurueck.
+// Ein weiterer GetInput(0) ist dann der naechste Takt, ein doppeltes GetInput(1) kein Takt.
+TEST(NetplayInput, NurPad0ErzeugtTakte) {
+    FakeNetplayDriver d;
+    LocalReads r;
+    Netplay::NetplayInput in;
+    in.Get(d, 0, ReadLocalForTest, &r);
+    in.Get(d, 0, ReadLocalForTest, &r);
+    EXPECT_EQ(2u, d.ticks);
+    in.Get(d, 1, ReadLocalForTest, &r);
+    in.Get(d, 1, ReadLocalForTest, &r);
+    EXPECT_EQ(2u, d.ticks);
+    EXPECT_EQ(2u, r.count);
+}
+
+TEST(NetplayInput, SitzungsendeImTaktLiefertNull) {
+    FakeNetplayDriver d;
+    d.pads[0] = 0xA;
+    d.pads[1] = 0xB;
+    LocalReads r;
+    Netplay::NetplayInput in;
+    EXPECT_EQ(0xAu, in.Get(d, 0, ReadLocalForTest, &r));
+    EXPECT_EQ(0xBu, in.Get(d, 1, ReadLocalForTest, &r));
+    EXPECT_FALSE(in.SessionLost());
+    d.tickResult = false;
+    EXPECT_EQ(0u, in.Get(d, 0, ReadLocalForTest, &r));
+    EXPECT_EQ(0u, in.Get(d, 1, ReadLocalForTest, &r));
+    EXPECT_TRUE(in.SessionLost());
 }
