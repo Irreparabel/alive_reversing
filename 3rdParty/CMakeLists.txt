@@ -65,3 +65,34 @@ target_include_directories(googletest SYSTEM PUBLIC
 
 export(TARGETS googletest FILE googletest.cmake)
 set_property(TARGET googletest PROPERTY FOLDER "3rdParty")
+
+# COOP: ENet 1.3.18 (siehe enet/VERSION), Dateien unveraendert aus
+# github.com/lsalzman/enet. Baut wie die uebrigen 3rdParty-Ziele ohne
+# project_warnings.
+add_library(enet STATIC
+    enet/callbacks.c
+    enet/compress.c
+    enet/host.c
+    enet/list.c
+    enet/packet.c
+    enet/peer.c
+    enet/protocol.c
+    enet/unix.c
+    enet/win32.c
+    )
+
+target_include_directories(enet SYSTEM PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/enet/include>
+    $<INSTALL_INTERFACE:enet/include>)
+
+if (WIN32)
+    target_link_libraries(enet ws2_32 winmm)
+else()
+    # Was ENets eigene CMakeLists.txt auf Linux/macOS per Feature-Test setzt.
+    target_compile_definitions(enet PRIVATE
+        HAS_FCNTL=1 HAS_POLL=1 HAS_GETADDRINFO=1 HAS_GETNAMEINFO=1
+        HAS_INET_PTON=1 HAS_INET_NTOP=1 HAS_MSGHDR_FLAGS=1 HAS_SOCKLEN_T=1)
+endif()
+
+set_property(TARGET enet PROPERTY FOLDER "3rdParty")
+export(TARGETS enet FILE enet.cmake)
