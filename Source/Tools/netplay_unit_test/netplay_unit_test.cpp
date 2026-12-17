@@ -13,6 +13,7 @@
 #include "Netplay/CellLeash.hpp"
 #include "Netplay/CoopPlayers.hpp"
 #include "Netplay/DataHash.hpp"
+#include "Netplay/DesyncReport.hpp"
 #include "Netplay/ElumSurvival.hpp"
 #include "Netplay/EventSlots.hpp"
 #include "Netplay/ExclusiveLock.hpp"
@@ -1610,6 +1611,75 @@ TEST(NetplayLobby, StartSessionZeile) {
     s.ypos = 83;
     EXPECT_EQ("NETPLAY-STARTSESSION role=guest delay=3 checksum=30 frameCount=1234 rng=1,2,3,4,5 startInMap=0 level=1 path=15 camera=1 x=1378 y=83",
               Netplay::StartSessionLine(false, s));
+}
+
+// ---- Task 9: Desync-Bericht ----
+
+TEST(DesyncReport, LogZeilenUndDateiname) {
+    EXPECT_EQ("NETPLAY-CHECKSUM simFrame=0 hash=cbf29ce484222325", Netplay::ChecksumLine(0, 0xcbf29ce484222325ull));
+    EXPECT_EQ("NETPLAY-CHECKSUM simFrame=30 hash=00000000000000ff", Netplay::ChecksumLine(30, 0xff));
+    EXPECT_EQ("NETPLAY-DESYNC simFrame=330", Netplay::DesyncLine(330));
+    EXPECT_EQ("netplay-desync-host-330.log", Netplay::DesyncFileName(true, 330));
+    EXPECT_EQ("netplay-desync-guest-0.log", Netplay::DesyncFileName(false, 0));
+    EXPECT_EQ("Spielstand auseinandergelaufen (Frame 330). Details: netplay-desync-guest-330.log",
+              Netplay::DesyncBoxText(330, "netplay-desync-guest-330.log"));
+}
+
+TEST(DesyncReport, KopfMitBeidenHashes) {
+    EXPECT_EQ("NETPLAY-DESYNC simFrame=330 role=host\n"
+              "local=0000000000000001 remote=0000000000000002\n"
+              "detectedAtSimFrame=332\n"
+              "dump=simFrame 330\n",
+              Netplay::DesyncHeader(true, 330, 1ull, 2ull, 332, true));
+}
+
+TEST(DesyncReport, KopfOhneHashesUndOhneGespeichertenDump) {
+    EXPECT_EQ("NETPLAY-DESYNC simFrame=60 role=guest\n"
+              "local=unbekannt remote=unbekannt\n"
+              "detectedAtSimFrame=400\n"
+              "dump=aktueller Zustand an simFrame 400 (simFrame 60 nicht mehr gespeichert)\n",
+              Netplay::DesyncHeader(false, 60, std::nullopt, std::nullopt, 400, false));
+}
+
+TEST(ChecksumHistory, MerktLokaleUndEntfernteWerte) {
+    Netplay::ChecksumHistory h;
+    h.Local(30, 0xaa, "dump30");
+    h.Remote(30, 0xbb);
+    h.Remote(60, 0xcc); // Gegenstelle ist voraus
+    ASSERT_TRUE(h.LocalHash(30).has_value());
+    EXPECT_EQ(0xaau, *h.LocalHash(30));
+    EXPECT_EQ(0xbbu, *h.RemoteHash(30));
+    EXPECT_EQ(0xccu, *h.RemoteHash(60));
+    ASSERT_NE(nullptr, h.LocalDump(30));
+    EXPECT_EQ("dump30", *h.LocalDump(30));
+    EXPECT_FALSE(h.LocalHash(60).has_value());
+    EXPECT_EQ(nullptr, h.LocalDump(60));
+}
+
+TEST(ChecksumHistory, VergisstDieAeltestenUeberDerGrenze) {
+    Netplay::ChecksumHistory h;
+    for (u32 i = 0; i <= Netplay::ChecksumHistory::kKeep; ++i)
+    {
+        h.Local(i * 30, i, "d");
+        h.Remote(i * 30, i);
+    }
+    EXPECT_FALSE(h.LocalHash(0).has_value());
+    EXPECT_EQ(nullptr, h.LocalDump(0));
+    EXPECT_FALSE(h.RemoteHash(0).has_value());
+    EXPECT_TRUE(h.LocalHash(30).has_value());
+    EXPECT_TRUE(h.RemoteHash(Netplay::ChecksumHistory::kKeep * 30).has_value());
+}
+
+TEST(ChecksumHistory, ErsterWertJeFrameGilt) {
+    Netplay::ChecksumHistory h;
+    h.Remote(30, 1);
+    h.Remote(30, 2); // doppelt gesendet: wie im Ledger zaehlt der erste
+    EXPECT_EQ(1u, *h.RemoteHash(30));
+}
+
+TEST(NetplayArgs, DebugDesyncAt) {
+    EXPECT_EQ(0u, ParseOk("-host=7777").debugDesyncAt);
+    EXPECT_EQ(300u, ParseOk("-join=127.0.0.1:7777 -code=ABCDEFGH -netdebug_desync_at=300").debugDesyncAt);
 }
 
 // Fuer Task 8, Step 7: -netbatch startet automatisch, -netfmv laesst die FMVs trotzdem laufen.

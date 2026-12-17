@@ -1,6 +1,7 @@
 #include "stdafx_ao.h"
 #include "CoopNetplay.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
@@ -16,9 +17,14 @@
 #include "PathData.hpp"
 #include "CoopState.hpp"
 #include "GameAutoPlayer.hpp"
+#include "BaseGameObject.hpp"
+#include "BaseAliveGameObject.hpp"
+#include "DDCheat.hpp"
+#include "SwitchStates.hpp"
 #include "../AliveLibAE/Math.hpp"
 #include "../AliveLibCommon/Sys_common.hpp"
 #include "../AliveLibCommon/Netplay/DataHash.hpp"
+#include "../AliveLibCommon/Netplay/DesyncReport.hpp"
 #include "../AliveLibCommon/Netplay/Handshake.hpp"
 #include "../AliveLibCommon/Netplay/Lockstep.hpp"
 #include "../AliveLibCommon/Netplay/NetplayInput.hpp"
@@ -43,6 +49,7 @@ using Clock = std::chrono::steady_clock;
 
 constexpr u32 kJoinTimeoutMs = 10000;
 constexpr int kExitOk = 0;
+constexpr int kExitDesync = 3;
 constexpr int kExitConnection = 4;
 constexpr auto kWaitBeforePump = std::chrono::milliseconds(500);
 constexpr auto kPumpInterval = std::chrono::milliseconds(10);
@@ -95,6 +102,107 @@ bool ValidStartMap(const Netplay::StartSession& s)
     }
 
     return s.camera <= 99;
+}
+
+// Ein Durchlauf ueber den Zustand fuer Hash und Dump zugleich (Task 9). Reihenfolge
+// wie im Brief: Objektzahl ohne eLoadingFile_39; je Objekt typeId und bei
+// eIsBaseAliveGameObject_Bit6 die sieben Felder aus Recorder::SaveObjectStates;
+// getoetete/gerettete Mudokons; Schalter; fuenf RNG-Indizes; gnFrameCount.
+// Kein Zeigerwert geht ein (Global Constraints).
+void WalkState(Netplay::StateHasher* hash, std::string* text)
+{
+    char line[256];
+    auto put = [&](int n) {
+        if (text && n > 0)
+        {
+            text->append(line, std::min(static_cast<size_t>(n), sizeof(line) - 1));
+        }
+    };
+
+    u32 count = 0;
+    for (s32 i = 0; i < gBaseGameObject_list_9F2DF0->Size(); i++)
+    {
+        if (gBaseGameObject_list_9F2DF0->ItemAt(i)->field_4_typeId != Types::eLoadingFile_39)
+        {
+            ++count;
+        }
+    }
+    if (hash)
+    {
+        hash->AddU32(count);
+    }
+    put(std::snprintf(line, sizeof(line), "objects=%u\n", count));
+
+    u32 idx = 0;
+    for (s32 i = 0; i < gBaseGameObject_list_9F2DF0->Size(); i++)
+    {
+        BaseGameObject* pObj = gBaseGameObject_list_9F2DF0->ItemAt(i);
+        if (pObj->field_4_typeId == Types::eLoadingFile_39)
+        {
+            continue;
+        }
+
+        const s16 type = static_cast<s16>(pObj->field_4_typeId);
+        if (hash)
+        {
+            hash->AddU16(static_cast<u16>(type));
+        }
+
+        if (pObj->field_6_flags.Get(BaseGameObject::eIsBaseAliveGameObject_Bit6))
+        {
+            auto pAlive = static_cast<BaseAliveGameObject*>(pObj);
+            if (hash)
+            {
+                hash->AddU32(static_cast<u32>(pAlive->field_A8_xpos.fpValue));
+                hash->AddU32(static_cast<u32>(pAlive->field_AC_ypos.fpValue));
+                hash->AddU32(static_cast<u32>(pAlive->field_E8_LastLineYPos.fpValue));
+                hash->AddU16(static_cast<u16>(pAlive->field_FC_current_motion));
+                hash->AddU16(static_cast<u16>(pAlive->field_FE_next_motion));
+                hash->AddU16(static_cast<u16>(pAlive->field_E4_previous_motion));
+                hash->AddU32(static_cast<u32>(pAlive->field_100_health.fpValue));
+            }
+            put(std::snprintf(line, sizeof(line), "%u type=%d x=%d y=%d lastLineY=%d motion=%d next=%d prev=%d health=%d\n",
+                              idx, type, pAlive->field_A8_xpos.fpValue, pAlive->field_AC_ypos.fpValue, pAlive->field_E8_LastLineYPos.fpValue,
+                              pAlive->field_FC_current_motion, pAlive->field_FE_next_motion, pAlive->field_E4_previous_motion,
+                              pAlive->field_100_health.fpValue));
+        }
+        else
+        {
+            put(std::snprintf(line, sizeof(line), "%u type=%d\n", idx, type));
+        }
+        ++idx;
+    }
+
+    if (hash)
+    {
+        hash->AddU16(static_cast<u16>(sKilledMudokons_5076BC));
+        hash->AddU16(static_cast<u16>(sRescuedMudokons_5076C0));
+        hash->AddBytes(sSwitchStates_505568.mData, sizeof(sSwitchStates_505568.mData));
+    }
+    put(std::snprintf(line, sizeof(line), "killedMuds=%d rescuedMuds=%d\n", sKilledMudokons_5076BC, sRescuedMudokons_5076C0));
+
+    // Schalter zu 32 je Zeile, damit fc die Stelle zeigt
+    constexpr size_t kPerLine = 32;
+    for (size_t row = 0; row < sizeof(sSwitchStates_505568.mData); row += kPerLine)
+    {
+        put(std::snprintf(line, sizeof(line), "switches[%3u]=", static_cast<u32>(row)));
+        for (size_t k = 0; k < kPerLine; ++k)
+        {
+            put(std::snprintf(line, sizeof(line), "%02x", static_cast<u8>(sSwitchStates_505568.mData[row + k])));
+        }
+        put(std::snprintf(line, sizeof(line), "\n"));
+    }
+
+    const u8 rng[5] = {AE_GetRndSeed(), sHintFlyRndSeed_4C6AA4, sLeafRandIdx_4D148C, sSlogRndSeed_9F11C4, sWellRndSeed_4D1488};
+    if (hash)
+    {
+        for (const u8 r : rng)
+        {
+            hash->AddU8(r);
+        }
+        hash->AddU32(gnFrameCount_507670);
+    }
+    put(std::snprintf(line, sizeof(line), "rng=%u,%u,%u,%u,%u frameCount=%u\n", rng[0], rng[1], rng[2], rng[3], rng[4], gnFrameCount_507670));
 }
 
 class CoopNetplayDriver final : public Netplay::INetplayDriver
@@ -228,6 +336,28 @@ public:
     {
         if (mInSession)
         {
+            // simFrame zaehlt OnFrameEnd, nicht Takte (task-7-review): Pausentakte enden ohne Frame-Ende.
+            const u32 f = mSessionFrame;
+            if (Netplay::IsChecksumFrame(f, mChecksumInterval))
+            {
+                Netplay::StateHasher h;
+                std::string dump;
+                WalkState(&h, &dump);
+                LOG_INFO(Netplay::ChecksumLine(f, h.Value()));
+                mHistory.Local(f, h.Value(), std::move(dump));
+                mLedger.Local(f, h.Value());
+                mNet->Send(Netplay::ChecksumMsg{f, h.Value(), 0});
+                CheckLedger();
+            }
+
+            // Nach dem Hash: der eingeschleuste Fehler zeigt sich ab der naechsten Pruefsumme.
+            if (mArgs.debugDesyncAt != 0 && f == mArgs.debugDesyncAt)
+            {
+                AE_SetRndSeed(static_cast<u8>(AE_GetRndSeed() + 1));
+                LOG_WARNING("NETPLAY-DEBUG sRandomSeed um 1 erhoeht an simFrame=" << f);
+            }
+
+            ++mSessionFrame;
             ++mSimFrames;
 
             // Quit ins Menue: beide Seiten sehen den Abfall am selben Frame, weil er aus
@@ -327,6 +457,11 @@ public:
         LOG_INFO(Netplay::StartSessionLine(IsHost(), s));
 
         mLockstep = std::make_unique<Netplay::Lockstep>(IsHost() ? 0u : 1u, s.inputDelay);
+        // Je Sitzung neu (task-5-review); NetSession trennt die Nachrichten nach Sitzungsnummer.
+        mLedger = Netplay::ChecksumLedger{};
+        mHistory = Netplay::ChecksumHistory{};
+        mChecksumInterval = s.checksumInterval;
+        mSessionFrame = 0;
         mInSession = true;
         mPrevPlayerCount = 0;
         mTitleNote.clear();
@@ -362,7 +497,57 @@ private:
         UpdateTitle();
     }
 
-    // In der Sitzung: Eingaben in den Lockstep. Pruefsummen und Desync folgen in Task 9.
+    void CheckLedger()
+    {
+        if (const auto bad = mLedger.FirstMismatch())
+        {
+            Desync(*bad, true);
+        }
+    }
+
+    // Desync-Bericht: DesyncMsg (nur wenn hier erkannt), Datei, Logzeile,
+    // Messagebox ohne -netbatch, Exit 3. Keine Fatal-Box der Engine (Global Constraints).
+    [[noreturn]] void Desync(u32 simFrame, bool detectedHere)
+    {
+        if (detectedHere)
+        {
+            mNet->Send(Netplay::DesyncMsg{simFrame, 0});
+        }
+
+        const std::string file = Netplay::DesyncFileName(IsHost(), simFrame);
+        const std::string* stored = mHistory.LocalDump(simFrame);
+        std::string text = Netplay::DesyncHeader(IsHost(), simFrame, mHistory.LocalHash(simFrame), mHistory.RemoteHash(simFrame), mSessionFrame, stored != nullptr);
+        if (stored)
+        {
+            text += *stored;
+        }
+        else
+        {
+            WalkState(nullptr, &text);
+        }
+
+        if (FILE* fp = std::fopen(file.c_str(), "wb"))
+        {
+            std::fwrite(text.data(), 1, text.size(), fp);
+            std::fclose(fp);
+        }
+        else
+        {
+            LOG_ERROR("NETPLAY: " << file << " nicht schreibbar");
+        }
+
+        LOG_ERROR(Netplay::DesyncLine(simFrame));
+        LOG_ERROR("NETPLAY: Desync " << (detectedHere ? "hier erkannt" : "vom Mitspieler gemeldet") << ", Bericht " << file);
+        WriteSummary(kExitDesync);
+        if (!mArgs.batch)
+        {
+            const std::string box = Netplay::DesyncBoxText(simFrame, file);
+            Sys_MessageBox(Sys_GetWindowHandle_48E930(), box.c_str(), "R.E.L.I.V.E. Netzwerkspiel", MessageBoxType::eError);
+        }
+        Finish(kExitDesync);
+    }
+
+    // In der Sitzung: Eingaben in den Lockstep, Pruefsummen ins Ledger, Desync-Meldungen.
     void DrainInSession()
     {
         Netplay::Message m;
@@ -377,6 +562,16 @@ private:
                     mNet->Close(0);
                     Fail(kTextInvalid);
                 }
+            }
+            else if (const auto* cs = std::get_if<Netplay::ChecksumMsg>(&m))
+            {
+                mHistory.Remote(cs->simFrame, cs->hash);
+                mLedger.Remote(cs->simFrame, cs->hash);
+                CheckLedger();
+            }
+            else if (const auto* ds = std::get_if<Netplay::DesyncMsg>(&m))
+            {
+                Desync(ds->simFrame, false);
             }
             else if (std::holds_alternative<Netplay::StartSession>(m))
             {
@@ -478,7 +673,7 @@ private:
         Fail(reason);
     }
 
-    // Log, Messagebox ohne -netbatch, Exit 4. ALIVE_FATAL ist hier tabu (Global Constraints).
+    // Log, Messagebox ohne -netbatch, Exit 4. Die Fatal-Box der Engine ist hier tabu (Global Constraints).
     [[noreturn]] void Fail(const std::string& reason)
     {
         LOG_ERROR("NETPLAY-ERROR " << reason);
@@ -524,7 +719,11 @@ private:
     std::unique_ptr<Netplay::StartSession> mPendingStart;
     bool mInSession = false;
     u32 mPrevPlayerCount = 0;
-    u32 mSimFrames = 0;
+    u32 mSimFrames = 0;    // ueber alle Sitzungen (NETPLAY-SUMMARY, -netexit_after)
+    u32 mSessionFrame = 0; // simFrame der laufenden Sitzung, ab 0 (Pruefsummen)
+    u32 mChecksumInterval = 0;
+    Netplay::ChecksumLedger mLedger;
+    Netplay::ChecksumHistory mHistory;
     u32 mTicks = 0;
     Netplay::StateHasher mInputHash;
     bool mSummaryWritten = false;
@@ -570,6 +769,24 @@ void CoopNetplayInit(const char* cmdLine)
     std::atexit(&OnExit);
     sDriver->Start();
     GetGameAutoPlayer().AttachNetplay(sDriver);
+}
+
+u64 CoopStateHash()
+{
+    Netplay::StateHasher h;
+    WalkState(&h, nullptr);
+    return h.Value();
+}
+
+void CoopWriteStateDump(FILE* fp)
+{
+    if (!fp)
+    {
+        return;
+    }
+    std::string text;
+    WalkState(nullptr, &text);
+    std::fwrite(text.data(), 1, text.size(), fp);
 }
 
 bool CoopNetplayActive()

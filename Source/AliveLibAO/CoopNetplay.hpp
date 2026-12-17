@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdio>
+
 #include "../AliveLibCommon/Netplay/NetplayArgs.hpp"
 
 // COOP: Netzwerk-Coop in AO: Kommandozeile, Lobby im Fenstertitel, Sitzungsschranke
@@ -36,5 +38,14 @@ bool CoopNetplayAutoStartNewGame();
 // Host: sendet StartSession mit RNG-Indizes, gnFrameCount und fields.
 // Gast: uebernimmt die Werte des Hosts und ueberschreibt fields (ApplyStartSession).
 void CoopNetplayBeginSession(Netplay::MenuStartFields& fields);
+
+// Zustandspruefsumme (Task 9): Objektzahl ohne eLoadingFile_39, je Objekt typeId und
+// bei BaseAliveGameObject die sieben Felder aus Recorder::SaveObjectStates, getoetete
+// und gerettete Mudokons, sSwitchStates, die fuenf RNG-Indizes und gnFrameCount.
+u64 CoopStateHash();
+
+// Dieselben Werte als Text, eine Zeile je Objekt (Index, Typ, Felder), damit ein fc
+// zweier Dumps das erste abweichende Objekt zeigt.
+void CoopWriteStateDump(FILE* fp);
 
 } // namespace AO

@@ -18,8 +18,16 @@
       4. Auf beide warten und die Logs auswerten.
 
     Erfolg (Exit 0) nur, wenn beide NETPLAY-SUMMARY-Zeilen vorhanden sind, beide
-    exit=0 melden, simFrames, ticks und inputHash gleich sind und beide Seiten
-    dasselbe StartSession geloggt haben.
+    exit=0 melden, simFrames, ticks und inputHash gleich sind, beide Seiten
+    dasselbe StartSession geloggt haben und beide dieselbe Pruefsumme an
+    simFrame 0 melden (NETPLAY-CHECKSUM simFrame=0).
+
+    Mit -ExpectDesyncBy N wird stattdessen ein Desync erwartet (Task 9, zusammen
+    mit -GuestArgs "-netdebug_desync_at=F"): Erfolg genau dann, wenn beide Seiten
+    "NETPLAY-DESYNC simFrame=<s>" mit demselben s <= N loggen, beide mit Exit 3
+    enden und beide eine netplay-desync-*.log in ihrem Laufverzeichnis haben.
+
+    Die Fenster starten minimiert (-WindowStyle), damit sie keinen Fokus nehmen.
 
     Mit -KillGuestAfterSec wird stattdessen die Trennung geprueft (Review Focus 2):
     Der Gast wird nach so vielen Sekunden per Stop-Process beendet. Erfolg heisst:
@@ -41,6 +49,8 @@ param(
     [int] $TimeoutSec = 300,
     [int] $Port = 7777,
     [int] $KillGuestAfterSec = 0,
+    [int] $ExpectDesyncBy = 0,
+    [ValidateSet('Minimized', 'Normal')] [string] $WindowStyle = 'Minimized',
     [string] $Sdl3Dll = ''
 )
 
@@ -90,6 +100,7 @@ function New-RunDir([string] $name) {
     # Frisches Log je Lauf: Es gehoert nur zu diesem Laufverzeichnis.
     $log = Join-Path $dir 'logs\myeasylog.log'
     if (Test-Path -LiteralPath $log) { Remove-Item -LiteralPath $log -Force }
+    Get-ChildItem -LiteralPath $dir -File -Filter 'netplay-desync-*.log' | Remove-Item -Force
     return $dir
 }
 
@@ -100,7 +111,7 @@ function Read-Log([string] $dir) {
 
 function Start-Relive([string] $dir, [string] $argLine) {
     Write-Host "Starte in $dir : relive.exe $argLine"
-    $proc = Start-Process -FilePath (Join-Path $dir 'relive.exe') -ArgumentList $argLine -WorkingDirectory $dir -PassThru
+    $proc = Start-Process -FilePath (Join-Path $dir 'relive.exe') -ArgumentList $argLine -WorkingDirectory $dir -WindowStyle $WindowStyle -PassThru
     $null = $proc.Handle # sonst liefert ExitCode spaeter nichts
     return $proc
 }
@@ -193,13 +204,88 @@ if ($timedOut) {
     $ok = $false
 }
 
+# Desync-Zeile, Desync-Dateien und Pruefsummen beider Seiten (Task 9)
+$desync = @{}
+$desyncFiles = @{}
+$checksums = @{}
+foreach ($side in @(@{ Name = 'host'; Dir = $hostDir }, @{ Name = 'guest'; Dir = $guestDir })) {
+    $log = Read-Log $side.Dir
+    $d = @($log | Select-String -Pattern 'NETPLAY-DESYNC simFrame=(\d+)' | Select-Object -First 1)
+    $desync[$side.Name] = if ($d.Count -gt 0) { [int64]$d[0].Matches[0].Groups[1].Value } else { $null }
+    $desyncFiles[$side.Name] = @(Get-ChildItem -LiteralPath $side.Dir -File -Filter 'netplay-desync-*.log')
+    $cs = @{}
+    foreach ($m in @($log | Select-String -Pattern 'NETPLAY-CHECKSUM simFrame=(\d+) hash=([0-9a-f]{16})')) {
+        $cs[[int64]$m.Matches[0].Groups[1].Value] = $m.Matches[0].Groups[2].Value
+    }
+    $checksums[$side.Name] = $cs
+}
+
+foreach ($name in @('host', 'guest')) {
+    if ($null -ne $desync[$name]) {
+        Write-Output "${name}: NETPLAY-DESYNC simFrame=$($desync[$name]), Dateien: $(($desyncFiles[$name] | ForEach-Object { $_.FullName }) -join ', ')"
+    }
+}
+$common = @($checksums['host'].Keys | Where-Object { $checksums['guest'].ContainsKey($_) } | Sort-Object)
+$firstDiff = @($common | Where-Object { $checksums['host'][$_] -ne $checksums['guest'][$_] } | Select-Object -First 1)
+Write-Output ("Pruefsummen an {0} gemeinsamen Frames, erste Abweichung: {1}" -f $common.Count, $(if ($firstDiff.Count) { "simFrame $($firstDiff[0])" } else { 'keine' }))
+
+# ---------------------------------------------------------------------------
+# Erwarteter Desync (-ExpectDesyncBy)
+# ---------------------------------------------------------------------------
+if ($ExpectDesyncBy -gt 0) {
+    foreach ($side in @(@{ Name = 'host'; Proc = $hostProc }, @{ Name = 'guest'; Proc = $guestProc })) {
+        $exitText = if ($side.Proc.HasExited) { $side.Proc.ExitCode } else { '-' }
+        Write-Output "$($side.Name): Prozess-Exit $exitText"
+        if (-not $side.Proc.HasExited -or $side.Proc.ExitCode -ne 3) {
+            Write-Output "FEHLER: $($side.Name) endet nicht mit Exit 3."
+            $ok = $false
+        }
+        if ($null -eq $desync[$side.Name]) {
+            Write-Output "FEHLER: $($side.Name) loggt kein NETPLAY-DESYNC."
+            $ok = $false
+        }
+        if ($desyncFiles[$side.Name].Count -eq 0) {
+            Write-Output "FEHLER: $($side.Name) hat keine netplay-desync-*.log geschrieben."
+            $ok = $false
+        }
+    }
+    if ($ok) {
+        if ($desync['host'] -ne $desync['guest']) {
+            Write-Output "FEHLER: verschiedene Desync-Frames: host=$($desync['host']) guest=$($desync['guest'])."
+            $ok = $false
+        }
+        elseif ($desync['host'] -gt $ExpectDesyncBy) {
+            Write-Output "FEHLER: Desync erst an simFrame $($desync['host']), erwartet hoechstens $ExpectDesyncBy."
+            $ok = $false
+        }
+    }
+    if ($ok) {
+        Write-Output "OK: beide Seiten melden den Desync an simFrame $($desync['host']) und enden mit Exit 3."
+        exit $EXIT_OK
+    }
+    exit $EXIT_FAIL
+}
+
+# Review Focus 1: gleicher Zustand an simFrame 0, auch bei versetztem Start
+if (-not $checksums['host'].ContainsKey([int64]0) -or -not $checksums['guest'].ContainsKey([int64]0)) {
+    Write-Output "FEHLER: NETPLAY-CHECKSUM simFrame=0 fehlt (host: $($checksums['host'].ContainsKey([int64]0)), guest: $($checksums['guest'].ContainsKey([int64]0)))."
+    $ok = $false
+}
+elseif ($checksums['host'][[int64]0] -ne $checksums['guest'][[int64]0]) {
+    Write-Output "FEHLER: Pruefsumme an simFrame 0 verschieden: host=$($checksums['host'][[int64]0]) guest=$($checksums['guest'][[int64]0])."
+    $ok = $false
+}
+else {
+    Write-Output "Pruefsumme an simFrame 0 gleich: $($checksums['host'][[int64]0])"
+}
+
 $summary = @{}
 $start = @{}
 foreach ($side in @(@{ Name = 'host'; Dir = $hostDir; Proc = $hostProc }, @{ Name = 'guest'; Dir = $guestDir; Proc = $guestProc })) {
     $log = Read-Log $side.Dir
     $exitText = if ($side.Proc.HasExited) { $side.Proc.ExitCode } else { '-' }
     Write-Output "$($side.Name): Prozess-Exit $exitText"
-    @($log | Select-String -Pattern 'NETPLAY-(INIT|LOBBY|STARTSESSION|SESSION-END|ERROR|SUMMARY)') | ForEach-Object { Write-Output "  $($_.Line.Trim())" }
+    @($log | Select-String -Pattern 'NETPLAY-(INIT|LOBBY|STARTSESSION|SESSION-END|ERROR|DESYNC|SUMMARY)') | ForEach-Object { Write-Output "  $($_.Line.Trim())" }
 
     $s = @($log | Select-String -Pattern 'NETPLAY-SUMMARY role=(\w+) simFrames=(\d+) ticks=(\d+) inputHash=([0-9a-f]{16}) exit=(\d+)' | Select-Object -Last 1)
     if ($s.Count -eq 0) {

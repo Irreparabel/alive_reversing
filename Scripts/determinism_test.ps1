@@ -107,6 +107,11 @@ param(
     [Parameter(ParameterSetName = 'Run')]
     [int] $TimeoutSeconds = 900,
 
+    # Minimized: das Spielfenster nimmt keinen Fokus (Laeufe neben der Arbeit am selben Rechner).
+    [Parameter(ParameterSetName = 'Run')]
+    [ValidateSet('Normal', 'Minimized')]
+    [string] $WindowStyle = 'Normal',
+
     [Parameter(Mandatory = $true, ParameterSetName = 'Analyze')]
     [string] $LogPath,
 
@@ -270,7 +275,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Run') {
     Write-Output "Starte: relive.exe $($gameArgs -join ' ')"
     Write-Output "        in $gameDirFull"
 
-    $proc = Start-Process -FilePath $exe -ArgumentList $gameArgs -WorkingDirectory $gameDirFull -PassThru
+    $proc = Start-Process -FilePath $exe -ArgumentList $gameArgs -WorkingDirectory $gameDirFull -WindowStyle $WindowStyle -PassThru
 
     # Nicht "-Wait": ALIVE_FATAL zeigt eine modale Messagebox, bevor abort()
     # laeuft (Sys_common.cpp:10). Der Prozess bleibt bei einem Desync also
