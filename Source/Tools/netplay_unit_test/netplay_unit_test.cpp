@@ -1,15 +1,22 @@
 #include <gmock/gmock.h>
 
+#include <chrono>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <string>
 #include <type_traits>
 
 #include "Netplay/CameraOwner.hpp"
 #include "Netplay/CellLeash.hpp"
 #include "Netplay/CoopPlayers.hpp"
+#include "Netplay/DataHash.hpp"
 #include "Netplay/ElumSurvival.hpp"
 #include "Netplay/EventSlots.hpp"
 #include "Netplay/ExclusiveLock.hpp"
 #include "Netplay/FirstMatchingHero.hpp"
+#include "Netplay/Handshake.hpp"
 #include "Netplay/HeroAlive.hpp"
 #include "Netplay/HeroSnapshot.hpp"
 #include "Netplay/InputSourceCache.hpp"
@@ -795,4 +802,190 @@ TEST(Protocol, UeberlangerPufferWirdAbgelehnt) {
         Netplay::Message m;
         EXPECT_FALSE(Netplay::Decode(bytes.data(), bytes.size(), m)) << int(bytes[0]);
     }
+}
+
+namespace {
+
+Netplay::Hello BeispielHello()
+{
+    return Netplay::Hello{Netplay::kMagic, Netplay::kProtocolVersion, 0x1122334455667788ull, 0x99aabbccddeeff00ull};
+}
+
+// Frisches Verzeichnis unter %TEMP%, wird am Ende wieder entfernt.
+class TempDir final
+{
+public:
+    TempDir()
+    {
+        static int sNr = 0;
+        const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+        mPath = std::filesystem::temp_directory_path() / ("netplay_test_" + std::to_string(stamp) + "_" + std::to_string(sNr++));
+        std::filesystem::create_directories(mPath);
+    }
+
+    ~TempDir()
+    {
+        std::error_code ec;
+        std::filesystem::remove_all(mPath, ec);
+    }
+
+    void Write(const std::string& name, const std::string& content) const
+    {
+        std::ofstream f(mPath / name, std::ios::binary);
+        f.write(content.data(), static_cast<std::streamsize>(content.size()));
+    }
+
+    std::filesystem::path mPath;
+};
+
+} // namespace
+
+TEST(Handshake, GleicheHellosPassen) {
+    const auto h = BeispielHello();
+    EXPECT_FALSE(Netplay::CheckHello(h, h).has_value());
+}
+
+TEST(Handshake, AndereExeWirdAbgelehnt) {
+    const auto h = BeispielHello();
+    auto r = h;
+    r.buildId ^= 1;
+    EXPECT_EQ(Netplay::RejectReason::Build, Netplay::CheckHello(r, h));
+}
+
+TEST(Handshake, AndereDatenWerdenAbgelehnt) {
+    const auto h = BeispielHello();
+    auto r = h;
+    r.dataHash ^= 1;
+    EXPECT_EQ(Netplay::RejectReason::Data, Netplay::CheckHello(r, h));
+}
+
+TEST(Handshake, BuildVorDaten) {
+    const auto h = BeispielHello();
+    auto r = h;
+    r.buildId ^= 1;
+    r.dataHash ^= 1;
+    EXPECT_EQ(Netplay::RejectReason::Build, Netplay::CheckHello(r, h));
+}
+
+TEST(Handshake, ProtokollVorBuild) {
+    const auto h = BeispielHello();
+    auto r = h;
+    r.protocolVersion = 2;
+    r.buildId ^= 1;
+    EXPECT_EQ(Netplay::RejectReason::Protocol, Netplay::CheckHello(r, h));
+}
+
+TEST(Handshake, FalschesMagicZuerst) {
+    const auto h = BeispielHello();
+    auto r = h;
+    r.magic ^= 1;
+    r.protocolVersion = 2;
+    r.buildId ^= 1;
+    r.dataHash ^= 1;
+    EXPECT_EQ(Netplay::RejectReason::BadMagic, Netplay::CheckHello(r, h));
+}
+
+// Ein Hash von 0 heisst "nicht lesbar" und darf auch dann nicht passen, wenn beide Seiten 0 melden.
+TEST(Handshake, NullPruefsummePasstNie) {
+    auto h = BeispielHello();
+    h.buildId = 0;
+    EXPECT_EQ(Netplay::RejectReason::Build, Netplay::CheckHello(h, h));
+    h = BeispielHello();
+    h.dataHash = 0;
+    EXPECT_EQ(Netplay::RejectReason::Data, Netplay::CheckHello(h, h));
+}
+
+TEST(Handshake, AblehnungsTexte) {
+    using R = Netplay::RejectReason;
+    EXPECT_STREQ("Gegenstelle ist kein Abe-Coop.", Netplay::RejectText(R::BadMagic));
+    EXPECT_STREQ("Unterschiedliche Protokollversion.", Netplay::RejectText(R::Protocol));
+    EXPECT_STREQ("Unterschiedliche relive.exe \xe2\x80\x93 beide brauchen dieselbe Datei.", Netplay::RejectText(R::Build));
+    EXPECT_STREQ("Unterschiedliche Spieldaten (.lvl) \xe2\x80\x93 beide brauchen dieselbe Fassung.", Netplay::RejectText(R::Data));
+    EXPECT_STREQ("Der Host hat schon einen Mitspieler.", Netplay::RejectText(R::Busy));
+}
+
+TEST(Handshake, UnbekannterAblehnungsgrundHatText) {
+    for (const u8 wert : {u8{0}, u8{6}, u8{255}}) {
+        EXPECT_STREQ("Verbindung abgelehnt.", Netplay::RejectText(static_cast<Netplay::RejectReason>(wert)));
+    }
+}
+
+TEST(DataHash, Fnv1a64Referenzwert) {
+    EXPECT_EQ(0xaf63dc4c8601ec8cull, Netplay::Fnv1a64(reinterpret_cast<const u8*>("a"), 1));
+}
+
+TEST(DataHash, DateiHashEntsprichtInhaltAuchUeberBlockgrenzen) {
+    TempDir d;
+    std::string inhalt(3 * 64 * 1024 + 5, '\0');
+    for (size_t i = 0; i < inhalt.size(); ++i) {
+        inhalt[i] = static_cast<char>(i % 251);
+    }
+    d.Write("x.bin", inhalt);
+    EXPECT_EQ(Netplay::Fnv1a64(reinterpret_cast<const u8*>(inhalt.data()), inhalt.size()),
+              Netplay::HashFile(d.mPath / "x.bin"));
+}
+
+TEST(DataHash, LesefehlerLiefertNull) {
+    TempDir d;
+    EXPECT_EQ(0u, Netplay::HashFile(d.mPath / "fehlt.lvl"));
+    EXPECT_EQ(0u, Netplay::HashFile(d.mPath));
+    EXPECT_EQ(0u, Netplay::HashGameData(d.mPath / "fehlt"));
+    EXPECT_EQ(0u, Netplay::HashGameData(d.mPath)); // keine einzige .lvl
+}
+
+TEST(DataHash, ReihenfolgeUndGrossschreibungEgal) {
+    TempDir d1, d2;
+    d1.Write("R1.LVL", "abc");
+    d1.Write("c1.lvl", "de");
+    d2.Write("C1.Lvl", "de");
+    d2.Write("r1.lvl", "abc");
+    EXPECT_NE(0u, Netplay::HashGameData(d1.mPath));
+    EXPECT_EQ(Netplay::HashGameData(d1.mPath), Netplay::HashGameData(d2.mPath));
+}
+
+TEST(DataHash, EinGeaendertesByteAendertDenHash) {
+    TempDir d;
+    d.Write("r1.lvl", "abc");
+    const u64 vorher = Netplay::HashGameData(d.mPath);
+    d.Write("r1.lvl", "abd");
+    EXPECT_NE(vorher, Netplay::HashGameData(d.mPath));
+}
+
+TEST(DataHash, NameUndGroessenGrenzeGehenEin) {
+    TempDir d1, d2, d3;
+    d1.Write("a.lvl", "xy");
+    d1.Write("b.lvl", "z");
+    d2.Write("a.lvl", "x");
+    d2.Write("b.lvl", "yz");
+    d3.Write("a.lvl", "xy");
+    d3.Write("c.lvl", "z");
+    EXPECT_NE(Netplay::HashGameData(d1.mPath), Netplay::HashGameData(d2.mPath));
+    EXPECT_NE(Netplay::HashGameData(d1.mPath), Netplay::HashGameData(d3.mPath));
+}
+
+TEST(DataHash, DdvUndUnterordnerZaehlenNicht) {
+    TempDir d;
+    d.Write("r1.lvl", "abc");
+    const u64 vorher = Netplay::HashGameData(d.mPath);
+    d.Write("x.ddv", "film");
+    std::filesystem::create_directories(d.mPath / "sub");
+    d.Write("sub/r1.lvl", "anders");
+    std::filesystem::create_directories(d.mPath / "ordner.lvl");
+    EXPECT_EQ(vorher, Netplay::HashGameData(d.mPath));
+}
+
+// Messung, nur per --gtest_also_run_disabled_tests --gtest_filter=*Laufzeit*. Liest ..\gamedata neben dem Repo.
+TEST(DataHash, DISABLED_DataHash_Laufzeit) {
+    auto repo = std::filesystem::path(__FILE__);
+    for (int i = 0; i < 4; ++i) {
+        repo = repo.parent_path();
+    }
+    const auto dir = repo.parent_path() / "gamedata";
+
+    const auto start = std::chrono::steady_clock::now();
+    const u64 hash = Netplay::HashGameData(dir);
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+
+    ASSERT_NE(0u, hash);
+    std::cout << "HashGameData: " << ms << " ms, Hash " << std::hex << hash << std::dec << std::endl;
 }
