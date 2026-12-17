@@ -154,6 +154,10 @@ public:
         else
         {
             mNet = Netplay::NetSession::Join(mArgs.host, mArgs.port, hello, mArgs.code, kJoinTimeoutMs);
+            if (mNet->State() == Netplay::NetState::Closed)
+            {
+                Fail(mNet->CloseReason()); // z. B. Tippfehler im Sitzungscode
+            }
             LOG_INFO("NETPLAY-LOBBY role=guest host=" << mArgs.host << " port=" << mArgs.port);
         }
     }

@@ -37,6 +37,8 @@ const char* const kTextLost = "Verbindung zum Mitspieler verloren.";
 const char* const kTextBye = "Mitspieler hat die Sitzung beendet.";
 const char* const kTextInvalid = "Ung\xc3\xbcltige Daten vom Mitspieler.";
 const char* const kTextLocked = "Zu viele falsche Sitzungscodes \xe2\x80\x93 der Host nimmt in diesem Lauf keine Mitspieler mehr an.";
+const char* const kTextNoCode = "Kein Sitzungscode angegeben: Bitte den Code des Hosts mit -code=XXXXXXXX angeben.";
+const char* const kTextBadCode = "Ung\xc3\xbcltiger Sitzungscode: Er besteht aus 8 Zeichen, ohne 0, O, 1 und I.";
 const char* const kTextNoRandom = "Kein Sitzungscode: Der Zufallsgenerator des Betriebssystems ist nicht verf\xc3\xbcgbar.";
 
 // enet_initialize/enet_deinitialize fuer mehrere Sitzungen in einem Prozess.
@@ -736,6 +738,13 @@ std::unique_ptr<NetSession> NetSession::Join(const std::string& host, u16 port, 
     impl->mJoinHost = host;
     impl->mJoinPort = port;
     impl->mConnectDeadline = Clock::now() + std::chrono::milliseconds(connectTimeoutMs);
+
+    // Vor dem Verbinden: ein Tippfehler darf keinen Fehlversuch beim Host kosten.
+    if (!IsValidSessionCode(impl->mCode))
+    {
+        impl->Fail(impl->mCode.empty() ? kTextNoCode : kTextBadCode);
+        return std::unique_ptr<NetSession>(new NetSession(std::move(impl)));
+    }
 
     impl->mEnetAcquired = AcquireEnet();
     if (impl->mEnetAcquired)

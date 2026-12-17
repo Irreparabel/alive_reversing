@@ -99,13 +99,19 @@ std::string NormalizeSessionCode(const std::string& code)
     std::string out;
     for (const char ch : code)
     {
-        if (ch == ' ' || ch == '-' || ch == '\t')
+        if (ch == '-' || std::isspace(static_cast<unsigned char>(ch)))
         {
             continue;
         }
         out += static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
     }
     return out;
+}
+
+bool IsValidSessionCode(const std::string& code)
+{
+    // find_first_not_of statt strchr: ein eingebettetes NUL gilt nicht.
+    return code.size() == kSessionCodeLength && code.find_first_not_of(kSessionCodeAlphabet) == std::string::npos;
 }
 
 bool ConstantTimeEqual(const u8* a, const u8* b, size_t len)

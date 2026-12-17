@@ -38,8 +38,9 @@ public:
     static std::unique_ptr<NetSession> Host(u16 port, const Hello& local, const char* bindAddr = nullptr);
 
     // Verbindet zum Host und beweist den Sitzungscode (Gross-/Kleinschreibung,
-    // Leerzeichen und Bindestriche egal). Ohne Welcome oder Reject nach
-    // connectTimeoutMs ist die Sitzung Closed mit "Keine Verbindung zu <host>:<port>.".
+    // Leerraum und Bindestriche egal). Hat der Code die falsche Form oder ist er
+    // leer, ist die Sitzung sofort Closed, ohne den Host zu kontaktieren.
+    // Ohne Welcome oder Reject nach connectTimeoutMs ist die Sitzung Closed mit "Keine Verbindung zu <host>:<port>.".
     // Liefert nie nullptr.
     static std::unique_ptr<NetSession> Join(const std::string& host, u16 port, const Hello& local, const std::string& code, u32 connectTimeoutMs = 5000);
 

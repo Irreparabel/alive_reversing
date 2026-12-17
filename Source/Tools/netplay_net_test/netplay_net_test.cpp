@@ -461,6 +461,8 @@ TEST(SessionAuth, SitzungscodeAusUnverwechselbarenZeichen) {
 TEST(SessionAuth, EingabeWirdNormalisiert) {
     EXPECT_EQ("ABCD2345", Netplay::NormalizeSessionCode(" abcd-2345 "));
     EXPECT_EQ("ABCD2345", Netplay::NormalizeSessionCode("ABCD2345"));
+    // Aus einer Nachricht kopiert: Zeilenumbrueche und sonstiger Leerraum.
+    EXPECT_EQ("ABCD2345", Netplay::NormalizeSessionCode("\r\nab cd\n23\v45\f\r\n"));
 }
 
 TEST(NetSession, HostHatSitzungscode) {
@@ -501,7 +503,7 @@ TEST(NetSession, NachFuenfFehlversuchenNimmtDerHostKeineMehrAn) {
     auto host = NetSession::Host(0, LocalHello(), kLoopback);
     for (int i = 0; i < 5; ++i)
     {
-        auto guest = NetSession::Join(kLoopback, host->BoundPort(), LocalHello(), "WRONG234");
+        auto guest = NetSession::Join(kLoopback, host->BoundPort(), LocalHello(), "WRNG2345");
         ASSERT_TRUE(WaitFor([&] { return IsClosed(*guest); }, 2000)) << i;
         EXPECT_EQ(i < 4 ? "Falscher Sitzungscode." : Netplay::RejectText(Netplay::RejectReason::Locked), guest->CloseReason()) << i;
     }
@@ -571,6 +573,197 @@ TEST(NetSession, CodeGehtNichtImKlartextUeberDieLeitung) {
     guest.reset();
     enet_host_destroy(fake);
     enet_deinitialize();
+}
+
+namespace {
+
+const char* const kInvalidData = "Ung\xc3\xbcltige Daten vom Mitspieler.";
+
+// Nachgebauter Host: beantwortet das Hello des Gastes mit replies und wartet, bis
+// der Gast Closed ist. Zaehlt die Auth-Antworten des Gastes.
+void FakeHostAnswersHello(const std::vector<Netplay::Message>& replies, int expectedAuths)
+{
+    ASSERT_EQ(0, enet_initialize());
+    ENetHost* fake = RawHost(kLoopback, 1);
+    ASSERT_NE(nullptr, fake);
+    ENetAddress bound{};
+    ASSERT_EQ(0, enet_socket_get_address(fake->socket, &bound));
+    auto guest = NetSession::Join(kLoopback, bound.port, LocalHello(), "QWER5678");
+
+    int auths = 0;
+    bool connected = false;
+    ServiceUntil(
+        fake,
+        [&](const ENetEvent& e)
+        {
+            Netplay::Message m;
+            if (e.type != ENET_EVENT_TYPE_RECEIVE || !Netplay::Decode(e.packet->data, e.packet->dataLength, m))
+            {
+                return;
+            }
+            auths += std::holds_alternative<Netplay::AuthMsg>(m);
+            if (std::holds_alternative<Netplay::Hello>(m))
+            {
+                for (const Netplay::Message& reply : replies)
+                {
+                    SendBytes(e.peer, Netplay::Encode(reply));
+                }
+            }
+        },
+        [&]
+        {
+            connected |= IsConnected(*guest);
+            return IsClosed(*guest);
+        },
+        2000);
+    // Noch unterwegs befindliche Antworten des Gastes einsammeln.
+    ServiceUntil(
+        fake,
+        [&](const ENetEvent& e)
+        {
+            Netplay::Message m;
+            if (e.type == ENET_EVENT_TYPE_RECEIVE && Netplay::Decode(e.packet->data, e.packet->dataLength, m))
+            {
+                auths += std::holds_alternative<Netplay::AuthMsg>(m);
+            }
+        },
+        [] { return false; }, 100);
+
+    EXPECT_FALSE(connected);
+    EXPECT_TRUE(IsClosed(*guest));
+    EXPECT_EQ(kInvalidData, guest->CloseReason());
+    EXPECT_LE(auths, expectedAuths);
+
+    guest.reset();
+    enet_host_destroy(fake);
+    enet_deinitialize();
+}
+
+// Nachgebauter Gast: schickt first; kommt eine Challenge, folgt afterChallenge.
+// Der Host muss sofort trennen (nicht erst nach der Handshake-Frist) und darf nichts ablehnen.
+void ExpectHostDrops(NetSession& host, const Netplay::Message& first, const std::optional<Netplay::Message>& afterChallenge)
+{
+    ASSERT_EQ(0, enet_initialize());
+    ENetHost* raw = RawHost(kOtherLoopback, 1);
+    ASSERT_NE(nullptr, raw);
+    ENetAddress to{};
+    enet_address_set_host_ip(&to, kLoopback);
+    to.port = host.BoundPort();
+    ASSERT_NE(nullptr, enet_host_connect(raw, &to, 1, 0));
+
+    int challenges = 0;
+    int others = 0;
+    bool dropped = false;
+    ServiceUntil(
+        raw,
+        [&](const ENetEvent& e)
+        {
+            if (e.type == ENET_EVENT_TYPE_CONNECT)
+            {
+                SendBytes(e.peer, Netplay::Encode(first));
+            }
+            else if (e.type == ENET_EVENT_TYPE_DISCONNECT)
+            {
+                dropped = true;
+            }
+            else if (e.type == ENET_EVENT_TYPE_RECEIVE)
+            {
+                Netplay::Message m;
+                if (Netplay::Decode(e.packet->data, e.packet->dataLength, m) && std::holds_alternative<Netplay::Challenge>(m))
+                {
+                    if (++challenges == 1 && afterChallenge)
+                    {
+                        SendBytes(e.peer, Netplay::Encode(*afterChallenge));
+                    }
+                }
+                else
+                {
+                    ++others;
+                }
+            }
+        },
+        [&] { return dropped; },
+        1500);
+
+    EXPECT_TRUE(dropped);
+    EXPECT_EQ(afterChallenge ? 1 : 0, challenges);
+    EXPECT_EQ(0, others);
+    EXPECT_EQ(NetState::Connecting, host.State());
+    enet_host_destroy(raw);
+    enet_deinitialize();
+}
+
+// Kein Fehlversuch gezaehlt: vier falsche Codes sperren noch nicht, der richtige kommt durch.
+void ExpectNoFailureCounted(NetSession& host)
+{
+    for (int i = 0; i < 4; ++i)
+    {
+        auto wrong = NetSession::Join(kLoopback, host.BoundPort(), LocalHello(), "WRNG2345");
+        ASSERT_TRUE(WaitFor([&] { return IsClosed(*wrong); }, 2000)) << i;
+        ASSERT_EQ("Falscher Sitzungscode.", wrong->CloseReason()) << i;
+    }
+    auto right = NetSession::Join(kLoopback, host.BoundPort(), LocalHello(), host.SessionCode());
+    EXPECT_TRUE(WaitFor([&] { return IsConnected(host) && IsConnected(*right); }, 2000))
+        << host.CloseReason() << " / " << right->CloseReason();
+}
+
+// Ein Code mit falschem Format scheitert sofort und erreicht den Host nie.
+void ExpectRejectedLocally(const std::string& code, const std::string& reason)
+{
+    ASSERT_EQ(0, enet_initialize());
+    ENetHost* fake = RawHost(kLoopback, 1);
+    ASSERT_NE(nullptr, fake);
+    ENetAddress bound{};
+    ASSERT_EQ(0, enet_socket_get_address(fake->socket, &bound));
+
+    auto guest = NetSession::Join(kLoopback, bound.port, LocalHello(), code);
+    EXPECT_EQ(NetState::Closed, guest->State()) << code;
+    EXPECT_EQ(reason, guest->CloseReason()) << code;
+
+    int events = 0;
+    ServiceUntil(fake, [&](const ENetEvent&) { ++events; }, [] { return false; }, 100);
+    EXPECT_EQ(0, events) << code;
+
+    guest.reset();
+    enet_host_destroy(fake);
+    enet_deinitialize();
+}
+
+} // namespace
+
+TEST(NetSession, GastWelcomeOhneChallengeIstVerstoss) {
+    FakeHostAnswersHello({Netplay::Welcome{1}}, 0);
+}
+
+TEST(NetSession, GastZweiteChallengeIstVerstoss) {
+    FakeHostAnswersHello({Netplay::Challenge{}, Netplay::Challenge{}}, 1);
+}
+
+TEST(NetSession, HostTrenntBeiAuthVorHelloOhneFehlversuch) {
+    auto host = NetSession::Host(0, LocalHello(), kLoopback);
+    ExpectHostDrops(*host, Netplay::AuthMsg{}, std::nullopt);
+    ExpectNoFailureCounted(*host);
+}
+
+TEST(NetSession, HostTrenntBeiDoppeltemHelloOhneFehlversuch) {
+    auto host = NetSession::Host(0, LocalHello(), kLoopback);
+    ExpectHostDrops(*host, LocalHello(), Netplay::Message{LocalHello()});
+    ExpectNoFailureCounted(*host);
+}
+
+TEST(NetSession, LeererCodeScheitertOhneVerbindung) {
+    const std::string reason = "Kein Sitzungscode angegeben: Bitte den Code des Hosts mit -code=XXXXXXXX angeben.";
+    ExpectRejectedLocally("", reason);
+    ExpectRejectedLocally(" - \r\n", reason);
+}
+
+TEST(NetSession, CodeMitFalschemFormatScheitertOhneVerbindung) {
+    const std::string reason = "Ung\xc3\xbcltiger Sitzungscode: Er besteht aus 8 Zeichen, ohne 0, O, 1 und I.";
+    ExpectRejectedLocally("ABCD234", reason);   // zu kurz
+    ExpectRejectedLocally("ABCD23456", reason); // zu lang
+    ExpectRejectedLocally("ABCD234O", reason);  // Zeichen ausserhalb des Alphabets
+    ExpectRejectedLocally("ABCD_2345", reason);
+    ExpectRejectedLocally(std::string("ABCD234\0", 8), reason);
 }
 
 TEST(NetSession, AltePruefsummeUndDesyncNachStartSessionWerdenVerworfen) {

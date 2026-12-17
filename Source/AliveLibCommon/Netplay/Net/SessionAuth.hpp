@@ -29,8 +29,12 @@ bool OsRandom(u8* out, size_t len);
 // Neuer Code aus kSessionCodeAlphabet; leer, wenn OsRandom scheitert.
 std::string MakeSessionCode();
 
-// Fuer die Eingabe des Gastes: Grossbuchstaben, Leerzeichen und Bindestriche entfallen.
+// Fuer die Eingabe des Gastes: Grossbuchstaben; Bindestriche und Leerraum (auch
+// Zeilenumbrueche aus kopiertem Text) entfallen.
 std::string NormalizeSessionCode(const std::string& code);
+
+// Ob der normalisierte Code die Form eines Sitzungscodes hat (Laenge und Alphabet).
+bool IsValidSessionCode(const std::string& code);
 
 // false nur, wenn die Kryptografie des Betriebssystems versagt.
 bool HmacSha256(const u8* key, size_t keyLen, const u8* data, size_t dataLen, Mac& out);
