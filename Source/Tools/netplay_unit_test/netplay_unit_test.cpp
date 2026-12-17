@@ -7,6 +7,7 @@
 #include <iostream>
 #include <string>
 #include <type_traits>
+#include <vector>
 
 #include "Netplay/CameraOwner.hpp"
 #include "Netplay/CellLeash.hpp"
@@ -20,6 +21,7 @@
 #include "Netplay/HeroAlive.hpp"
 #include "Netplay/HeroSnapshot.hpp"
 #include "Netplay/InputSourceCache.hpp"
+#include "Netplay/Lockstep.hpp"
 #include "Netplay/MudokonOwner.hpp"
 #include "Netplay/NearestHero.hpp"
 #include "Netplay/Protocol.hpp"
@@ -988,4 +990,179 @@ TEST(DataHash, DISABLED_DataHash_Laufzeit) {
 
     ASSERT_NE(0u, hash);
     std::cout << "HashGameData: " << ms << " ms, Hash " << std::hex << hash << std::dec << std::endl;
+}
+
+TEST(Lockstep, ErsteDelayFramesSindSofortBereitUndLeer) {
+    Netplay::Lockstep l(0, 3);
+    for (u32 f = 0; f < 3; ++f) {
+        l.ScheduleLocal(0xF);
+        ASSERT_TRUE(l.Ready());
+        const auto p = l.Consume();
+        EXPECT_EQ(0u, p.pad[0]);
+        EXPECT_EQ(0u, p.pad[1]);
+    }
+    l.ScheduleLocal(0);
+    EXPECT_FALSE(l.Ready()); // Frame 3 braucht das Remote-Pad
+}
+
+TEST(Lockstep, LokalesPadErscheintDelayFramesSpaeterImEigenenSlot) {
+    Netplay::Lockstep l(1, 2); // Gast
+    EXPECT_EQ(2u, l.ScheduleLocal(0x10));
+    l.Consume();
+    l.ScheduleLocal(0);
+    l.Consume();
+    ASSERT_TRUE(l.OnRemote(2, 0x20));
+    l.ScheduleLocal(0);
+    const auto p = l.Consume();
+    EXPECT_EQ(0x20u, p.pad[0]);
+    EXPECT_EQ(0x10u, p.pad[1]);
+}
+
+TEST(Lockstep, VorbelegteFramesNehmenKeinRemoteAn) {
+    Netplay::Lockstep l(0, 3);
+    EXPECT_FALSE(l.OnRemote(0, 0x1));
+    EXPECT_FALSE(l.OnRemote(2, 0x1));
+    EXPECT_EQ(0u, l.Consume().pad[1]);
+}
+
+TEST(Lockstep, RemoteAusserReihenfolgeWirdGepuffert) {
+    Netplay::Lockstep l(0, 3);
+    EXPECT_TRUE(l.OnRemote(4, 0x44));
+    EXPECT_TRUE(l.OnRemote(3, 0x33));
+    for (u32 f = 0; f < 3; ++f) {
+        l.ScheduleLocal(0x100 + f);
+        l.Consume();
+    }
+    l.ScheduleLocal(0);
+    auto p = l.Consume();
+    EXPECT_EQ(0x100u, p.pad[0]);
+    EXPECT_EQ(0x33u, p.pad[1]);
+    l.ScheduleLocal(0);
+    p = l.Consume();
+    EXPECT_EQ(0x101u, p.pad[0]);
+    EXPECT_EQ(0x44u, p.pad[1]);
+}
+
+TEST(Lockstep, DoppeltesRemoteWirdAbgelehnt) {
+    Netplay::Lockstep l(0, 1);
+    l.ScheduleLocal(0x5); // Frame 1
+    EXPECT_TRUE(l.OnRemote(1, 0x1));
+    EXPECT_FALSE(l.OnRemote(1, 0x2));
+    l.Consume();
+    ASSERT_TRUE(l.Ready());
+    EXPECT_EQ(0x1u, l.Consume().pad[1]);
+}
+
+TEST(Lockstep, RemoteAusserhalbDesFenstersWirdAbgelehnt) {
+    Netplay::Lockstep l(0, 3);
+    l.Consume();
+    l.Consume();
+    ASSERT_EQ(2u, l.Current());
+    const u32 letzter = 2 + 3 + Netplay::Lockstep::kWindow;
+    EXPECT_FALSE(l.OnRemote(1, 0x1));
+    EXPECT_FALSE(l.OnRemote(letzter + 1, 0x1));
+    EXPECT_FALSE(l.OnRemote(0xFFFFFFFFu, 0x1));
+    EXPECT_TRUE(l.OnRemote(letzter, 0x1));
+}
+
+// Der Ring traegt das volle Fenster: kein Frame ueberschreibt einen anderen, auch nach einem Umlauf.
+TEST(Lockstep, VollesFensterUeberlebtDenRingumlauf) {
+    Netplay::Lockstep l(0, 3);
+    for (u32 runde = 0; runde < 3; ++runde) {
+        const u32 ende = l.Current() + 3 + Netplay::Lockstep::kWindow;
+        for (u32 f = l.Current(); f <= ende; ++f) {
+            l.OnRemote(f, f + 1000); // schon belegte Frames werden abgelehnt
+        }
+        for (u32 i = 0; i < 50; ++i) {
+            const u32 f = l.Current();
+            l.ScheduleLocal(0);
+            ASSERT_TRUE(l.Ready());
+            ASSERT_EQ(f < 3 ? 0u : f + 1000, l.Consume().pad[1]);
+        }
+    }
+}
+
+TEST(Lockstep, ConsumeOhneReadyRuecktNichtVor) {
+    Netplay::Lockstep l(0, 1);
+    l.Consume();
+    ASSERT_FALSE(l.Ready());
+    const auto p = l.Consume();
+    EXPECT_EQ(0u, p.pad[0]);
+    EXPECT_EQ(0u, p.pad[1]);
+    EXPECT_EQ(1u, l.Current());
+}
+
+// Slot und Verzoegerung stammen spaeter aus Kommandozeile und Netz.
+TEST(Lockstep, UnerlaubteKonstruktorwerteWerdenBegrenzt) {
+    Netplay::Lockstep null(0, 0);
+    EXPECT_EQ(1u, null.ScheduleLocal(0));
+    Netplay::Lockstep gross(0, 255);
+    EXPECT_EQ(10u, gross.ScheduleLocal(0));
+    Netplay::Lockstep slot(7, 1);
+    slot.ScheduleLocal(0x9);
+    slot.OnRemote(1, 0x8);
+    slot.Consume();
+    const auto p = slot.Consume();
+    EXPECT_EQ(0x8u, p.pad[0]);
+    EXPECT_EQ(0x9u, p.pad[1]);
+}
+
+TEST(Lockstep, ZweiSeitenErgebenDieselbeFolge) {
+    constexpr u32 kTakte = 1000;
+    for (const u32 delay : {1u, 3u, 10u}) {
+        u32 lcg = 12345;
+        const auto zufall = [&lcg] {
+            lcg = lcg * 1103515245u + 12345u;
+            return lcg >> 8;
+        };
+
+        struct Nachricht {
+            u32 ankunft, frame, pad;
+        };
+        struct Seite {
+            Netplay::Lockstep l;
+            std::vector<Nachricht> eingang{};
+            std::vector<Netplay::FramePads> folge{};
+            std::vector<u32> gesendet{};
+            u32 geplant = 0; // Frames, fuer die ScheduleLocal schon lief
+        };
+        Seite seiten[2] = {{Netplay::Lockstep(0, delay)}, {Netplay::Lockstep(1, delay)}};
+
+        for (u32 takt = 0; takt < kTakte * 20 && (seiten[0].folge.size() < kTakte || seiten[1].folge.size() < kTakte); ++takt) {
+            for (u32 s = 0; s < 2; ++s) {
+                Seite& ich = seiten[s];
+                for (size_t i = 0; i < ich.eingang.size();) {
+                    if (ich.eingang[i].ankunft <= takt) {
+                        ASSERT_TRUE(ich.l.OnRemote(ich.eingang[i].frame, ich.eingang[i].pad));
+                        ich.eingang.erase(ich.eingang.begin() + i);
+                    } else {
+                        ++i;
+                    }
+                }
+                if (ich.folge.size() == kTakte) {
+                    continue;
+                }
+                if (ich.geplant == ich.l.Current()) {
+                    const u32 pad = zufall();
+                    const u32 frame = ich.l.ScheduleLocal(pad);
+                    ich.gesendet.push_back(pad);
+                    ++ich.geplant;
+                    seiten[1 - s].eingang.push_back({takt + zufall() % delay, frame, pad});
+                }
+                if (ich.l.Ready()) {
+                    ich.folge.push_back(ich.l.Consume());
+                }
+            }
+        }
+
+        ASSERT_EQ(kTakte, seiten[0].folge.size());
+        ASSERT_EQ(kTakte, seiten[1].folge.size());
+        for (u32 f = 0; f < kTakte; ++f) {
+            for (u32 s = 0; s < 2; ++s) {
+                const u32 erwartet = f < delay ? 0 : seiten[s].gesendet[f - delay];
+                ASSERT_EQ(erwartet, seiten[0].folge[f].pad[s]) << "delay " << delay << " Frame " << f;
+                ASSERT_EQ(erwartet, seiten[1].folge[f].pad[s]) << "delay " << delay << " Frame " << f;
+            }
+        }
+    }
 }
