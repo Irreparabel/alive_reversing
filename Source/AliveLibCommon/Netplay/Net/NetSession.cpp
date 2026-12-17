@@ -1,14 +1,17 @@
 #include "NetSession.hpp"
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <deque>
 #include <mutex>
+#include <optional>
 #include <thread>
 #include <utility>
 #include <vector>
 
 #include "../Handshake.hpp"
+#include "SessionAuth.hpp"
 
 #include <enet/enet.h>
 
@@ -20,16 +23,21 @@ namespace {
 using Clock = std::chrono::steady_clock;
 
 constexpr enet_uint8 kChannel = 0;
-constexpr size_t kHostPeers = 4;             // Gast, ein zweiter (Busy) und Nachzuegler
-constexpr size_t kMaxPacketSize = 256;       // groesste Nachricht: StartSession, 27 Bytes
-constexpr size_t kMaxWaitingData = 16 * 1024; // je Peer, ENet-Puffer fuer ungeordnete Ankunft
+constexpr size_t kHostPeers = 16;            // Gast, Abgelehnte und Fremde; je Adresse hoechstens kMaxPeersPerAddress
+constexpr size_t kMaxPeersPerAddress = 2;    // ENet duplicatePeers: eine Adresse kann nicht alle Plaetze belegen
+constexpr size_t kMaxPacketSize = 256;       // groesste Nachricht: Challenge/Auth, 33 Bytes
+constexpr size_t kMaxWaitingData = 128 * 1024; // je Peer, Daten plus Verwaltungsaufwand (enet/peer.c); gut 1000 Nachrichten
 constexpr size_t kMaxIncoming = 8192;        // eigene Warteschlange bis zum naechsten Poll
-constexpr u32 kHelloTimeoutMs = 5000;        // so lange darf ein frischer Peer ohne Hello bleiben
+constexpr u32 kHandshakeTimeoutMs = 3000;    // so lange darf ein frischer Peer bis zum abgeschlossenen Handshake brauchen
+constexpr u32 kRejectLingerMs = 1000;        // so lange bekommt ein Abgelehnter, um die Ablehnung abzuholen
+constexpr u32 kMaxAuthFailures = 5;          // danach nimmt der Host in diesem Lauf niemanden mehr an
 constexpr u32 kCloseFlushMs = 1000;          // so lange wartet der Destruktor nach Close auf die Zustellung
 
 const char* const kTextLost = "Verbindung zum Mitspieler verloren.";
 const char* const kTextBye = "Mitspieler hat die Sitzung beendet.";
 const char* const kTextInvalid = "Ung\xc3\xbcltige Daten vom Mitspieler.";
+const char* const kTextLocked = "Zu viele falsche Sitzungscodes \xe2\x80\x93 der Host nimmt in diesem Lauf keine Mitspieler mehr an.";
+const char* const kTextNoRandom = "Kein Sitzungscode: Der Zufallsgenerator des Betriebssystems ist nicht verf\xc3\xbcgbar.";
 
 // enet_initialize/enet_deinitialize fuer mehrere Sitzungen in einem Prozess.
 std::mutex gEnetInitMutex;
@@ -85,6 +93,14 @@ struct NetSession::Impl
     struct Pending
     {
         ENetPeer* peer;
+        Clock::time_point since;   // Verbindungsaufbau; der ganze Handshake muss in kHandshakeTimeoutMs fertig sein
+        bool challenged = false;   // Hello geprueft, Challenge gesendet, Auth erwartet
+        std::array<u8, kNonceSize> nonce{};
+    };
+
+    struct Closing
+    {
+        ENetPeer* peer;
         Clock::time_point since;
     };
 
@@ -97,6 +113,11 @@ struct NetSession::Impl
     // Nur der Netzwerk-Thread (bzw. vor seinem Start der Erzeuger).
     ENetPeer* mPartner = nullptr;
     std::vector<Pending> mPending;
+    std::vector<Closing> mClosing; // abgelehnt, bekommen noch kRejectLingerMs fuer die Ablehnung
+    std::string mCode;             // Host: erzeugt; Gast: normalisierte Eingabe
+    u32 mAuthFailures = 0;
+    bool mLocked = false;
+    bool mAnswered = false;        // Gast: Auth gesendet
     std::string mJoinHost;
     u16 mJoinPort = 0;
     Clock::time_point mConnectDeadline;
@@ -173,6 +194,30 @@ struct NetSession::Impl
         }
     }
 
+    // Schickt die Ablehnung und gibt dem Peer kRejectLingerMs, sie abzuholen.
+    void RejectPending(std::vector<Pending>::iterator it, RejectReason reason)
+    {
+        ENetPeer* peer = it->peer;
+        mPending.erase(it);
+        SendRaw(peer, Reject{reason});
+        enet_peer_disconnect_later(peer, 0);
+        mClosing.push_back({peer, Clock::now()});
+    }
+
+    void DropPending(std::vector<Pending>::iterator it)
+    {
+        ENetPeer* peer = it->peer;
+        mPending.erase(it);
+        enet_peer_disconnect_now(peer, 0);
+    }
+
+    bool MacMatches(const Pending& p, const AuthMsg& auth, bool& computed) const
+    {
+        Mac expected{};
+        computed = HmacSha256(reinterpret_cast<const u8*>(mCode.data()), mCode.size(), p.nonce.data(), p.nonce.size(), expected);
+        return computed && ConstantTimeEqual(expected.data(), auth.mac.data(), expected.size());
+    }
+
     // Nachricht des Partners nach dem Handshake.
     void OnPartnerMessage(const Message& m)
     {
@@ -229,19 +274,68 @@ struct NetSession::Impl
         {
             return; // abgelehnter Peer, der noch getrennt wird
         }
-        mPending.erase(it);
 
-        const Hello* hello = m ? std::get_if<Hello>(m) : nullptr;
-        if (!hello)
+        // Schritt 1: Hello pruefen, dann Challenge mit frischer Nonce.
+        if (!it->challenged)
         {
-            enet_peer_disconnect_now(peer, 0);
+            const Hello* hello = m ? std::get_if<Hello>(m) : nullptr;
+            if (!hello)
+            {
+                DropPending(it);
+                return;
+            }
+            if (const auto reason = CheckHello(*hello, mLocal))
+            {
+                RejectPending(it, *reason);
+                return;
+            }
+            if (mLocked)
+            {
+                RejectPending(it, RejectReason::Locked);
+                return;
+            }
+            if (mPartner || StateNow() != NetState::Connecting)
+            {
+                RejectPending(it, RejectReason::Busy); // ohne Challenge: zaehlt nicht als Fehlversuch
+                return;
+            }
+            if (!OsRandom(it->nonce.data(), it->nonce.size()))
+            {
+                DropPending(it);
+                return;
+            }
+            it->challenged = true;
+            SendRaw(peer, Challenge{it->nonce});
             return;
         }
 
-        if (const auto reason = CheckHello(*hello, mLocal))
+        // Schritt 2: Auth muss HMAC-SHA256(Code, Nonce) sein.
+        const AuthMsg* auth = m ? std::get_if<AuthMsg>(m) : nullptr;
+        if (!auth)
         {
-            SendRaw(peer, Reject{*reason});
-            enet_peer_disconnect_later(peer, 0);
+            DropPending(it);
+            return;
+        }
+        bool computed = false;
+        if (!MacMatches(*it, *auth, computed))
+        {
+            if (!computed)
+            {
+                DropPending(it); // eigene Kryptografie versagt: kein Fehlversuch des Gastes
+                return;
+            }
+            if (++mAuthFailures >= kMaxAuthFailures)
+            {
+                mLocked = true;
+                RejectPending(it, RejectReason::Locked);
+                std::lock_guard<std::mutex> lock(mMutex);
+                if (mState == NetState::Connecting)
+                {
+                    SetClosedLocked(kTextLocked);
+                }
+                return;
+            }
+            RejectPending(it, RejectReason::Code);
             return;
         }
 
@@ -257,11 +351,11 @@ struct NetSession::Impl
 
         if (!welcome)
         {
-            SendRaw(peer, Reject{RejectReason::Busy});
-            enet_peer_disconnect_later(peer, 0);
+            RejectPending(it, RejectReason::Busy);
             return;
         }
 
+        mPending.erase(it);
         mPartner = peer;
         SendRaw(peer, Welcome{1});
     }
@@ -280,9 +374,21 @@ struct NetSession::Impl
 
         if (StateNow() == NetState::Connecting)
         {
+            if (const auto* c = std::get_if<Challenge>(m))
+            {
+                Mac mac{};
+                if (mAnswered || !HmacSha256(reinterpret_cast<const u8*>(mCode.data()), mCode.size(), c->nonce.data(), c->nonce.size(), mac))
+                {
+                    Violation();
+                    return;
+                }
+                mAnswered = true;
+                SendRaw(peer, AuthMsg{mac});
+                return;
+            }
             if (const auto* w = std::get_if<Welcome>(m))
             {
-                if (w->guestSlot != 1)
+                if (!mAnswered || w->guestSlot != 1)
                 {
                     Violation();
                     return;
@@ -343,6 +449,14 @@ struct NetSession::Impl
                     if (it->peer == e.peer)
                     {
                         mPending.erase(it);
+                        break;
+                    }
+                }
+                for (auto it = mClosing.begin(); it != mClosing.end(); ++it)
+                {
+                    if (it->peer == e.peer)
+                    {
+                        mClosing.erase(it);
                         break;
                     }
                 }
@@ -413,10 +527,24 @@ struct NetSession::Impl
 
         for (auto it = mPending.begin(); it != mPending.end();)
         {
-            if (now - it->since >= std::chrono::milliseconds(kHelloTimeoutMs))
+            if (now - it->since >= std::chrono::milliseconds(kHandshakeTimeoutMs))
             {
                 enet_peer_disconnect_now(it->peer, 0);
                 it = mPending.erase(it);
+            }
+            else
+            {
+                ++it;
+            }
+        }
+
+        // Abgelehnte belegen ihren Platz nicht bis zum ENet-Zeitlimit.
+        for (auto it = mClosing.begin(); it != mClosing.end();)
+        {
+            if (now - it->since >= std::chrono::milliseconds(kRejectLingerMs))
+            {
+                enet_peer_reset(it->peer);
+                it = mClosing.erase(it);
             }
             else
             {
@@ -543,6 +671,13 @@ std::unique_ptr<NetSession> NetSession::Host(u16 port, const Hello& local, const
     impl->mRole = Impl::Role::Host;
     impl->mLocal = local;
 
+    impl->mCode = MakeSessionCode();
+    if (impl->mCode.empty())
+    {
+        impl->Fail(kTextNoRandom);
+        return std::unique_ptr<NetSession>(new NetSession(std::move(impl)));
+    }
+
     impl->mEnetAcquired = AcquireEnet();
     if (!impl->mEnetAcquired)
     {
@@ -566,6 +701,7 @@ std::unique_ptr<NetSession> NetSession::Host(u16 port, const Hello& local, const
         return std::unique_ptr<NetSession>(new NetSession(std::move(impl)));
     }
     impl->LimitHost();
+    impl->mHost->duplicatePeers = kMaxPeersPerAddress;
 
     ENetAddress bound{};
     if (enet_socket_get_address(impl->mHost->socket, &bound) == 0)
@@ -578,11 +714,12 @@ std::unique_ptr<NetSession> NetSession::Host(u16 port, const Hello& local, const
     return std::unique_ptr<NetSession>(new NetSession(std::move(impl)));
 }
 
-std::unique_ptr<NetSession> NetSession::Join(const std::string& host, u16 port, const Hello& local, u32 connectTimeoutMs)
+std::unique_ptr<NetSession> NetSession::Join(const std::string& host, u16 port, const Hello& local, const std::string& code, u32 connectTimeoutMs)
 {
     auto impl = std::make_unique<Impl>();
     impl->mRole = Impl::Role::Guest;
     impl->mLocal = local;
+    impl->mCode = NormalizeSessionCode(code);
     impl->mJoinHost = host;
     impl->mJoinPort = port;
     impl->mConnectDeadline = Clock::now() + std::chrono::milliseconds(connectTimeoutMs);
@@ -621,6 +758,12 @@ u16 NetSession::BoundPort() const
     return mImpl->mBoundPort;
 }
 
+const std::string& NetSession::SessionCode() const
+{
+    static const std::string kNone;
+    return mImpl->mRole == Impl::Role::Host ? mImpl->mCode : kNone;
+}
+
 void NetSession::Send(const Message& m)
 {
     std::lock_guard<std::mutex> lock(mImpl->mMutex);
@@ -633,6 +776,14 @@ void NetSession::Send(const Message& m)
     if (auto* in = std::get_if<InputMsg>(&stamped))
     {
         in->session = mImpl->mSession;
+    }
+    else if (auto* c = std::get_if<ChecksumMsg>(&stamped))
+    {
+        c->session = mImpl->mSession;
+    }
+    else if (auto* d = std::get_if<DesyncMsg>(&stamped))
+    {
+        d->session = mImpl->mSession;
     }
     else if (std::holds_alternative<StartSession>(stamped) && mImpl->mRole == Impl::Role::Host)
     {
@@ -649,11 +800,25 @@ bool NetSession::Poll(Message& out)
         Message m = mImpl->mIn.front();
         mImpl->mIn.pop_front();
 
+        std::optional<u8> session;
         if (const auto* in = std::get_if<InputMsg>(&m))
         {
-            if (in->session != mImpl->mSession)
+            session = in->session;
+        }
+        else if (const auto* c = std::get_if<ChecksumMsg>(&m))
+        {
+            session = c->session;
+        }
+        else if (const auto* d = std::get_if<DesyncMsg>(&m))
+        {
+            session = d->session;
+        }
+
+        if (session)
+        {
+            if (*session != mImpl->mSession)
             {
-                continue; // Nachzuegler einer frueheren Sitzung
+                continue; // Nachzuegler einer frueheren Sitzung (u8, laeuft nach 256 Sitzungen ueber: unschaedlich)
             }
         }
         else if (std::holds_alternative<StartSession>(m))

@@ -49,6 +49,10 @@ inline const char* RejectText(RejectReason r)
             return "Unterschiedliche Spieldaten (.lvl) \xe2\x80\x93 beide brauchen dieselbe Fassung.";
         case RejectReason::Busy:
             return "Der Host hat schon einen Mitspieler.";
+        case RejectReason::Code:
+            return "Falscher Sitzungscode.";
+        case RejectReason::Locked:
+            return "Zu viele falsche Sitzungscodes \xe2\x80\x93 der Host nimmt keine Mitspieler mehr an.";
         default:
             return "Verbindung abgelehnt.";
     }

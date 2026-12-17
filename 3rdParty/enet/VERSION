@@ -1,3 +1,7 @@
 1.3.18
 COOP-Abweichung: protocol.c, enet_protocol_handle_send_unreliable_fragment
 prueft zusaetzlich totalLength < fragmentCount (wie der zuverlaessige Zweig).
+COOP-Abweichung: peer.c, enet_peer_queue_incoming_command verwirft unzuverlaessige,
+unsequenzierte und unzuverlaessig fragmentierte Pakete (der Coop sendet nur zuverlaessig),
+und totalWaitingData zaehlt je Paket ENET_COOP_WAITING_OVERHEAD mit (auch leere Pakete
+laufen so gegen maximumWaitingData); enet_peer_receive zieht denselben Betrag ab.

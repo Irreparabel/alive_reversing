@@ -748,18 +748,47 @@ TEST(Protocol, UebrigeNachrichtenRundreise) {
     ASSERT_TRUE(Netplay::Decode(bytes.data(), bytes.size(), m));
     EXPECT_EQ(Netplay::RejectReason::Busy, std::get<Netplay::Reject>(m).reason);
 
-    bytes = Netplay::Encode(Netplay::ChecksumMsg{90, 0x8877665544332211ull});
+    bytes = Netplay::Encode(Netplay::ChecksumMsg{90, 0x8877665544332211ull, 0xC3});
+    EXPECT_EQ(1u + 4u + 8u + 1u, bytes.size());
     ASSERT_TRUE(Netplay::Decode(bytes.data(), bytes.size(), m));
     EXPECT_EQ(90u, std::get<Netplay::ChecksumMsg>(m).simFrame);
     EXPECT_EQ(0x8877665544332211ull, std::get<Netplay::ChecksumMsg>(m).hash);
+    EXPECT_EQ(0xC3, std::get<Netplay::ChecksumMsg>(m).session);
 
-    bytes = Netplay::Encode(Netplay::DesyncMsg{120});
+    bytes = Netplay::Encode(Netplay::DesyncMsg{120, 0x3C});
+    EXPECT_EQ(1u + 4u + 1u, bytes.size());
     ASSERT_TRUE(Netplay::Decode(bytes.data(), bytes.size(), m));
     EXPECT_EQ(120u, std::get<Netplay::DesyncMsg>(m).simFrame);
+    EXPECT_EQ(0x3C, std::get<Netplay::DesyncMsg>(m).session);
 
     bytes = Netplay::Encode(Netplay::Bye{2});
     ASSERT_TRUE(Netplay::Decode(bytes.data(), bytes.size(), m));
     EXPECT_EQ(2, std::get<Netplay::Bye>(m).reason);
+}
+
+TEST(Protocol, ProtokollVersionZweiMitSitzungscode) {
+    EXPECT_EQ(2, Netplay::kProtocolVersion);
+}
+
+TEST(Protocol, ChallengeUndAuthRundreise) {
+    Netplay::Challenge c{};
+    Netplay::AuthMsg a{};
+    for (size_t i = 0; i < c.nonce.size(); ++i) {
+        c.nonce[i] = static_cast<u8>(i * 7 + 1);
+        a.mac[i] = static_cast<u8>(255 - i);
+    }
+    Netplay::Message m;
+    auto bytes = Netplay::Encode(c);
+    EXPECT_EQ(1u + 32u, bytes.size());
+    EXPECT_EQ(9, bytes[0]);
+    ASSERT_TRUE(Netplay::Decode(bytes.data(), bytes.size(), m));
+    EXPECT_EQ(c.nonce, std::get<Netplay::Challenge>(m).nonce);
+
+    bytes = Netplay::Encode(a);
+    EXPECT_EQ(1u + 32u, bytes.size());
+    EXPECT_EQ(10, bytes[0]);
+    ASSERT_TRUE(Netplay::Decode(bytes.data(), bytes.size(), m));
+    EXPECT_EQ(a.mac, std::get<Netplay::AuthMsg>(m).mac);
 }
 
 static std::vector<Netplay::Message> EineNachrichtJeTyp()
@@ -769,9 +798,11 @@ static std::vector<Netplay::Message> EineNachrichtJeTyp()
             Netplay::Reject{Netplay::RejectReason::Data},
             BeispielStartSession(),
             Netplay::InputMsg{1, 2, 3},
-            Netplay::ChecksumMsg{30, 3},
-            Netplay::DesyncMsg{30},
-            Netplay::Bye{0}};
+            Netplay::ChecksumMsg{30, 3, 4},
+            Netplay::DesyncMsg{30, 5},
+            Netplay::Bye{0},
+            Netplay::Challenge{},
+            Netplay::AuthMsg{}};
 }
 
 TEST(Protocol, ErstesByteIstDerNachrichtentyp) {
@@ -794,7 +825,7 @@ TEST(Protocol, AbgeschnittenerPufferWirdAbgelehnt) {
 
 TEST(Protocol, UnbekannterTypWirdAbgelehnt) {
     Netplay::Message m;
-    for (const u8 typ : {u8{0}, u8{9}, u8{255}}) {
+    for (const u8 typ : {u8{0}, u8{11}, u8{255}}) {
         const u8 bytes[2] = {typ, 0};
         EXPECT_FALSE(Netplay::Decode(bytes, 1, m));
         EXPECT_FALSE(Netplay::Decode(bytes, 2, m));
@@ -876,7 +907,7 @@ TEST(Handshake, BuildVorDaten) {
 TEST(Handshake, ProtokollVorBuild) {
     const auto h = BeispielHello();
     auto r = h;
-    r.protocolVersion = 2;
+    r.protocolVersion = Netplay::kProtocolVersion + 1;
     r.buildId ^= 1;
     EXPECT_EQ(Netplay::RejectReason::Protocol, Netplay::CheckHello(r, h));
 }
@@ -885,7 +916,7 @@ TEST(Handshake, FalschesMagicZuerst) {
     const auto h = BeispielHello();
     auto r = h;
     r.magic ^= 1;
-    r.protocolVersion = 2;
+    r.protocolVersion = Netplay::kProtocolVersion + 1;
     r.buildId ^= 1;
     r.dataHash ^= 1;
     EXPECT_EQ(Netplay::RejectReason::BadMagic, Netplay::CheckHello(r, h));
@@ -908,10 +939,12 @@ TEST(Handshake, AblehnungsTexte) {
     EXPECT_STREQ("Unterschiedliche relive.exe \xe2\x80\x93 beide brauchen dieselbe Datei.", Netplay::RejectText(R::Build));
     EXPECT_STREQ("Unterschiedliche Spieldaten (.lvl) \xe2\x80\x93 beide brauchen dieselbe Fassung.", Netplay::RejectText(R::Data));
     EXPECT_STREQ("Der Host hat schon einen Mitspieler.", Netplay::RejectText(R::Busy));
+    EXPECT_STREQ("Falscher Sitzungscode.", Netplay::RejectText(R::Code));
+    EXPECT_STREQ("Zu viele falsche Sitzungscodes \xe2\x80\x93 der Host nimmt keine Mitspieler mehr an.", Netplay::RejectText(R::Locked));
 }
 
 TEST(Handshake, UnbekannterAblehnungsgrundHatText) {
-    for (const u8 wert : {u8{0}, u8{6}, u8{255}}) {
+    for (const u8 wert : {u8{0}, u8{8}, u8{255}}) {
         EXPECT_STREQ("Verbindung abgelehnt.", Netplay::RejectText(static_cast<Netplay::RejectReason>(wert)));
     }
 }

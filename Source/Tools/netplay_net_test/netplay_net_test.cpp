@@ -1,6 +1,8 @@
 #include <gmock/gmock.h>
 
+#include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <functional>
 #include <optional>
@@ -11,6 +13,8 @@
 #include "Netplay/Handshake.hpp"
 #include "Netplay/Lockstep.hpp"
 #include "Netplay/Net/NetSession.hpp"
+#include "Netplay/Net/SessionAuth.hpp"
+#include "Netplay/Net/Sha256Portable.hpp"
 #include "Netplay/StateHash.hpp"
 
 // Nach gtest: enet.h zieht auf Windows windows.h herein.
@@ -43,6 +47,48 @@ using Netplay::NetSession;
 using Netplay::NetState;
 
 const char* const kLoopback = "127.0.0.1";
+const char* const kOtherLoopback = "127.0.0.2"; // zweite Absenderadresse fuer fremde Peers
+
+// Roher ENet-Host fuer feindliche oder nachgebaute Gegenstellen; bindAddr nullptr: beliebig.
+ENetHost* RawHost(const char* bindAddr, size_t peers)
+{
+    ENetAddress a{};
+    if (bindAddr)
+    {
+        enet_address_set_host_ip(&a, bindAddr);
+        a.port = 0;
+        return enet_host_create(&a, peers, 1, 0, 0);
+    }
+    return enet_host_create(nullptr, peers, 1, 0, 0);
+}
+
+// Bedient raw, bis pred() gilt oder timeoutMs vergeht; jedes Ereignis geht an onEvent.
+bool ServiceUntil(ENetHost* raw, const std::function<void(const ENetEvent&)>& onEvent, const std::function<bool()>& pred, int timeoutMs)
+{
+    const auto deadline = Clock::now() + std::chrono::milliseconds(timeoutMs);
+    while (!pred())
+    {
+        if (Clock::now() > deadline)
+        {
+            return false;
+        }
+        ENetEvent e;
+        while (enet_host_service(raw, &e, 2) > 0)
+        {
+            onEvent(e);
+            if (e.type == ENET_EVENT_TYPE_RECEIVE)
+            {
+                enet_packet_destroy(e.packet);
+            }
+        }
+    }
+    return true;
+}
+
+void SendBytes(ENetPeer* peer, const std::vector<u8>& bytes, enet_uint32 flags = ENET_PACKET_FLAG_RELIABLE)
+{
+    enet_peer_send(peer, 0, enet_packet_create(bytes.empty() ? nullptr : bytes.data(), bytes.size(), flags));
+}
 
 Netplay::Hello LocalHello()
 {
@@ -84,7 +130,7 @@ Pair Connect()
 {
     Pair p;
     p.host = NetSession::Host(0, LocalHello(), kLoopback);
-    p.guest = NetSession::Join(kLoopback, p.host->BoundPort(), LocalHello());
+    p.guest = NetSession::Join(kLoopback, p.host->BoundPort(), LocalHello(), p.host->SessionCode());
     WaitFor([&] { return IsConnected(*p.host) && IsConnected(*p.guest); }, 2000);
     return p;
 }
@@ -119,7 +165,7 @@ TEST(NetSession, HandshakeGelingt) {
     ASSERT_NE(nullptr, host);
     ASSERT_NE(0, host->BoundPort());
     EXPECT_EQ(NetState::Connecting, host->State());
-    auto guest = NetSession::Join(kLoopback, host->BoundPort(), LocalHello());
+    auto guest = NetSession::Join(kLoopback, host->BoundPort(), LocalHello(), host->SessionCode());
     ASSERT_NE(nullptr, guest);
     EXPECT_TRUE(WaitFor([&] { return IsConnected(*host) && IsConnected(*guest); }, 2000))
         << host->CloseReason() << " / " << guest->CloseReason();
@@ -129,7 +175,7 @@ TEST(NetSession, AndereExeWirdMitKlartextAbgelehnt) {
     auto host = NetSession::Host(0, LocalHello(), kLoopback);
     auto other = LocalHello();
     other.buildId ^= 1;
-    auto guest = NetSession::Join(kLoopback, host->BoundPort(), other);
+    auto guest = NetSession::Join(kLoopback, host->BoundPort(), other, host->SessionCode());
     ASSERT_TRUE(WaitFor([&] { return IsClosed(*guest); }, 2000));
     EXPECT_EQ(Netplay::RejectText(Netplay::RejectReason::Build), guest->CloseReason());
     EXPECT_EQ(NetState::Connecting, host->State()); // Der Host wartet weiter auf einen passenden Gast.
@@ -139,7 +185,7 @@ TEST(NetSession, ZweiterGastIstBusy) {
     Pair p = Connect();
     ASSERT_TRUE(IsConnected(*p.host));
     ASSERT_TRUE(IsConnected(*p.guest));
-    auto second = NetSession::Join(kLoopback, p.host->BoundPort(), LocalHello());
+    auto second = NetSession::Join(kLoopback, p.host->BoundPort(), LocalHello(), p.host->SessionCode());
     ASSERT_TRUE(WaitFor([&] { return IsClosed(*second); }, 2000));
     EXPECT_EQ(Netplay::RejectText(Netplay::RejectReason::Busy), second->CloseReason());
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -154,7 +200,7 @@ TEST(NetSession, HostNichtErreichbar) {
         port = probe->BoundPort();
     }
     const auto start = Clock::now();
-    auto guest = NetSession::Join(kLoopback, port, LocalHello(), 1000);
+    auto guest = NetSession::Join(kLoopback, port, LocalHello(), "ABCDEFGH", 1000);
     ASSERT_TRUE(WaitFor([&] { return IsClosed(*guest); }, 2000));
     EXPECT_LT(Clock::now() - start, std::chrono::milliseconds(2000));
     EXPECT_EQ("Keine Verbindung zu 127.0.0.1:" + std::to_string(port) + ".", guest->CloseReason());
@@ -267,7 +313,7 @@ TEST(NetSession, AltesInputNachStartSessionWirdVerworfen) {
 TEST(NetSession, FremdeVerbindungenBlockierenDenGastNicht) {
     auto host = NetSession::Host(0, LocalHello(), kLoopback);
     ASSERT_EQ(0, enet_initialize());
-    ENetHost* raw = enet_host_create(nullptr, 2, 1, 0, 0);
+    ENetHost* raw = RawHost(kOtherLoopback, 2);
     ASSERT_NE(nullptr, raw);
     ENetAddress to{};
     enet_address_set_host(&to, kLoopback);
@@ -296,11 +342,467 @@ TEST(NetSession, FremdeVerbindungenBlockierenDenGastNicht) {
         while (enet_host_service(raw, &e, 5) > 0) {}
     }
 
-    auto guest = NetSession::Join(kLoopback, host->BoundPort(), LocalHello());
+    auto guest = NetSession::Join(kLoopback, host->BoundPort(), LocalHello(), host->SessionCode());
     EXPECT_TRUE(WaitFor([&] { return IsConnected(*host) && IsConnected(*guest); }, 2000))
         << host->CloseReason() << " / " << guest->CloseReason();
 
     enet_host_destroy(raw);
+    enet_deinitialize();
+}
+
+// ---- Sitzungscode und Haertung (Task 6b) ----
+
+namespace {
+
+std::vector<u8> Bytes(const std::string& s)
+{
+    return std::vector<u8>(s.begin(), s.end());
+}
+
+std::string Hex(const Netplay::Mac& m)
+{
+    static const char* const kDigits = "0123456789abcdef";
+    std::string out;
+    for (const u8 b : m)
+    {
+        out += kDigits[b >> 4];
+        out += kDigits[b & 15];
+    }
+    return out;
+}
+
+struct HmacCase
+{
+    std::vector<u8> key;
+    std::vector<u8> data;
+    const char* expected;
+};
+
+// RFC 4231, Testfaelle 1, 2, 3 und 6 (Schluessel laenger als ein Block).
+std::vector<HmacCase> Rfc4231()
+{
+    return {
+        {std::vector<u8>(20, 0x0b), Bytes("Hi There"), "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"},
+        {Bytes("Jefe"), Bytes("what do ya want for nothing?"), "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"},
+        {std::vector<u8>(20, 0xaa), std::vector<u8>(50, 0xdd), "773ea91e36800e46854db8ebd09181a72959098b3ef8c122d9635514ced565fe"},
+        {std::vector<u8>(131, 0xaa), Bytes("Test Using Larger Than Block-Size Key - Hash Key First"), "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54"},
+    };
+}
+
+} // namespace
+
+TEST(SessionAuth, HmacSha256NachRfc4231) {
+    for (const auto& c : Rfc4231())
+    {
+        Netplay::Mac mac{};
+        ASSERT_TRUE(Netplay::HmacSha256(c.key.data(), c.key.size(), c.data.data(), c.data.size(), mac));
+        EXPECT_EQ(c.expected, Hex(mac));
+    }
+}
+
+// Die Ersatzumsetzung fuer Nicht-Windows wird hier mitgeprueft, auch wenn sie auf Windows nicht verwendet wird.
+TEST(SessionAuth, PortablesHmacSha256NachRfc4231) {
+    for (const auto& c : Rfc4231())
+    {
+        const Netplay::Mac mac = Netplay::Portable::HmacSha256(c.key.data(), c.key.size(), c.data.data(), c.data.size());
+        EXPECT_EQ(c.expected, Hex(mac));
+    }
+}
+
+TEST(SessionAuth, PortablesHmacGleichtDerPlattform) {
+    std::vector<u8> key(8, 0);
+    std::vector<u8> data;
+    for (size_t len : {size_t{0}, size_t{1}, size_t{55}, size_t{56}, size_t{63}, size_t{64}, size_t{65}, size_t{200}})
+    {
+        data.resize(len);
+        ASSERT_TRUE(Netplay::OsRandom(key.data(), key.size()));
+        if (len > 0)
+        {
+            ASSERT_TRUE(Netplay::OsRandom(data.data(), data.size()));
+        }
+        Netplay::Mac platform{};
+        ASSERT_TRUE(Netplay::HmacSha256(key.data(), key.size(), data.data(), data.size(), platform));
+        EXPECT_EQ(Hex(platform), Hex(Netplay::Portable::HmacSha256(key.data(), key.size(), data.data(), data.size()))) << len;
+    }
+}
+
+TEST(SessionAuth, KonstantzeitVergleich) {
+    Netplay::Mac a{};
+    Netplay::Mac b{};
+    EXPECT_TRUE(Netplay::ConstantTimeEqual(a.data(), b.data(), a.size()));
+    for (size_t i : {size_t{0}, size_t{17}, size_t{31}})
+    {
+        b = a;
+        b[i] ^= 0x80;
+        EXPECT_FALSE(Netplay::ConstantTimeEqual(a.data(), b.data(), a.size())) << i;
+    }
+}
+
+TEST(SessionAuth, SitzungscodeAusUnverwechselbarenZeichen) {
+    const std::string alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+    std::string seen;
+    for (int i = 0; i < 50; ++i)
+    {
+        const std::string code = Netplay::MakeSessionCode();
+        ASSERT_EQ(8u, code.size());
+        for (const char ch : code)
+        {
+            EXPECT_NE(std::string::npos, alphabet.find(ch)) << code;
+        }
+        seen += code;
+    }
+    EXPECT_EQ(std::string::npos, seen.find_first_of("01OI"));
+    EXPECT_NE(Netplay::MakeSessionCode(), Netplay::MakeSessionCode());
+}
+
+TEST(SessionAuth, EingabeWirdNormalisiert) {
+    EXPECT_EQ("ABCD2345", Netplay::NormalizeSessionCode(" abcd-2345 "));
+    EXPECT_EQ("ABCD2345", Netplay::NormalizeSessionCode("ABCD2345"));
+}
+
+TEST(NetSession, HostHatSitzungscode) {
+    auto host = NetSession::Host(0, LocalHello(), kLoopback);
+    EXPECT_EQ(8u, host->SessionCode().size());
+    auto other = NetSession::Host(0, LocalHello(), kLoopback);
+    EXPECT_NE(host->SessionCode(), other->SessionCode());
+}
+
+TEST(NetSession, CodeKleinUndMitBindestrichGilt) {
+    auto host = NetSession::Host(0, LocalHello(), kLoopback);
+    std::string code = host->SessionCode();
+    for (char& ch : code)
+    {
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    }
+    code.insert(4, "-");
+    auto guest = NetSession::Join(kLoopback, host->BoundPort(), LocalHello(), code);
+    EXPECT_TRUE(WaitFor([&] { return IsConnected(*host) && IsConnected(*guest); }, 2000))
+        << host->CloseReason() << " / " << guest->CloseReason();
+}
+
+TEST(NetSession, FalscherCodeWirdAbgelehnt) {
+    auto host = NetSession::Host(0, LocalHello(), kLoopback);
+    std::string wrong = host->SessionCode();
+    wrong[0] = wrong[0] == 'A' ? 'B' : 'A';
+    auto guest = NetSession::Join(kLoopback, host->BoundPort(), LocalHello(), wrong);
+    ASSERT_TRUE(WaitFor([&] { return IsClosed(*guest); }, 2000));
+    EXPECT_EQ("Falscher Sitzungscode.", guest->CloseReason());
+    EXPECT_EQ(NetState::Connecting, host->State()); // ein Fehlversuch sperrt noch nicht
+
+    auto right = NetSession::Join(kLoopback, host->BoundPort(), LocalHello(), host->SessionCode());
+    EXPECT_TRUE(WaitFor([&] { return IsConnected(*host) && IsConnected(*right); }, 2000))
+        << host->CloseReason() << " / " << right->CloseReason();
+}
+
+TEST(NetSession, NachFuenfFehlversuchenNimmtDerHostKeineMehrAn) {
+    auto host = NetSession::Host(0, LocalHello(), kLoopback);
+    for (int i = 0; i < 5; ++i)
+    {
+        auto guest = NetSession::Join(kLoopback, host->BoundPort(), LocalHello(), "WRONG234");
+        ASSERT_TRUE(WaitFor([&] { return IsClosed(*guest); }, 2000)) << i;
+        EXPECT_EQ(i < 4 ? "Falscher Sitzungscode." : Netplay::RejectText(Netplay::RejectReason::Locked), guest->CloseReason()) << i;
+    }
+    ASSERT_TRUE(WaitFor([&] { return IsClosed(*host); }, 2000));
+    EXPECT_EQ("Zu viele falsche Sitzungscodes \xe2\x80\x93 der Host nimmt in diesem Lauf keine Mitspieler mehr an.", host->CloseReason());
+
+    auto right = NetSession::Join(kLoopback, host->BoundPort(), LocalHello(), host->SessionCode(), 1000);
+    ASSERT_TRUE(WaitFor([&] { return IsClosed(*right); }, 3000));
+    EXPECT_NE(NetState::Connected, right->State());
+}
+
+// Eine nachgebaute Gegenstelle zeichnet alles auf, was der Gast schickt: der Code
+// steht in keinem Paket, und die Antwort ist HMAC-SHA256(Code, Nonce).
+TEST(NetSession, CodeGehtNichtImKlartextUeberDieLeitung) {
+    ASSERT_EQ(0, enet_initialize());
+    ENetHost* fake = RawHost(kLoopback, 1);
+    ASSERT_NE(nullptr, fake);
+    ENetAddress bound{};
+    ASSERT_EQ(0, enet_socket_get_address(fake->socket, &bound));
+
+    const std::string code = "QWER5678";
+    auto guest = NetSession::Join(kLoopback, bound.port, LocalHello(), code);
+
+    Netplay::Challenge challenge{};
+    for (size_t i = 0; i < challenge.nonce.size(); ++i)
+    {
+        challenge.nonce[i] = static_cast<u8>(0xC0 + i);
+    }
+    std::vector<std::vector<u8>> received;
+    std::optional<Netplay::AuthMsg> auth;
+    ServiceUntil(
+        fake,
+        [&](const ENetEvent& e)
+        {
+            if (e.type != ENET_EVENT_TYPE_RECEIVE)
+            {
+                return;
+            }
+            received.emplace_back(e.packet->data, e.packet->data + e.packet->dataLength);
+            Netplay::Message m;
+            if (!Netplay::Decode(e.packet->data, e.packet->dataLength, m))
+            {
+                return;
+            }
+            if (std::holds_alternative<Netplay::Hello>(m))
+            {
+                SendBytes(e.peer, Netplay::Encode(challenge));
+            }
+            else if (const auto* a = std::get_if<Netplay::AuthMsg>(&m))
+            {
+                auth = *a;
+            }
+        },
+        [&] { return auth.has_value(); },
+        2000);
+
+    ASSERT_TRUE(auth.has_value());
+    Netplay::Mac expected{};
+    ASSERT_TRUE(Netplay::HmacSha256(reinterpret_cast<const u8*>(code.data()), code.size(), challenge.nonce.data(), challenge.nonce.size(), expected));
+    EXPECT_EQ(Hex(expected), Hex(auth->mac));
+    for (const auto& packet : received)
+    {
+        EXPECT_EQ(packet.end(), std::search(packet.begin(), packet.end(), code.begin(), code.end()));
+    }
+    EXPECT_EQ(NetState::Connecting, guest->State()); // ohne Welcome kein Connected
+
+    guest.reset();
+    enet_host_destroy(fake);
+    enet_deinitialize();
+}
+
+TEST(NetSession, AltePruefsummeUndDesyncNachStartSessionWerdenVerworfen) {
+    Pair p = Connect();
+    ASSERT_TRUE(IsConnected(*p.guest));
+    Netplay::StartSession s{};
+    s.inputDelay = 3;
+    s.checksumInterval = 30;
+    p.host->Send(s); // Host beginnt Sitzung 1.
+    // Der Gast hat die StartSession noch nicht abgeholt: beides gehoert zur alten Sitzung.
+    p.guest->Send(Netplay::ChecksumMsg{30, 0xDEAD, 0});
+    p.guest->Send(Netplay::DesyncMsg{30, 0});
+    ASSERT_TRUE(WaitForMsg<Netplay::StartSession>(*p.guest, 2000).has_value());
+    p.guest->Send(Netplay::ChecksumMsg{30, 0xBEEF, 0}); // Die Sitzungsnummer setzt NetSession.
+
+    std::vector<Netplay::Message> got;
+    WaitFor(
+        [&]
+        {
+            Netplay::Message m;
+            while (p.host->Poll(m))
+            {
+                got.push_back(m);
+            }
+            return !got.empty();
+        },
+        2000);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    Netplay::Message m;
+    while (p.host->Poll(m))
+    {
+        got.push_back(m);
+    }
+    ASSERT_EQ(1u, got.size());
+    ASSERT_TRUE(std::holds_alternative<Netplay::ChecksumMsg>(got[0]));
+    EXPECT_EQ(0xBEEFu, std::get<Netplay::ChecksumMsg>(got[0]).hash);
+    EXPECT_TRUE(IsConnected(*p.host));
+}
+
+// Ein Peer ohne Handshake fliegt nach kurzer Frist, nicht erst nach 5 s.
+TEST(NetSession, SchweigenderPeerFliegtNachKurzerFrist) {
+    auto host = NetSession::Host(0, LocalHello(), kLoopback);
+    ASSERT_EQ(0, enet_initialize());
+    ENetHost* raw = RawHost(kOtherLoopback, 1);
+    ASSERT_NE(nullptr, raw);
+    ENetAddress to{};
+    enet_address_set_host_ip(&to, kLoopback);
+    to.port = host->BoundPort();
+    ASSERT_NE(nullptr, enet_host_connect(raw, &to, 1, 0));
+    bool connected = false;
+    bool dropped = false;
+    Clock::time_point connectedAt{};
+    ServiceUntil(
+        raw,
+        [&](const ENetEvent& e)
+        {
+            if (e.type == ENET_EVENT_TYPE_CONNECT)
+            {
+                connected = true;
+                connectedAt = Clock::now();
+            }
+            dropped |= e.type == ENET_EVENT_TYPE_DISCONNECT;
+        },
+        [&] { return dropped; },
+        6000);
+    ASSERT_TRUE(connected);
+    ASSERT_TRUE(dropped);
+    EXPECT_LT(Clock::now() - connectedAt, std::chrono::milliseconds(4000));
+    enet_host_destroy(raw);
+    enet_deinitialize();
+}
+
+// Von einer Adresse nimmt der Host hoechstens zwei Peers an; der Gast von einer anderen kommt durch.
+TEST(NetSession, EineAdresseBelegtNichtAllePlaetze) {
+    auto host = NetSession::Host(0, LocalHello(), kLoopback);
+    ASSERT_EQ(0, enet_initialize());
+    ENetHost* raw = RawHost(kOtherLoopback, 8);
+    ASSERT_NE(nullptr, raw);
+    ENetAddress to{};
+    enet_address_set_host_ip(&to, kLoopback);
+    to.port = host->BoundPort();
+    for (int i = 0; i < 8; ++i)
+    {
+        ASSERT_NE(nullptr, enet_host_connect(raw, &to, 1, 0));
+    }
+    int connects = 0;
+    ServiceUntil(
+        raw, [&](const ENetEvent& e) { connects += e.type == ENET_EVENT_TYPE_CONNECT; }, [] { return false; }, 1000);
+    EXPECT_EQ(2, connects);
+
+    auto guest = NetSession::Join(kLoopback, host->BoundPort(), LocalHello(), host->SessionCode());
+    EXPECT_TRUE(WaitFor([&] { return IsConnected(*host) && IsConnected(*guest); }, 2000))
+        << host->CloseReason() << " / " << guest->CloseReason();
+    enet_host_destroy(raw);
+    enet_deinitialize();
+}
+
+namespace {
+
+// Roher Server und Client fuer die ENet-Haertung (COOP-Abweichung in peer.c).
+struct RawPair
+{
+    ENetHost* server = nullptr;
+    ENetHost* client = nullptr;
+    ENetPeer* toServer = nullptr;
+    ENetPeer* serverPeer = nullptr;
+};
+
+RawPair RawConnect()
+{
+    RawPair r;
+    r.server = RawHost(kLoopback, 1);
+    r.client = RawHost(nullptr, 1);
+    ENetAddress bound{};
+    enet_socket_get_address(r.server->socket, &bound);
+    ENetAddress to{};
+    enet_address_set_host_ip(&to, kLoopback);
+    to.port = bound.port;
+    r.toServer = enet_host_connect(r.client, &to, 1, 0);
+    bool clientUp = false;
+    for (int i = 0; i < 400 && !(clientUp && r.serverPeer); ++i)
+    {
+        ENetEvent e;
+        while (enet_host_service(r.server, &e, 2) > 0)
+        {
+            if (e.type == ENET_EVENT_TYPE_CONNECT)
+            {
+                r.serverPeer = e.peer;
+            }
+        }
+        while (enet_host_service(r.client, &e, 2) > 0)
+        {
+            clientUp |= e.type == ENET_EVENT_TYPE_CONNECT;
+        }
+    }
+    return r;
+}
+
+} // namespace
+
+TEST(EnetHaertung, NurZuverlaessigePaketeKommenAn) {
+    ASSERT_EQ(0, enet_initialize());
+    RawPair r = RawConnect();
+    ASSERT_NE(nullptr, r.serverPeer);
+    for (int i = 0; i < 10; ++i)
+    {
+        SendBytes(r.toServer, {1, 2, 3}, 0);
+        SendBytes(r.toServer, {4, 5, 6}, ENET_PACKET_FLAG_UNSEQUENCED);
+    }
+    SendBytes(r.toServer, {7, 8, 9});
+    enet_host_flush(r.client);
+    std::vector<u8> firstBytes;
+    const auto deadline = Clock::now() + std::chrono::milliseconds(500);
+    while (Clock::now() < deadline)
+    {
+        ENetEvent e;
+        while (enet_host_service(r.server, &e, 2) > 0)
+        {
+            if (e.type == ENET_EVENT_TYPE_RECEIVE)
+            {
+                firstBytes.push_back(e.packet->data[0]);
+                enet_packet_destroy(e.packet);
+            }
+        }
+        while (enet_host_service(r.client, &e, 2) > 0) {}
+    }
+    EXPECT_EQ(std::vector<u8>{7}, firstBytes);
+    enet_host_destroy(r.client);
+    enet_host_destroy(r.server);
+    enet_deinitialize();
+}
+
+namespace {
+
+struct EmptyBurst
+{
+    int received = 0;
+    size_t maxWaiting = 0;
+    size_t waitingAtEnd = 0;
+};
+
+// Schickt count leere zuverlaessige Pakete und bedient beide Seiten, bis alle da sind oder ms vergehen.
+EmptyBurst SendEmptyBurst(size_t maximumWaitingData, int count, int ms)
+{
+    EmptyBurst b;
+    RawPair r = RawConnect();
+    if (!r.serverPeer)
+    {
+        return b;
+    }
+    r.server->maximumWaitingData = maximumWaitingData;
+    for (int i = 0; i < count; ++i)
+    {
+        SendBytes(r.toServer, {});
+    }
+    const auto deadline = Clock::now() + std::chrono::milliseconds(ms);
+    while (b.received < count && Clock::now() < deadline)
+    {
+        ENetEvent e;
+        while (enet_host_service(r.server, &e, 1) > 0)
+        {
+            b.maxWaiting = (std::max)(b.maxWaiting, r.serverPeer->totalWaitingData);
+            if (e.type == ENET_EVENT_TYPE_RECEIVE)
+            {
+                ++b.received;
+                enet_packet_destroy(e.packet);
+            }
+        }
+        while (enet_host_service(r.client, &e, 1) > 0) {}
+    }
+    b.waitingAtEnd = r.serverPeer->totalWaitingData;
+    enet_host_destroy(r.client);
+    enet_host_destroy(r.server);
+    return b;
+}
+
+} // namespace
+
+// Leere Pakete belegen den Wartepuffer mit ihrem Verwaltungsaufwand; ohne die
+// Abweichung bliebe totalWaitingData bei 0 und maximumWaitingData griffe nie.
+TEST(EnetHaertung, LeerePaketeZaehlenImWartepuffer) {
+    ASSERT_EQ(0, enet_initialize());
+    const EmptyBurst b = SendEmptyBurst(1024 * 1024, 300, 5000);
+    EXPECT_EQ(300, b.received);
+    EXPECT_GT(b.maxWaiting, 0u);
+    EXPECT_EQ(0u, b.waitingAtEnd); // Zu- und Abschlag passen zusammen
+    enet_deinitialize();
+}
+
+TEST(EnetHaertung, WartepufferGrenzeGiltAuchFuerLeerePakete) {
+    ASSERT_EQ(0, enet_initialize());
+    const EmptyBurst b = SendEmptyBurst(1024, 300, 1000);
+    EXPECT_GT(b.received, 0); // die Grenze drosselt, die Verbindung bleibt
+    EXPECT_GT(b.maxWaiting, 0u);
+    EXPECT_LT(b.maxWaiting, 1024u + 512u);
     enet_deinitialize();
 }
 

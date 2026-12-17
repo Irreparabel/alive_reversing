@@ -67,7 +67,7 @@ export(TARGETS googletest FILE googletest.cmake)
 set_property(TARGET googletest PROPERTY FOLDER "3rdParty")
 
 # COOP: ENet 1.3.18 (siehe enet/VERSION), Dateien aus github.com/lsalzman/enet,
-# bis auf eine Pruefzeile in protocol.c (in enet/VERSION vermerkt). Baut wie die uebrigen 3rdParty-Ziele ohne
+# bis auf die Abweichungen in protocol.c und peer.c (in enet/VERSION vermerkt). Baut wie die uebrigen 3rdParty-Ziele ohne
 # project_warnings.
 add_library(enet STATIC
     enet/callbacks.c

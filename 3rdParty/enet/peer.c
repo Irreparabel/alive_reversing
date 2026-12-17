@@ -6,6 +6,10 @@
 #define ENET_BUILDING_LIB 1
 #include "enet/enet.h"
 
+/* COOP: Verwaltungsaufwand je wartendem Paket. Er zaehlt in totalWaitingData mit,
+   damit auch leere Pakete gegen maximumWaitingData laufen (Security-Review cf6fac8b6). */
+#define ENET_COOP_WAITING_OVERHEAD (sizeof (ENetIncomingCommand) + sizeof (ENetPacket))
+
 /** @defgroup peer ENet peer functions 
     @{
 */
@@ -249,7 +253,7 @@ enet_peer_receive (ENetPeer * peer, enet_uint8 * channelID)
 
    enet_free (incomingCommand);
 
-   peer -> totalWaitingData -= packet -> dataLength;
+   peer -> totalWaitingData -= packet -> dataLength + ENET_COOP_WAITING_OVERHEAD; /* COOP: siehe oben */
 
    return packet;
 }
@@ -858,6 +862,19 @@ enet_peer_queue_incoming_command (ENetPeer * peer, const ENetProtocol * command,
     if (peer -> state == ENET_PEER_STATE_DISCONNECT_LATER)
       goto discardCommand;
 
+    /* COOP: Der Netzwerk-Coop sendet nur zuverlaessig. Unzuverlaessige und
+       unsequenzierte Pakete werden verworfen, bevor sie Speicher belegen. */
+    switch (command -> header.command & ENET_PROTOCOL_COMMAND_MASK)
+    {
+    case ENET_PROTOCOL_COMMAND_SEND_UNRELIABLE:
+    case ENET_PROTOCOL_COMMAND_SEND_UNRELIABLE_FRAGMENT:
+    case ENET_PROTOCOL_COMMAND_SEND_UNSEQUENCED:
+       goto discardCommand;
+
+    default:
+       break;
+    }
+
     if ((command -> header.command & ENET_PROTOCOL_COMMAND_MASK) != ENET_PROTOCOL_COMMAND_SEND_UNSEQUENCED)
     {
         reliableSequenceNumber = command -> header.reliableSequenceNumber;
@@ -989,7 +1006,7 @@ enet_peer_queue_incoming_command (ENetPeer * peer, const ENetProtocol * command,
     {
        ++ packet -> referenceCount;
       
-       peer -> totalWaitingData += packet -> dataLength;
+       peer -> totalWaitingData += packet -> dataLength + ENET_COOP_WAITING_OVERHEAD; /* COOP: siehe oben */
     }
 
     enet_list_insert (enet_list_next (currentCommand), incomingCommand);

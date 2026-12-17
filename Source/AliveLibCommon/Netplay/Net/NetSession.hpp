@@ -29,11 +29,19 @@ public:
     // Bindet an bindAddr (numerische IPv4, nullptr: alle Adressen) und wartet auf einen Gast.
     // Port 0 waehlt einen freien Port, siehe BoundPort(). Liefert nie nullptr;
     // schlaegt das Binden fehl, ist die Sitzung sofort Closed.
+    //
+    // Handshake: Hello pruefen, Challenge mit Nonce, Auth = HMAC-SHA256(Code, Nonce)
+    // pruefen (Konstantzeit), erst dann Welcome. Falscher Code: Reject Code; nach
+    // 5 Fehlversuchen Reject Locked, und die Sitzung ist Closed, falls noch kein
+    // Gast verbunden ist. Wer den Handshake nicht in 3 s abschliesst, fliegt.
+    // Je Absenderadresse nimmt ENet hoechstens 2 Peers an.
     static std::unique_ptr<NetSession> Host(u16 port, const Hello& local, const char* bindAddr = nullptr);
 
-    // Verbindet zum Host. Ohne Welcome oder Reject nach connectTimeoutMs ist die
-    // Sitzung Closed mit "Keine Verbindung zu <host>:<port>.". Liefert nie nullptr.
-    static std::unique_ptr<NetSession> Join(const std::string& host, u16 port, const Hello& local, u32 connectTimeoutMs = 5000);
+    // Verbindet zum Host und beweist den Sitzungscode (Gross-/Kleinschreibung,
+    // Leerzeichen und Bindestriche egal). Ohne Welcome oder Reject nach
+    // connectTimeoutMs ist die Sitzung Closed mit "Keine Verbindung zu <host>:<port>.".
+    // Liefert nie nullptr.
+    static std::unique_ptr<NetSession> Join(const std::string& host, u16 port, const Hello& local, const std::string& code, u32 connectTimeoutMs = 5000);
 
     // Ohne vorheriges Close wird die Verbindung stumm abgebrochen (enet_peer_reset);
     // die Gegenstelle erkennt das erst am Zeitlimit. Nach Close stellt der
@@ -51,14 +59,18 @@ public:
     // Der tatsaechlich gebundene Port des Hosts; 0 beim Gast oder wenn das Binden fehlschlug.
     u16 BoundPort() const;
 
-    // Nur im Zustand Connected; sonst verworfen. Ein InputMsg bekommt hier die
-    // aktuelle Sitzungsnummer; der Host beginnt mit jedem gesendeten
-    // StartSession eine neue Sitzung.
+    // Host: der Sitzungscode dieses Laufs (8 Zeichen aus kSessionCodeAlphabet), fuer
+    // Fenstertitel und Log. Leer beim Gast oder wenn der Zufall fehlte.
+    const std::string& SessionCode() const;
+
+    // Nur im Zustand Connected; sonst verworfen. InputMsg, ChecksumMsg und
+    // DesyncMsg bekommen hier die aktuelle Sitzungsnummer; der Host beginnt mit
+    // jedem gesendeten StartSession eine neue Sitzung.
     void Send(const Message& m);
 
     // Nicht blockierend. Liefert Nachrichten auch nach Closed noch aus, bis die
-    // Warteschlange leer ist. Hello, Welcome und Reject erledigt der Thread selbst.
-    // Ein InputMsg einer anderen Sitzung wird verworfen; der Gast beginnt die neue
+    // Warteschlange leer ist. Hello, Challenge, Auth, Welcome und Reject erledigt der Thread selbst.
+    // InputMsg, ChecksumMsg und DesyncMsg einer anderen Sitzung werden verworfen; der Gast beginnt die neue
     // Sitzung mit dem Abholen des StartSession.
     bool Poll(Message& out);
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <type_traits>
 #include <variant>
@@ -12,7 +13,7 @@
 namespace Netplay {
 
 constexpr u32 kMagic = 0x43454241; // "ABEC"
-constexpr u16 kProtocolVersion = 1;
+constexpr u16 kProtocolVersion = 2; // 2: Sitzungscode (Challenge/Auth), Sitzungsnummer in Checksum/Desync
 
 enum class MsgType : u8
 {
@@ -23,7 +24,9 @@ enum class MsgType : u8
     Input,
     Checksum,
     Desync,
-    Bye
+    Bye,
+    Challenge, // Host -> Gast nach passendem Hello
+    Auth       // Gast -> Host: HMAC-SHA256(Sitzungscode, Nonce)
 };
 
 enum class RejectReason : u8
@@ -32,7 +35,9 @@ enum class RejectReason : u8
     Protocol,
     Build,
     Data,
-    Busy
+    Busy,
+    Code,  // falscher Sitzungscode
+    Locked // zu viele Fehlversuche, der Host nimmt in diesem Lauf niemanden mehr an
 };
 
 struct Hello
@@ -75,11 +80,13 @@ struct ChecksumMsg
 {
     u32 simFrame;
     u64 hash;
+    u8 session; // setzt NetSession, wie bei InputMsg
 };
 
 struct DesyncMsg
 {
     u32 simFrame;
+    u8 session; // setzt NetSession, wie bei InputMsg
 };
 
 struct Bye
@@ -87,8 +94,21 @@ struct Bye
     u8 reason;
 };
 
+constexpr size_t kNonceSize = 32;
+constexpr size_t kMacSize = 32;
+
+struct Challenge
+{
+    std::array<u8, kNonceSize> nonce; // aus dem Betriebssystem-Zufall, je Verbindungsversuch neu
+};
+
+struct AuthMsg
+{
+    std::array<u8, kMacSize> mac; // HMAC-SHA256(Sitzungscode, nonce); der Code selbst geht nie ueber die Leitung
+};
+
 // Reihenfolge wie MsgType.
-using Message = std::variant<Hello, Welcome, Reject, StartSession, InputMsg, ChecksumMsg, DesyncMsg, Bye>;
+using Message = std::variant<Hello, Welcome, Reject, StartSession, InputMsg, ChecksumMsg, DesyncMsg, Bye, Challenge, AuthMsg>;
 
 namespace Detail {
 
@@ -202,10 +222,26 @@ inline std::vector<u8> Encode(const Message& m)
             {
                 w.Put(msg.simFrame);
                 w.Put(msg.hash);
+                w.Put(msg.session);
             }
             else if constexpr (std::is_same_v<T, DesyncMsg>)
             {
                 w.Put(msg.simFrame);
+                w.Put(msg.session);
+            }
+            else if constexpr (std::is_same_v<T, Challenge>)
+            {
+                for (const u8 value : msg.nonce)
+                {
+                    w.Put(value);
+                }
+            }
+            else if constexpr (std::is_same_v<T, AuthMsg>)
+            {
+                for (const u8 value : msg.mac)
+                {
+                    w.Put(value);
+                }
             }
             else
             {
@@ -286,6 +322,7 @@ inline bool Decode(const u8* data, size_t len, Message& out)
             ChecksumMsg msg{};
             r.Get(msg.simFrame);
             r.Get(msg.hash);
+            r.Get(msg.session);
             result = msg;
             break;
         }
@@ -293,6 +330,7 @@ inline bool Decode(const u8* data, size_t len, Message& out)
         {
             DesyncMsg msg{};
             r.Get(msg.simFrame);
+            r.Get(msg.session);
             result = msg;
             break;
         }
@@ -300,6 +338,26 @@ inline bool Decode(const u8* data, size_t len, Message& out)
         {
             Bye msg{};
             r.Get(msg.reason);
+            result = msg;
+            break;
+        }
+        case MsgType::Challenge:
+        {
+            Challenge msg{};
+            for (u8& value : msg.nonce)
+            {
+                r.Get(value);
+            }
+            result = msg;
+            break;
+        }
+        case MsgType::Auth:
+        {
+            AuthMsg msg{};
+            for (u8& value : msg.mac)
+            {
+                r.Get(value);
+            }
             result = msg;
             break;
         }
