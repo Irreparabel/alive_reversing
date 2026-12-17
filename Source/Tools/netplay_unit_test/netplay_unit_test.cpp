@@ -15,6 +15,7 @@
 #include "Netplay/InputSourceCache.hpp"
 #include "Netplay/MudokonOwner.hpp"
 #include "Netplay/NearestHero.hpp"
+#include "Netplay/Protocol.hpp"
 #include "Netplay/PullAlong.hpp"
 #include "Netplay/RespawnPlan.hpp"
 #include "Netplay/ScopedPlayerContext.hpp"
@@ -677,4 +678,121 @@ TEST(ScreenChangeFollow, ShrykullBildwechselVerwandeltNurEinenNochVerwandeltenAb
     EXPECT_FALSE(CoopShrykullMustRevert(false, false, false));
     EXPECT_FALSE(CoopShrykullMustRevert(true, false, false));
     EXPECT_FALSE(CoopShrykullMustRevert(true, true, true));
+}
+
+TEST(Protocol, HelloRundreise) {
+    Netplay::Hello h{Netplay::kMagic, Netplay::kProtocolVersion, 0x1122334455667788ull, 0xA1B2C3D4E5F60718ull};
+    auto bytes = Netplay::Encode(h);
+    EXPECT_EQ(1u + 4u + 2u + 8u + 8u, bytes.size());
+    EXPECT_EQ(0x41, bytes[1]); // Little-Endian
+    Netplay::Message m;
+    ASSERT_TRUE(Netplay::Decode(bytes.data(), bytes.size(), m));
+    EXPECT_EQ(0x1122334455667788ull, std::get<Netplay::Hello>(m).buildId);
+    EXPECT_EQ(Netplay::kMagic, std::get<Netplay::Hello>(m).magic);
+    EXPECT_EQ(Netplay::kProtocolVersion, std::get<Netplay::Hello>(m).protocolVersion);
+    EXPECT_EQ(0xA1B2C3D4E5F60718ull, std::get<Netplay::Hello>(m).dataHash);
+}
+
+static Netplay::StartSession BeispielStartSession()
+{
+    return {3, 30, 0x01020304u, {1, 37, 8, 0, 4}, 1, 0x0102, 2, 3, -5, -32768};
+}
+
+TEST(Protocol, StartSessionRundreiseMitNegativenKoordinaten) {
+    const Netplay::StartSession a = BeispielStartSession();
+    const auto bytes = Netplay::Encode(a);
+    EXPECT_EQ(1u + 1u + 2u + 4u + 5u + 1u + 3u * 2u + 2u * 2u, bytes.size());
+    Netplay::Message m;
+    ASSERT_TRUE(Netplay::Decode(bytes.data(), bytes.size(), m));
+    const auto& b = std::get<Netplay::StartSession>(m);
+    EXPECT_EQ(a.inputDelay, b.inputDelay);
+    EXPECT_EQ(a.checksumInterval, b.checksumInterval);
+    EXPECT_EQ(a.frameCount, b.frameCount);
+    EXPECT_EQ(0, std::memcmp(a.rng, b.rng, sizeof(a.rng)));
+    EXPECT_EQ(a.startInMap, b.startInMap);
+    EXPECT_EQ(a.level, b.level);
+    EXPECT_EQ(a.path, b.path);
+    EXPECT_EQ(a.camera, b.camera);
+    EXPECT_EQ(-5, b.xpos);
+    EXPECT_EQ(-32768, b.ypos);
+}
+
+TEST(Protocol, InputRundreiseVolleBreite) {
+    const auto bytes = Netplay::Encode(Netplay::InputMsg{0xFFFFFFFEu, 0x80000001u});
+    Netplay::Message m;
+    ASSERT_TRUE(Netplay::Decode(bytes.data(), bytes.size(), m));
+    EXPECT_EQ(0xFFFFFFFEu, std::get<Netplay::InputMsg>(m).frame);
+    EXPECT_EQ(0x80000001u, std::get<Netplay::InputMsg>(m).pad);
+}
+
+TEST(Protocol, UebrigeNachrichtenRundreise) {
+    Netplay::Message m;
+    auto bytes = Netplay::Encode(Netplay::Welcome{1});
+    ASSERT_TRUE(Netplay::Decode(bytes.data(), bytes.size(), m));
+    EXPECT_EQ(1, std::get<Netplay::Welcome>(m).guestSlot);
+
+    bytes = Netplay::Encode(Netplay::Reject{Netplay::RejectReason::Busy});
+    ASSERT_TRUE(Netplay::Decode(bytes.data(), bytes.size(), m));
+    EXPECT_EQ(Netplay::RejectReason::Busy, std::get<Netplay::Reject>(m).reason);
+
+    bytes = Netplay::Encode(Netplay::ChecksumMsg{90, 0x8877665544332211ull});
+    ASSERT_TRUE(Netplay::Decode(bytes.data(), bytes.size(), m));
+    EXPECT_EQ(90u, std::get<Netplay::ChecksumMsg>(m).simFrame);
+    EXPECT_EQ(0x8877665544332211ull, std::get<Netplay::ChecksumMsg>(m).hash);
+
+    bytes = Netplay::Encode(Netplay::DesyncMsg{120});
+    ASSERT_TRUE(Netplay::Decode(bytes.data(), bytes.size(), m));
+    EXPECT_EQ(120u, std::get<Netplay::DesyncMsg>(m).simFrame);
+
+    bytes = Netplay::Encode(Netplay::Bye{2});
+    ASSERT_TRUE(Netplay::Decode(bytes.data(), bytes.size(), m));
+    EXPECT_EQ(2, std::get<Netplay::Bye>(m).reason);
+}
+
+static std::vector<Netplay::Message> EineNachrichtJeTyp()
+{
+    return {Netplay::Hello{Netplay::kMagic, Netplay::kProtocolVersion, 1, 2},
+            Netplay::Welcome{1},
+            Netplay::Reject{Netplay::RejectReason::Data},
+            BeispielStartSession(),
+            Netplay::InputMsg{1, 2},
+            Netplay::ChecksumMsg{30, 3},
+            Netplay::DesyncMsg{30},
+            Netplay::Bye{0}};
+}
+
+TEST(Protocol, ErstesByteIstDerNachrichtentyp) {
+    u8 typ = 1;
+    for (const auto& msg : EineNachrichtJeTyp()) {
+        EXPECT_EQ(typ++, Netplay::Encode(msg)[0]);
+    }
+}
+
+TEST(Protocol, AbgeschnittenerPufferWirdAbgelehnt) {
+    for (const auto& msg : EineNachrichtJeTyp()) {
+        const auto bytes = Netplay::Encode(msg);
+        for (size_t len = 0; len < bytes.size(); ++len) {
+            Netplay::Message m = Netplay::Bye{42};
+            EXPECT_FALSE(Netplay::Decode(bytes.data(), len, m)) << int(bytes[0]) << " " << len;
+            EXPECT_EQ(42, std::get<Netplay::Bye>(m).reason); // Ausgabe bleibt unberuehrt
+        }
+    }
+}
+
+TEST(Protocol, UnbekannterTypWirdAbgelehnt) {
+    Netplay::Message m;
+    for (const u8 typ : {u8{0}, u8{9}, u8{255}}) {
+        const u8 bytes[2] = {typ, 0};
+        EXPECT_FALSE(Netplay::Decode(bytes, 1, m));
+        EXPECT_FALSE(Netplay::Decode(bytes, 2, m));
+    }
+}
+
+TEST(Protocol, UeberlangerPufferWirdAbgelehnt) {
+    for (const auto& msg : EineNachrichtJeTyp()) {
+        auto bytes = Netplay::Encode(msg);
+        bytes.push_back(0);
+        Netplay::Message m;
+        EXPECT_FALSE(Netplay::Decode(bytes.data(), bytes.size(), m)) << int(bytes[0]);
+    }
 }
