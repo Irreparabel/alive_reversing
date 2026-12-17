@@ -63,6 +63,10 @@ public:
     // Fenstertitel und Log. Leer beim Gast oder wenn der Zufall fehlte.
     const std::string& SessionCode() const;
 
+    // IPv4 der Gegenstelle als Text, fuer die Lobby. Leer, solange kein
+    // Mitspieler verbunden war; bleibt nach Closed erhalten.
+    std::string PeerAddress() const;
+
     // Nur im Zustand Connected; sonst verworfen. InputMsg, ChecksumMsg und
     // DesyncMsg bekommen hier die aktuelle Sitzungsnummer; der Host beginnt mit
     // jedem gesendeten StartSession eine neue Sitzung.

@@ -23,6 +23,7 @@
 #include "Netplay/InputSourceCache.hpp"
 #include "Netplay/Lockstep.hpp"
 #include "Netplay/MudokonOwner.hpp"
+#include "Netplay/NetplayArgs.hpp"
 #include "Netplay/NetplayInput.hpp"
 #include "Netplay/NearestHero.hpp"
 #include "Netplay/Protocol.hpp"
@@ -1415,4 +1416,204 @@ TEST(NetplayInput, SitzungsendeImTaktLiefertNull) {
     EXPECT_EQ(0u, in.Get(d, 0, ReadLocalForTest, &r));
     EXPECT_EQ(0u, in.Get(d, 1, ReadLocalForTest, &r));
     EXPECT_TRUE(in.SessionLost());
+}
+
+// --- Task 8: Kommandozeile und Sitzungsstart ---
+
+namespace {
+
+Netplay::NetplayArgs ParseOk(const char* cmd)
+{
+    Netplay::NetplayArgs a;
+    std::string err;
+    EXPECT_TRUE(Netplay::ParseNetplayArgs(cmd, a, err)) << cmd << ": " << err;
+    EXPECT_TRUE(err.empty());
+    return a;
+}
+
+std::string ParseErr(const char* cmd)
+{
+    Netplay::NetplayArgs a;
+    std::string err;
+    EXPECT_FALSE(Netplay::ParseNetplayArgs(cmd, a, err)) << cmd;
+    EXPECT_FALSE(err.empty()) << cmd;
+    return err;
+}
+
+} // namespace
+
+TEST(NetplayArgs, OhneSchalterIstNetplayAus) {
+    EXPECT_EQ(0, ParseOk("").role);
+    EXPECT_EQ(0, ParseOk("-record=x.rec -flush").role);
+    Netplay::NetplayArgs a;
+    std::string err;
+    EXPECT_TRUE(Netplay::ParseNetplayArgs(nullptr, a, err));
+    EXPECT_EQ(0, a.role);
+}
+
+TEST(NetplayArgs, JoinMitAdresseUndPort) {
+    const auto a = ParseOk("-join=10.0.0.2:7777 -code=ab23-cd45");
+    EXPECT_EQ(2, a.role);
+    EXPECT_EQ("10.0.0.2", a.host);
+    EXPECT_EQ(7777, a.port);
+    EXPECT_EQ("ab23-cd45", a.code);
+    EXPECT_FALSE(a.batch);
+}
+
+TEST(NetplayArgs, HostMitPortUndDelay) {
+    const auto a = ParseOk("-host=7777 -netdelay=5");
+    EXPECT_EQ(1, a.role);
+    EXPECT_EQ(7777, a.port);
+    EXPECT_EQ(5, a.delay);
+    EXPECT_EQ(30, a.checksumInterval);
+}
+
+TEST(NetplayArgs, Standardwerte) {
+    const auto a = ParseOk("-host=7777");
+    EXPECT_EQ(3, a.delay);
+    EXPECT_EQ(30, a.checksumInterval);
+    EXPECT_FALSE(a.batch);
+    EXPECT_EQ(0u, a.exitAfter);
+    EXPECT_EQ(0u, a.botSeed);
+    EXPECT_EQ(0u, a.botPauseAt);
+    EXPECT_EQ(0u, a.debugDesyncAt);
+}
+
+TEST(NetplayArgs, AlleSchalter) {
+    const auto a = ParseOk("-host=1234 -netdelay=10 -netchecksum=60 -netbatch -netexit_after=1800 -netbot=7 -netbot_pause_at=600 -netdebug_desync_at=300");
+    EXPECT_EQ(1234, a.port);
+    EXPECT_EQ(10, a.delay);
+    EXPECT_EQ(60, a.checksumInterval);
+    EXPECT_TRUE(a.batch);
+    EXPECT_EQ(1800u, a.exitAfter);
+    EXPECT_EQ(7u, a.botSeed);
+    EXPECT_EQ(600u, a.botPauseAt);
+    EXPECT_EQ(300u, a.debugDesyncAt);
+}
+
+TEST(NetplayArgs, NetdelayAusserhalbDesBereichs) {
+    EXPECT_EQ("netdelay muss zwischen 1 und 10 liegen", ParseErr("-host=7777 -netdelay=0"));
+    EXPECT_EQ("netdelay muss zwischen 1 und 10 liegen", ParseErr("-host=7777 -netdelay=11"));
+    EXPECT_EQ("netdelay muss zwischen 1 und 10 liegen", ParseErr("-host=7777 -netdelay=x"));
+}
+
+TEST(NetplayArgs, NetchecksumNullIstFehler) {
+    ParseErr("-host=7777 -netchecksum=0");
+    ParseErr("-host=7777 -netchecksum=70000");
+}
+
+TEST(NetplayArgs, JoinOhnePortIstFehler) {
+    ParseErr("-join=foo");
+    ParseErr("-join=foo: -code=X");
+    ParseErr("-join=:7777 -code=X");
+    ParseErr("-join=1.2.3.4:0 -code=X");
+    ParseErr("-join=1.2.3.4:65536 -code=X");
+    ParseErr("-join=1.2.3.4:77a -code=X");
+}
+
+TEST(NetplayArgs, HostUndJoinZusammenIstFehler) {
+    ParseErr("-host=7777 -join=1.2.3.4:7777 -code=X");
+}
+
+TEST(NetplayArgs, HostOhneGueltigenPortIstFehler) {
+    ParseErr("-host=");
+    ParseErr("-host=0");
+    ParseErr("-host=99999");
+}
+
+TEST(NetplayArgs, JoinBrauchtSitzungscode) {
+    ParseErr("-join=1.2.3.4:7777");
+}
+
+TEST(NetplayArgs, NetplayNichtZusammenMitAufnahmeOderWiedergabe) {
+    ParseErr("-host=7777 -record=x.rec");
+    ParseErr("-join=1.2.3.4:7777 -code=X -play=x.rec");
+}
+
+TEST(NetplayArgs, NetSchalterOhneRolleSindFehler) {
+    // Ein vergessenes -host/-join soll nicht still ein Einzelspiel starten.
+    ParseErr("-netbatch");
+    ParseErr("-netdelay=3");
+}
+
+TEST(NetplayArgs, UnbekannteSchalterStoerenNicht) {
+    const auto a = ParseOk("-it_is_me_your_father -host=7777 -fastest");
+    EXPECT_EQ(1, a.role);
+}
+
+TEST(ApplyStartSession, UebernimmtDieWerteDesHosts) {
+    Netplay::StartSession s{};
+    s.startInMap = 1;
+    s.level = 3;
+    s.path = 4;
+    s.camera = 5;
+    s.xpos = -6;
+    s.ypos = 7;
+    Netplay::MenuStartFields f{false, 9, 9, 9, 9, 9};
+    Netplay::ApplyStartSession(s, f);
+    EXPECT_TRUE(f.startInMap);
+    EXPECT_EQ(3, f.level);
+    EXPECT_EQ(4, f.path);
+    EXPECT_EQ(5, f.camera);
+    EXPECT_EQ(-6, f.xpos);
+    EXPECT_EQ(7, f.ypos);
+}
+
+// Review Focus 4, Variante b: der Gast hatte Level-Select gewaehlt, der Host nicht.
+TEST(ApplyStartSession, VerwirftLevelSelectDesGastes) {
+    Netplay::StartSession s{};
+    s.startInMap = 0;
+    s.level = 1;
+    s.path = 15;
+    s.camera = 1;
+    s.xpos = 1378;
+    s.ypos = 83;
+    Netplay::MenuStartFields f{true, 8, 2, 3, 100, 200};
+    Netplay::ApplyStartSession(s, f);
+    EXPECT_FALSE(f.startInMap);
+    EXPECT_EQ(1, f.level);
+    EXPECT_EQ(15, f.path);
+    EXPECT_EQ(1, f.camera);
+    EXPECT_EQ(1378, f.xpos);
+    EXPECT_EQ(83, f.ypos);
+}
+
+TEST(NetplayLobby, Fenstertitel) {
+    EXPECT_EQ("[Host :7777 \xe2\x80\x93 warte auf Mitspieler] Code: AB23CD45", Netplay::LobbyTitleHostWaiting(7777, "AB23CD45"));
+    EXPECT_EQ("[Verbunden mit 127.0.0.1]", Netplay::LobbyTitleConnected("127.0.0.1"));
+    EXPECT_EQ("[Gast \xe2\x80\x93 verbinde mit 10.0.0.2:7777]", Netplay::LobbyTitleGuestConnecting("10.0.0.2", 7777));
+    EXPECT_EQ(std::string("Warte auf Mitspieler \xe2\x80\xa6"), Netplay::kTitleWaitingForPartner);
+}
+
+TEST(NetplayLobby, Zusammenfassung) {
+    EXPECT_EQ("NETPLAY-SUMMARY role=host simFrames=1800 ticks=1801 inputHash=00000000000000ff exit=0",
+              Netplay::SummaryLine(true, 1800, 1801, 0xff, 0));
+    EXPECT_EQ("NETPLAY-SUMMARY role=guest simFrames=0 ticks=0 inputHash=cbf29ce484222325 exit=4",
+              Netplay::SummaryLine(false, 0, 0, 0xcbf29ce484222325ull, 4));
+}
+
+TEST(NetplayLobby, StartSessionZeile) {
+    Netplay::StartSession s{};
+    s.inputDelay = 3;
+    s.checksumInterval = 30;
+    s.frameCount = 1234;
+    s.rng[0] = 1;
+    s.rng[1] = 2;
+    s.rng[2] = 3;
+    s.rng[3] = 4;
+    s.rng[4] = 5;
+    s.startInMap = 0;
+    s.level = 1;
+    s.path = 15;
+    s.camera = 1;
+    s.xpos = 1378;
+    s.ypos = 83;
+    EXPECT_EQ("NETPLAY-STARTSESSION role=guest delay=3 checksum=30 frameCount=1234 rng=1,2,3,4,5 startInMap=0 level=1 path=15 camera=1 x=1378 y=83",
+              Netplay::StartSessionLine(false, s));
+}
+
+// Fuer Task 8, Step 7: -netbatch startet automatisch, -netfmv laesst die FMVs trotzdem laufen.
+TEST(NetplayArgs, NetfmvLaesstFmvsImBatchLaufen) {
+    EXPECT_FALSE(ParseOk("-host=7777 -netbatch").showFmv);
+    EXPECT_TRUE(ParseOk("-host=7777 -netbatch -netfmv").showFmv);
 }

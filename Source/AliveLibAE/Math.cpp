@@ -37,6 +37,14 @@ EXPORT void AE_SetRndSeed(u8 v)
     sRandomSeed_5D1E10 = v;
 }
 
+#if NETPLAY_COOP
+// COOP: der Netzwerk-Host uebertraegt den Index in StartSession
+EXPORT u8 AE_GetRndSeed()
+{
+    return sRandomSeed_5D1E10;
+}
+#endif
+
 EXPORT u32 CC Math_FixedPoint_Multiply_496C50(s32 op1, s32 op2)
 {
     u32 op1a;   // ecx

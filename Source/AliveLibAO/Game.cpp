@@ -40,6 +40,7 @@
 #include "CoopState.hpp"
 #include "../AliveLibCommon/Netplay/ScopedPlayerContext.hpp"
 #include "../AliveLibCommon/Netplay/CoopPadSplit.hpp"
+#include "CoopNetplay.hpp"
 #endif
 
 namespace AO {
@@ -431,8 +432,9 @@ EXPORT void CC Game_Loop_437630()
     while (!gBaseGameObject_list_9F2DF0->Empty())
     {
 #if NETPLAY_COOP
-        // COOP: ohne registrierten Helden (Menue, Laden) liest Pad 0 Tastatur und Gamepad, sonst getrennt
-        gCoopSplitPads = Coop().mPlayers.Count() > 0;
+        // COOP: ohne registrierten Helden (Menue, Laden) liest Pad 0 Tastatur und Gamepad, sonst getrennt.
+        // Im Netzwerkspiel liest das lokale Geraet immer zusammen; das zweite Pad kommt vom Mitspieler.
+        gCoopSplitPads = Coop().mPlayers.Count() > 0 && !CoopNetplayActive();
 #endif
         GetGameAutoPlayer().SyncPoint(SyncPoints::MainLoopStart);
 
@@ -715,6 +717,18 @@ EXPORT void Game_Run_4373D0()
     gMap_507BA8.Init_443EE0(LevelIds::eMenu_0, 1, 10, CameraSwapEffects::eInstantChange_0, 0, 0);
 #endif
 
+#if NETPLAY_COOP
+    // COOP: im Netzwerkspiel weder DDCheat noch CheatController (Spec 5.3): Cheats wirken nur lokal
+    // und liessen beide Seiten auseinanderlaufen. FORCE_DDCHEAT hat den Modus vorher schon gesetzt.
+    if (CoopNetplayActive())
+    {
+        gDDCheatMode_508BF8 = 0;
+        pEventSystem_4FF954 = ao_new<GameSpeak>();
+        pEventSystem_4FF954->ctor_40F990();
+    }
+    else
+#endif
+    {
     DDCheat_Allocate_409560();
 
     pEventSystem_4FF954 = ao_new<GameSpeak>();
@@ -722,6 +736,7 @@ EXPORT void Game_Run_4373D0()
 
     pCheatController_4FF958 = ao_new<CheatController>();
     pCheatController_4FF958->ctor_40FBF0();
+    }
 
     Game_Init_LoadingIcon_445E30();
     Game_Loop_437630();
@@ -767,6 +782,10 @@ EXPORT void Game_Main_450050()
     BaseAliveGameObject_ForceLink();
 
     GetGameAutoPlayer().ParseCommandLine(Sys_GetCommandLine_48E920());
+#if NETPLAY_COOP
+    // COOP: -host= / -join= und die -net*-Schalter; haengt den Lockstep-Treiber an
+    CoopNetplayInit(Sys_GetCommandLine_48E920());
+#endif
 
     Main_ParseCommandLineArguments();
     Game_SetExitCallBack_48E040(Game_ExitGame_450730);

@@ -8,6 +8,10 @@ using FP = FixedPoint;
 void Math_ForceLink();
 
 EXPORT void AE_SetRndSeed(u8 v);
+#if NETPLAY_COOP
+// COOP: der Netzwerk-Host uebertraegt den Index in StartSession
+EXPORT u8 AE_GetRndSeed();
+#endif
 
 EXPORT u32 CC Math_FixedPoint_Multiply_496C50(s32 op1, s32 op2);
 EXPORT u32 CC Math_FixedPoint_Divide_496B70(s32 op1, s32 op2);

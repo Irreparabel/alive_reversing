@@ -137,6 +137,17 @@ struct NetSession::Impl
     bool mCloseWhileConnected = false; // dann geht noch ein Bye hinaus
     u8 mByeReason = 0;
     u8 mSession = 0;
+    std::string mPeerAddress;
+
+    // Unter mMutex aufrufen.
+    void RememberPeerLocked(const ENetPeer* peer)
+    {
+        char ip[64] = {};
+        if (peer && enet_address_get_host_ip(&peer->address, ip, sizeof(ip)) == 0)
+        {
+            mPeerAddress = ip;
+        }
+    }
 
     ~Impl()
     {
@@ -345,6 +356,7 @@ struct NetSession::Impl
             if (mState == NetState::Connecting && !mPartner)
             {
                 mState = NetState::Connected;
+                RememberPeerLocked(peer);
                 welcome = true;
             }
         }
@@ -397,6 +409,7 @@ struct NetSession::Impl
                 if (mState == NetState::Connecting)
                 {
                     mState = NetState::Connected;
+                    RememberPeerLocked(peer);
                 }
                 return;
             }
@@ -762,6 +775,12 @@ const std::string& NetSession::SessionCode() const
 {
     static const std::string kNone;
     return mImpl->mRole == Impl::Role::Host ? mImpl->mCode : kNone;
+}
+
+std::string NetSession::PeerAddress() const
+{
+    std::lock_guard<std::mutex> lock(mImpl->mMutex);
+    return mImpl->mPeerAddress;
 }
 
 void NetSession::Send(const Message& m)

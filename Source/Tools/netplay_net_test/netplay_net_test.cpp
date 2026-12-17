@@ -169,6 +169,9 @@ TEST(NetSession, HandshakeGelingt) {
     ASSERT_NE(nullptr, guest);
     EXPECT_TRUE(WaitFor([&] { return IsConnected(*host) && IsConnected(*guest); }, 2000))
         << host->CloseReason() << " / " << guest->CloseReason();
+    // Fuer die Lobby "[Verbunden mit <ip>]".
+    EXPECT_EQ("127.0.0.1", host->PeerAddress());
+    EXPECT_EQ("127.0.0.1", guest->PeerAddress());
 }
 
 TEST(NetSession, AndereExeWirdMitKlartextAbgelehnt) {

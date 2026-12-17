@@ -31,4 +31,6 @@ if (WIN32)
     target_link_libraries(netplay_net PRIVATE bcrypt)
 endif()
 
+# AliveLibAO linkt netplay_net im ON-Build und wird selbst exportiert.
+export(TARGETS netplay_net FILE netplay_net.cmake)
 set_property(TARGET netplay_net PROPERTY FOLDER "Netplay")

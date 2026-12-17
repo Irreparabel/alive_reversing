@@ -334,6 +334,12 @@ SET(AliveLibSrcAO
 
 add_library(AliveLibAO ${AliveLibSrcAO})
 
+# COOP: Netzwerk-Coop (Lobby, Sitzungsschranke, Lockstep-Treiber). Im OFF-Build bleibt er draussen.
+if (NETPLAY_COOP)
+    target_sources(AliveLibAO PRIVATE CoopNetplay.hpp CoopNetplay.cpp)
+    target_link_libraries(AliveLibAO netplay_net)
+endif()
+
 target_include_directories(AliveLibAO PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
     $<INSTALL_INTERFACE:include>

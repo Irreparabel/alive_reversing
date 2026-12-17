@@ -14,6 +14,9 @@
 #include "../AliveLibAE/Input.hpp"
 #include "Sound/SDLSoundBuffer.hpp"
 #include "GameAutoPlayer.hpp"
+#if NETPLAY_COOP
+#include "CoopNetplay.hpp" // COOP:
+#endif
 
 #define NO_WAVE
 #include "Sound/Sound.hpp"
@@ -390,7 +393,11 @@ void Movie::VUpdate_489EA0()
 {
     AE_IMPLEMENTED();
 
-    if (GetGameAutoPlayer().IsPlaying() || GetGameAutoPlayer().IsRecording())
+    if (GetGameAutoPlayer().IsPlaying() || GetGameAutoPlayer().IsRecording()
+#if NETPLAY_COOP
+        || CoopNetplaySkipFmv() // COOP: -netbatch ueberspringt FMVs; ohne den Schalter laufen sie lokal, der Partner wartet im Takt
+#endif
+    )
     {
         field_6_flags.Set(BaseGameObject::eDead_Bit3);
         return;

@@ -27,6 +27,7 @@
 #include "../AliveLibAE/Io.hpp"
 #if NETPLAY_COOP
 #include "CoopState.hpp" // COOP:
+#include "CoopNetplay.hpp" // COOP:
 #endif
 
 namespace AO {
@@ -1431,7 +1432,21 @@ EXPORT void Menu::MainScreen_Update_47AF60()
         bSmallerTimeout = gDemoPlay_507694;
     }
     const s32 idleMax = bSmallerTimeout != 0 ? 300 : 1500;
-    if (Input().IsAnyHeld(InputObject::PadIndex::First, (InputCommands::eThrowItem | InputCommands::eUnPause_OrConfirm | InputCommands::eDoAction | InputCommands::eCheatMode | InputCommands::eBack)) || field_1DC_idle_input_counter > idleMax)
+#if NETPLAY_COOP
+    // COOP: -netbatch waehlt "Neues Spiel", sobald der Mitspieler verbunden ist (statt Attract-Demo)
+    const bool bNetplayAutoStart = CoopNetplayAutoStartNewGame();
+    if (bNetplayAutoStart)
+    {
+        field_1DC_idle_input_counter = 0;
+        field_1E0_selected_index.mainmenu = MainMenuOptions::eBegin_1;
+        const AnimRecord& rec = AO::AnimRec(sMainScreenButtons_4D00B0[field_1E0_selected_index.raw].field_4_anim_id);
+        field_134_anim.Set_Animation_Data_402A40(rec.mFrameTableOffset, nullptr);
+    }
+    if (bNetplayAutoStart ||
+#else
+    if (
+#endif
+        Input().IsAnyHeld(InputObject::PadIndex::First, (InputCommands::eThrowItem | InputCommands::eUnPause_OrConfirm | InputCommands::eDoAction | InputCommands::eCheatMode | InputCommands::eBack)) || field_1DC_idle_input_counter > idleMax)
     {
         if (field_1DC_idle_input_counter <= idleMax)
         {
@@ -2145,6 +2160,28 @@ void Menu::NewGameStart_47B9C0()
     }
     else
     {
+#if NETPLAY_COOP
+        // COOP: Sitzungsschranke des Netzwerkspiels. Abe 1 steht schon, die Kamera noch nicht.
+        // Der Gast uebernimmt hier RNG-Indizes, gnFrameCount und die Startparameter des Hosts.
+        if (CoopNetplayActive())
+        {
+            Netplay::MenuStartFields startFields{
+                field_20C_bStartInSpecificMap != 0,
+                static_cast<u16>(field_20E_level),
+                static_cast<u16>(field_210_path),
+                static_cast<u16>(field_212_camera),
+                field_214_abe_xpos,
+                field_216_abe_ypos};
+            CoopNetplayBeginSession(startFields);
+            field_20C_bStartInSpecificMap = startFields.startInMap ? 1 : 0;
+            field_20E_level = static_cast<LevelIds>(startFields.level);
+            field_210_path = static_cast<s16>(startFields.path);
+            field_212_camera = static_cast<s16>(startFields.camera);
+            field_214_abe_xpos = startFields.xpos;
+            field_216_abe_ypos = startFields.ypos;
+        }
+#endif
+
         if (!pPauseMenu_5080E0)
         {
             pPauseMenu_5080E0 = ao_new<PauseMenu>();
@@ -3694,6 +3731,19 @@ void Menu::Load_Update_47D760()
 
     if (Input().IsAnyHeld(InputObject::PadIndex::First, (InputCommands::eThrowItem | InputCommands::eUnPause_OrConfirm | InputCommands::eDoAction)))
     {
+#if NETPLAY_COOP
+        // COOP: Laden ist im Netzwerkspiel gesperrt (offene Entscheidung 2). Zurueck ins Hauptmenue wie ohne
+        // Spielstaende, bevor LoadSave_Update_47DB40 einen Helden erzeugt; keine Sitzung, kein Takt.
+        if (CoopNetplayBlocksLoad())
+        {
+            CoopNetplayReportLoadBlocked();
+            field_230_bGoBack = 1;
+            field_1E8_pMenuTrans->StartTrans_436560(Layer::eLayer_FadeFlash_40, 1, 0, 16);
+            field_1CC_fn_update = &Menu::Load_BackToMainScreen_Update_47DA40;
+            field_202 = 0;
+            return;
+        }
+#endif
         if (sSaveIdx_9F2DD8)
         {
             field_230_bGoBack = 0;

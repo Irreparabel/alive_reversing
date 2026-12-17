@@ -1,0 +1,40 @@
+#pragma once
+
+#include "../AliveLibCommon/Netplay/NetplayArgs.hpp"
+
+// COOP: Netzwerk-Coop in AO: Kommandozeile, Lobby im Fenstertitel, Sitzungsschranke
+// und Lockstep-Treiber. Nur im Build mit NETPLAY_COOP gelinkt; jede Aufrufstelle
+// steht hinter #if NETPLAY_COOP.
+namespace AO {
+
+// Direkt nach GetGameAutoPlayer().ParseCommandLine (Game_Main_450050). Liest
+// -host=PORT / -join=IP:PORT -code=XXXXXXXX und die -net*-Schalter, baut die
+// Verbindung auf und haengt den Treiber an BaseGameAutoPlayer. Ohne Rolle: nichts.
+// Fehler (Schalter, Spieldaten, Port): Log, Messagebox ohne -netbatch, Exit 4.
+void CoopNetplayInit(const char* cmdLine);
+
+// Rolle gesetzt (Host oder Gast).
+bool CoopNetplayActive();
+
+// Eine Lockstep-Sitzung laeuft (zwischen Schranke und Quit ins Menue).
+bool CoopNetplayInSession();
+
+// -netbatch ohne -netfmv: FMVs ueberspringen.
+bool CoopNetplaySkipFmv();
+
+// Laden eines Spielstands ist im Netzwerkspiel gesperrt (offene Entscheidung 2).
+bool CoopNetplayBlocksLoad();
+
+// Meldet die Sperre in Log und Fenstertitel.
+void CoopNetplayReportLoadBlocked();
+
+// -netbatch: "Neues Spiel" im Hauptmenue automatisch waehlen, sobald verbunden.
+bool CoopNetplayAutoStartNewGame();
+
+// Sitzungsschranke in Menu::NewGameStart_47B9C0, nach dem Erzeugen von Abe 1 und
+// vor SetActiveCam_444660. Blockiert (mit Event-Pumpe) bis zum Sitzungsstart.
+// Host: sendet StartSession mit RNG-Indizes, gnFrameCount und fields.
+// Gast: uebernimmt die Werte des Hosts und ueberschreibt fields (ApplyStartSession).
+void CoopNetplayBeginSession(Netplay::MenuStartFields& fields);
+
+} // namespace AO
