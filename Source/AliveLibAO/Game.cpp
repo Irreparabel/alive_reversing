@@ -508,6 +508,17 @@ EXPORT void CC Game_Loop_437630()
                                 ScopedPlayerContext<Abe*, u16> coopContext(sActiveHero_507678, sCurrentControllerIndex_5076B8, pOwner, sCurrentControllerIndex_5076B8);
                                 pObjIter->VUpdate();
                             }
+                            else if ((pObjIter->field_4_typeId == Types::eSlig_88 || pObjIter->field_4_typeId == Types::eChimeLock_14) && CoopRiderSlot(pObjIter) >= 0)
+                            {
+                                // COOP: Ein besessener Slig liest Eingabe ueber Input() (Pad des aktiven Index) und fragt
+                                // sControlledCharacter_50767C == this. Ausserhalb eines Kontexts meint das Pad 0 und
+                                // den Global, also liesse sich der Slig von Abe 2 nicht steuern. Er laeuft daher im Kontext
+                                // des besitzenden Helden, wie ein Elum-Reiter. Dasselbe gilt fuer das Glockenschloss.
+                                const s32 possessorSlot = CoopRiderSlot(pObjIter);
+                                ScopedPlayerContext<Abe*, u16> coopContext(sActiveHero_507678, sCurrentControllerIndex_5076B8, Coop().mPlayers.HeroAt(static_cast<u32>(possessorSlot)), static_cast<u16>(Coop().mPlayers.PadIndexAt(static_cast<u32>(possessorSlot))));
+                                ScopedSlotValue<BaseAliveGameObject*> coopControlled(sControlledCharacter_50767C, CoopControlled(static_cast<u32>(possessorSlot)));
+                                pObjIter->VUpdate();
+                            }
                             else
                             {
                                 pObjIter->VUpdate();
