@@ -68,6 +68,7 @@ struct InputMsg
 {
     u32 frame;
     u32 pad;
+    u8 session; // setzt NetSession; trennt Nachzuegler einer frueheren Sitzung ab
 };
 
 struct ChecksumMsg
@@ -195,6 +196,7 @@ inline std::vector<u8> Encode(const Message& m)
             {
                 w.Put(msg.frame);
                 w.Put(msg.pad);
+                w.Put(msg.session);
             }
             else if constexpr (std::is_same_v<T, ChecksumMsg>)
             {
@@ -275,6 +277,7 @@ inline bool Decode(const u8* data, size_t len, Message& out)
             InputMsg msg{};
             r.Get(msg.frame);
             r.Get(msg.pad);
+            r.Get(msg.session);
             result = msg;
             break;
         }

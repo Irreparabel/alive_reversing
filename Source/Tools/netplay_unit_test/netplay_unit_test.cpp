@@ -728,11 +728,13 @@ TEST(Protocol, StartSessionRundreiseMitNegativenKoordinaten) {
 }
 
 TEST(Protocol, InputRundreiseVolleBreite) {
-    const auto bytes = Netplay::Encode(Netplay::InputMsg{0xFFFFFFFEu, 0x80000001u});
+    const auto bytes = Netplay::Encode(Netplay::InputMsg{0xFFFFFFFEu, 0x80000001u, 0xA5});
+    EXPECT_EQ(1u + 4u + 4u + 1u, bytes.size());
     Netplay::Message m;
     ASSERT_TRUE(Netplay::Decode(bytes.data(), bytes.size(), m));
     EXPECT_EQ(0xFFFFFFFEu, std::get<Netplay::InputMsg>(m).frame);
     EXPECT_EQ(0x80000001u, std::get<Netplay::InputMsg>(m).pad);
+    EXPECT_EQ(0xA5, std::get<Netplay::InputMsg>(m).session);
 }
 
 TEST(Protocol, UebrigeNachrichtenRundreise) {
@@ -765,7 +767,7 @@ static std::vector<Netplay::Message> EineNachrichtJeTyp()
             Netplay::Welcome{1},
             Netplay::Reject{Netplay::RejectReason::Data},
             BeispielStartSession(),
-            Netplay::InputMsg{1, 2},
+            Netplay::InputMsg{1, 2, 3},
             Netplay::ChecksumMsg{30, 3},
             Netplay::DesyncMsg{30},
             Netplay::Bye{0}};

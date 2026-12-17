@@ -1,0 +1,684 @@
+#include "NetSession.hpp"
+
+#include <atomic>
+#include <chrono>
+#include <deque>
+#include <mutex>
+#include <thread>
+#include <utility>
+#include <vector>
+
+#include "../Handshake.hpp"
+
+#include <enet/enet.h>
+
+// COOP: siehe NetSession.hpp.
+namespace Netplay {
+
+namespace {
+
+using Clock = std::chrono::steady_clock;
+
+constexpr enet_uint8 kChannel = 0;
+constexpr size_t kHostPeers = 4;             // Gast, ein zweiter (Busy) und Nachzuegler
+constexpr size_t kMaxPacketSize = 256;       // groesste Nachricht: StartSession, 27 Bytes
+constexpr size_t kMaxWaitingData = 16 * 1024; // je Peer, ENet-Puffer fuer ungeordnete Ankunft
+constexpr size_t kMaxIncoming = 8192;        // eigene Warteschlange bis zum naechsten Poll
+constexpr u32 kHelloTimeoutMs = 5000;        // so lange darf ein frischer Peer ohne Hello bleiben
+constexpr u32 kCloseFlushMs = 1000;          // so lange wartet der Destruktor nach Close auf die Zustellung
+
+const char* const kTextLost = "Verbindung zum Mitspieler verloren.";
+const char* const kTextBye = "Mitspieler hat die Sitzung beendet.";
+const char* const kTextInvalid = "Ung\xc3\xbcltige Daten vom Mitspieler.";
+
+// enet_initialize/enet_deinitialize fuer mehrere Sitzungen in einem Prozess.
+std::mutex gEnetInitMutex;
+u32 gEnetInitCount = 0;
+
+bool AcquireEnet()
+{
+    std::lock_guard<std::mutex> lock(gEnetInitMutex);
+    if (gEnetInitCount == 0 && enet_initialize() != 0)
+    {
+        return false;
+    }
+    ++gEnetInitCount;
+    return true;
+}
+
+void ReleaseEnet()
+{
+    std::lock_guard<std::mutex> lock(gEnetInitMutex);
+    if (gEnetInitCount > 0 && --gEnetInitCount == 0)
+    {
+        enet_deinitialize();
+    }
+}
+
+void SendRaw(ENetPeer* peer, const Message& m)
+{
+    const std::vector<u8> bytes = Encode(m);
+    ENetPacket* packet = enet_packet_create(bytes.data(), bytes.size(), ENET_PACKET_FLAG_RELIABLE);
+    if (packet && enet_peer_send(peer, kChannel, packet) != 0)
+    {
+        enet_packet_destroy(packet);
+    }
+}
+
+// Feldwerte, die Decode nicht prueft (Protocol.hpp). level/path/camera prueft
+// der Sitzungsstart in der Engine, die die gueltigen Bereiche kennt.
+bool ValidStartSession(const StartSession& s)
+{
+    return s.inputDelay >= 1 && s.inputDelay <= 10 && s.checksumInterval != 0 && s.startInMap <= 1;
+}
+
+} // namespace
+
+struct NetSession::Impl
+{
+    enum class Role
+    {
+        Host,
+        Guest
+    };
+
+    struct Pending
+    {
+        ENetPeer* peer;
+        Clock::time_point since;
+    };
+
+    Role mRole = Role::Host;
+    Hello mLocal{};
+    bool mEnetAcquired = false;
+    ENetHost* mHost = nullptr;
+    u16 mBoundPort = 0;
+
+    // Nur der Netzwerk-Thread (bzw. vor seinem Start der Erzeuger).
+    ENetPeer* mPartner = nullptr;
+    std::vector<Pending> mPending;
+    std::string mJoinHost;
+    u16 mJoinPort = 0;
+    Clock::time_point mConnectDeadline;
+    bool mByeSent = false;
+    bool mPartnerGone = false;
+
+    std::thread mThread;
+    std::atomic<bool> mStop{false};
+
+    mutable std::mutex mMutex;
+    // Unter mMutex:
+    NetState mState = NetState::Connecting;
+    std::string mReason;
+    std::deque<Message> mOut;
+    std::deque<Message> mIn;
+    bool mCloseRequested = false;
+    bool mCloseWhileConnected = false; // dann geht noch ein Bye hinaus
+    u8 mByeReason = 0;
+    u8 mSession = 0;
+
+    ~Impl()
+    {
+        if (mHost)
+        {
+            enet_host_destroy(mHost); // setzt alle Peers stumm zurueck
+        }
+        if (mEnetAcquired)
+        {
+            ReleaseEnet();
+        }
+    }
+
+    // Erster Grund gewinnt. Unter mMutex aufrufen.
+    void SetClosedLocked(const std::string& reason)
+    {
+        if (mState != NetState::Closed)
+        {
+            mState = NetState::Closed;
+            mReason = reason;
+        }
+    }
+
+    void Fail(const std::string& reason)
+    {
+        std::lock_guard<std::mutex> lock(mMutex);
+        SetClosedLocked(reason);
+    }
+
+    NetState StateNow() const
+    {
+        std::lock_guard<std::mutex> lock(mMutex);
+        return mState;
+    }
+
+    std::string ConnectFailText() const
+    {
+        return "Keine Verbindung zu " + mJoinHost + ":" + std::to_string(mJoinPort) + ".";
+    }
+
+    void LimitHost()
+    {
+        mHost->maximumPacketSize = kMaxPacketSize;
+        mHost->maximumWaitingData = kMaxWaitingData;
+    }
+
+    // Die Gegenstelle hat gegen das Protokoll verstossen: sofort trennen.
+    void Violation()
+    {
+        Fail(kTextInvalid);
+        if (mPartner)
+        {
+            enet_peer_disconnect_now(mPartner, 0);
+            mPartner = nullptr;
+        }
+    }
+
+    // Nachricht des Partners nach dem Handshake.
+    void OnPartnerMessage(const Message& m)
+    {
+        bool allowed = false;
+        if (std::holds_alternative<InputMsg>(m) || std::holds_alternative<ChecksumMsg>(m) || std::holds_alternative<DesyncMsg>(m) || std::holds_alternative<Bye>(m))
+        {
+            allowed = true;
+        }
+        else if (const auto* s = std::get_if<StartSession>(&m))
+        {
+            allowed = mRole == Role::Guest && ValidStartSession(*s);
+        }
+
+        if (!allowed)
+        {
+            Violation();
+            return;
+        }
+
+        std::lock_guard<std::mutex> lock(mMutex);
+        if (mIn.size() >= kMaxIncoming)
+        {
+            SetClosedLocked(kTextInvalid);
+            enet_peer_disconnect_now(mPartner, 0);
+            mPartner = nullptr;
+            return;
+        }
+        mIn.push_back(m);
+        if (std::holds_alternative<Bye>(m))
+        {
+            SetClosedLocked(kTextBye);
+        }
+    }
+
+    void HostOnReceive(ENetPeer* peer, const Message* m)
+    {
+        if (peer == mPartner)
+        {
+            if (!m)
+            {
+                Violation();
+                return;
+            }
+            OnPartnerMessage(*m);
+            return;
+        }
+
+        auto it = mPending.begin();
+        while (it != mPending.end() && it->peer != peer)
+        {
+            ++it;
+        }
+        if (it == mPending.end())
+        {
+            return; // abgelehnter Peer, der noch getrennt wird
+        }
+        mPending.erase(it);
+
+        const Hello* hello = m ? std::get_if<Hello>(m) : nullptr;
+        if (!hello)
+        {
+            enet_peer_disconnect_now(peer, 0);
+            return;
+        }
+
+        if (const auto reason = CheckHello(*hello, mLocal))
+        {
+            SendRaw(peer, Reject{*reason});
+            enet_peer_disconnect_later(peer, 0);
+            return;
+        }
+
+        bool welcome = false;
+        {
+            std::lock_guard<std::mutex> lock(mMutex);
+            if (mState == NetState::Connecting && !mPartner)
+            {
+                mState = NetState::Connected;
+                welcome = true;
+            }
+        }
+
+        if (!welcome)
+        {
+            SendRaw(peer, Reject{RejectReason::Busy});
+            enet_peer_disconnect_later(peer, 0);
+            return;
+        }
+
+        mPartner = peer;
+        SendRaw(peer, Welcome{1});
+    }
+
+    void GuestOnReceive(ENetPeer* peer, const Message* m)
+    {
+        if (peer != mPartner)
+        {
+            return;
+        }
+        if (!m)
+        {
+            Violation();
+            return;
+        }
+
+        if (StateNow() == NetState::Connecting)
+        {
+            if (const auto* w = std::get_if<Welcome>(m))
+            {
+                if (w->guestSlot != 1)
+                {
+                    Violation();
+                    return;
+                }
+                std::lock_guard<std::mutex> lock(mMutex);
+                if (mState == NetState::Connecting)
+                {
+                    mState = NetState::Connected;
+                }
+                return;
+            }
+            if (const auto* r = std::get_if<Reject>(m))
+            {
+                Fail(RejectText(r->reason));
+                enet_peer_disconnect(peer, 0);
+                mPartner = nullptr;
+                return;
+            }
+            Violation();
+            return;
+        }
+
+        OnPartnerMessage(*m);
+    }
+
+    void OnEvent(const ENetEvent& e)
+    {
+        switch (e.type)
+        {
+            case ENET_EVENT_TYPE_CONNECT:
+                enet_peer_timeout(e.peer, 0, 5000, 10000);
+                if (mRole == Role::Host)
+                {
+                    // Auch bei stehender Verbindung annehmen: ein zweiter Gast bekommt Busy.
+                    if (StateNow() == NetState::Closed)
+                    {
+                        enet_peer_disconnect_now(e.peer, 0);
+                        return;
+                    }
+                    mPending.push_back({e.peer, Clock::now()});
+                }
+                else if (e.peer == mPartner)
+                {
+                    SendRaw(e.peer, mLocal);
+                }
+                return;
+
+            case ENET_EVENT_TYPE_DISCONNECT:
+                if (e.peer == mPartner)
+                {
+                    mPartner = nullptr;
+                    mPartnerGone = true;
+                    const bool handshaken = mRole == Role::Host || StateNow() != NetState::Connecting;
+                    Fail(handshaken ? kTextLost : ConnectFailText());
+                }
+                for (auto it = mPending.begin(); it != mPending.end(); ++it)
+                {
+                    if (it->peer == e.peer)
+                    {
+                        mPending.erase(it);
+                        break;
+                    }
+                }
+                return;
+
+            case ENET_EVENT_TYPE_RECEIVE:
+            {
+                Message m;
+                const bool ok = e.channelID == kChannel && Decode(e.packet->data, e.packet->dataLength, m);
+                enet_packet_destroy(e.packet);
+                if (mRole == Role::Host)
+                {
+                    HostOnReceive(e.peer, ok ? &m : nullptr);
+                }
+                else
+                {
+                    GuestOnReceive(e.peer, ok ? &m : nullptr);
+                }
+                return;
+            }
+
+            default:
+                return;
+        }
+    }
+
+    // Gibt ausgehende Nachrichten an ENet; nach Close zuletzt das Bye.
+    void FlushOutgoing()
+    {
+        std::deque<Message> out;
+        bool sendBye = false;
+        u8 byeReason = 0;
+        {
+            std::lock_guard<std::mutex> lock(mMutex);
+            out.swap(mOut);
+            if (mCloseRequested && mCloseWhileConnected && !mByeSent)
+            {
+                sendBye = true;
+                byeReason = mByeReason;
+                mByeSent = true;
+            }
+        }
+
+        if (!mPartner)
+        {
+            return;
+        }
+        for (const Message& m : out)
+        {
+            SendRaw(mPartner, m);
+        }
+        if (sendBye)
+        {
+            SendRaw(mPartner, Bye{byeReason});
+            enet_peer_disconnect_later(mPartner, 0);
+        }
+    }
+
+    void CheckTimeouts()
+    {
+        const auto now = Clock::now();
+        if (mRole == Role::Guest && mPartner && StateNow() == NetState::Connecting && now >= mConnectDeadline)
+        {
+            Fail(ConnectFailText());
+            enet_peer_reset(mPartner);
+            mPartner = nullptr;
+        }
+
+        for (auto it = mPending.begin(); it != mPending.end();)
+        {
+            if (now - it->since >= std::chrono::milliseconds(kHelloTimeoutMs))
+            {
+                enet_peer_disconnect_now(it->peer, 0);
+                it = mPending.erase(it);
+            }
+            else
+            {
+                ++it;
+            }
+        }
+
+        // Nach eigenem Close niemanden mehr warten lassen; ohne Handshake auch den Partner nicht.
+        bool closeRequested = false;
+        bool closeWhileConnected = false;
+        {
+            std::lock_guard<std::mutex> lock(mMutex);
+            closeRequested = mCloseRequested;
+            closeWhileConnected = mCloseWhileConnected;
+        }
+        if (closeRequested)
+        {
+            for (const Pending& p : mPending)
+            {
+                enet_peer_disconnect_now(p.peer, 0);
+            }
+            mPending.clear();
+            if (mPartner && !closeWhileConnected)
+            {
+                enet_peer_disconnect_now(mPartner, 0);
+                mPartner = nullptr;
+            }
+        }
+    }
+
+    // Nach Close mit stehender Verbindung: erst Bye zustellen, dann aufhoeren.
+    bool StillFlushing() const
+    {
+        bool closeWhileConnected = false;
+        {
+            std::lock_guard<std::mutex> lock(mMutex);
+            closeWhileConnected = mCloseRequested && mCloseWhileConnected;
+        }
+        if (!closeWhileConnected || !mPartner || mPartnerGone)
+        {
+            return false;
+        }
+        return true; // Bye noch nicht gesendet oder die Trennung noch nicht bestaetigt
+    }
+
+    void Run()
+    {
+        if (mRole == Role::Guest)
+        {
+            ENetAddress to{};
+            if (enet_address_set_host(&to, mJoinHost.c_str()) != 0)
+            {
+                Fail(ConnectFailText());
+            }
+            else
+            {
+                to.port = mJoinPort;
+                mPartner = enet_host_connect(mHost, &to, 1, 0);
+                if (!mPartner)
+                {
+                    Fail(ConnectFailText());
+                }
+                else
+                {
+                    enet_peer_timeout(mPartner, 0, 5000, 10000);
+                }
+            }
+        }
+
+        Clock::time_point stopDeadline{};
+        bool stopping = false;
+        while (true)
+        {
+            if (mStop.load())
+            {
+                if (!stopping)
+                {
+                    stopping = true;
+                    stopDeadline = Clock::now() + std::chrono::milliseconds(kCloseFlushMs);
+                }
+                // Nach Close das Bye noch zustellen, sonst sofort aufhoeren.
+                if (!StillFlushing() || Clock::now() >= stopDeadline)
+                {
+                    break;
+                }
+            }
+
+            FlushOutgoing();
+            CheckTimeouts();
+
+            ENetEvent e;
+            int r = enet_host_service(mHost, &e, 2);
+            while (r > 0)
+            {
+                OnEvent(e);
+                r = enet_host_check_events(mHost, &e);
+            }
+            if (r < 0)
+            {
+                Fail(kTextLost);
+                break;
+            }
+        }
+    }
+};
+
+NetSession::NetSession(std::unique_ptr<Impl> impl)
+    : mImpl(std::move(impl))
+{
+}
+
+NetSession::~NetSession()
+{
+    mImpl->mStop = true;
+    if (mImpl->mThread.joinable())
+    {
+        mImpl->mThread.join();
+    }
+}
+
+std::unique_ptr<NetSession> NetSession::Host(u16 port, const Hello& local, const char* bindAddr)
+{
+    auto impl = std::make_unique<Impl>();
+    impl->mRole = Impl::Role::Host;
+    impl->mLocal = local;
+
+    impl->mEnetAcquired = AcquireEnet();
+    if (!impl->mEnetAcquired)
+    {
+        impl->Fail(kTextLost);
+        return std::unique_ptr<NetSession>(new NetSession(std::move(impl)));
+    }
+
+    ENetAddress address{};
+    address.host = ENET_HOST_ANY;
+    address.port = port;
+    if (bindAddr && enet_address_set_host_ip(&address, bindAddr) != 0)
+    {
+        impl->Fail(std::string("Adresse ") + bindAddr + " ist ung\xc3\xbcltig.");
+        return std::unique_ptr<NetSession>(new NetSession(std::move(impl)));
+    }
+
+    impl->mHost = enet_host_create(&address, kHostPeers, 1, 0, 0);
+    if (!impl->mHost)
+    {
+        impl->Fail("Port " + std::to_string(port) + " ist belegt.");
+        return std::unique_ptr<NetSession>(new NetSession(std::move(impl)));
+    }
+    impl->LimitHost();
+
+    ENetAddress bound{};
+    if (enet_socket_get_address(impl->mHost->socket, &bound) == 0)
+    {
+        impl->mBoundPort = bound.port;
+    }
+
+    Impl* raw = impl.get();
+    impl->mThread = std::thread([raw] { raw->Run(); });
+    return std::unique_ptr<NetSession>(new NetSession(std::move(impl)));
+}
+
+std::unique_ptr<NetSession> NetSession::Join(const std::string& host, u16 port, const Hello& local, u32 connectTimeoutMs)
+{
+    auto impl = std::make_unique<Impl>();
+    impl->mRole = Impl::Role::Guest;
+    impl->mLocal = local;
+    impl->mJoinHost = host;
+    impl->mJoinPort = port;
+    impl->mConnectDeadline = Clock::now() + std::chrono::milliseconds(connectTimeoutMs);
+
+    impl->mEnetAcquired = AcquireEnet();
+    if (impl->mEnetAcquired)
+    {
+        impl->mHost = enet_host_create(nullptr, 1, 1, 0, 0);
+    }
+    if (!impl->mHost)
+    {
+        impl->Fail(impl->ConnectFailText());
+        return std::unique_ptr<NetSession>(new NetSession(std::move(impl)));
+    }
+    impl->LimitHost();
+
+    // Namensaufloesung und Verbindungsaufbau im Thread, damit Join nicht blockiert.
+    Impl* raw = impl.get();
+    impl->mThread = std::thread([raw] { raw->Run(); });
+    return std::unique_ptr<NetSession>(new NetSession(std::move(impl)));
+}
+
+NetState NetSession::State() const
+{
+    return mImpl->StateNow();
+}
+
+std::string NetSession::CloseReason() const
+{
+    std::lock_guard<std::mutex> lock(mImpl->mMutex);
+    return mImpl->mReason;
+}
+
+u16 NetSession::BoundPort() const
+{
+    return mImpl->mBoundPort;
+}
+
+void NetSession::Send(const Message& m)
+{
+    std::lock_guard<std::mutex> lock(mImpl->mMutex);
+    if (mImpl->mState != NetState::Connected)
+    {
+        return;
+    }
+
+    Message stamped = m;
+    if (auto* in = std::get_if<InputMsg>(&stamped))
+    {
+        in->session = mImpl->mSession;
+    }
+    else if (std::holds_alternative<StartSession>(stamped) && mImpl->mRole == Impl::Role::Host)
+    {
+        ++mImpl->mSession;
+    }
+    mImpl->mOut.push_back(stamped);
+}
+
+bool NetSession::Poll(Message& out)
+{
+    std::lock_guard<std::mutex> lock(mImpl->mMutex);
+    while (!mImpl->mIn.empty())
+    {
+        Message m = mImpl->mIn.front();
+        mImpl->mIn.pop_front();
+
+        if (const auto* in = std::get_if<InputMsg>(&m))
+        {
+            if (in->session != mImpl->mSession)
+            {
+                continue; // Nachzuegler einer frueheren Sitzung
+            }
+        }
+        else if (std::holds_alternative<StartSession>(m))
+        {
+            ++mImpl->mSession;
+        }
+
+        out = m;
+        return true;
+    }
+    return false;
+}
+
+void NetSession::Close(u8 byeReason)
+{
+    std::lock_guard<std::mutex> lock(mImpl->mMutex);
+    if (mImpl->mCloseRequested)
+    {
+        return;
+    }
+    mImpl->mCloseRequested = true;
+    mImpl->mByeReason = byeReason;
+    // Ein Bye geht nur hinaus, wenn die Verbindung steht.
+    mImpl->mCloseWhileConnected = mImpl->mState == NetState::Connected;
+    mImpl->SetClosedLocked("");
+}
+
+} // namespace Netplay
