@@ -29,6 +29,9 @@ ALIVE_VAR_EXTERN(u16, sCurrentControllerIndex_5076B8); // COOP:
 BaseGameObject* Shrykull::dtor_463990()
 {
     SetVTable(this, 0x4BC9B8);
+#if NETPLAY_COOP
+    CoopForgetShrykull(this); // COOP:
+#endif
 
     if (field_118_zap_line)
     {
@@ -63,6 +66,14 @@ void Shrykull::VScreenChanged_464280()
 {
     if (gMap_507BA8.field_0_current_level != gMap_507BA8.field_A_level || gMap_507BA8.field_2_current_path != gMap_507BA8.field_C_path)
     {
+#if NETPLAY_COOP
+        // COOP: Der Partner kann waehrend der Verwandlung den Pfad wechseln; ohne Rueckverwandlung bliebe der Abe
+        // unsichtbar und ohne Animation.
+        if (!field_6_flags.Get(BaseGameObject::eDead_Bit3))
+        {
+            CoopShrykullHero(this)->ExitShrykull_42F440(field_122_bResetRingTimer);
+        }
+#endif
         field_6_flags.Set(BaseGameObject::eDead_Bit3);
     }
 }
@@ -86,7 +97,7 @@ Shrykull* Shrykull::ctor_463880()
     field_11C_obj_being_zapped = nullptr;
 
 #if NETPLAY_COOP
-    CoopSetShrykullHero(sActiveHero_507678); // COOP: entsteht im Update des verwandelten Abe
+    CoopSetShrykullHero(this, sActiveHero_507678); // COOP: entsteht im Update des verwandelten Abe
 #endif
     field_A8_xpos = sActiveHero_507678->field_A8_xpos;
     field_AC_ypos = sActiveHero_507678->field_AC_ypos;
@@ -157,7 +168,7 @@ void Shrykull::VUpdate_463AE0()
 {
 #if NETPLAY_COOP
     // COOP: am Ende muss derselbe Abe aus der Verwandlung zurueck
-    ScopedPlayerContext<Abe*, u16> coopContext(sActiveHero_507678, sCurrentControllerIndex_5076B8, CoopShrykullHero(), sCurrentControllerIndex_5076B8);
+    ScopedPlayerContext<Abe*, u16> coopContext(sActiveHero_507678, sCurrentControllerIndex_5076B8, CoopShrykullHero(this), sCurrentControllerIndex_5076B8);
 #endif
     switch (field_10C_state)
     {

@@ -9,7 +9,7 @@
 #include "Grenade.hpp" // gInfiniteGrenades_5076EC
 #include "Game.hpp"
 #if NETPLAY_COOP
-#include "Map.hpp" // COOPDIAG: Kartenzustand fuer die Spawn-Diagnose
+#include "Map.hpp" // Kartenzustand: Spawn-Diagnose und Pfadwechsel
 #endif
 #include "stdlib.hpp"
 
@@ -26,7 +26,8 @@ struct MudokonEntry final
 std::unordered_map<const BaseGameObject*, MudokonEntry> sMudokons;
 u32 sSpeechCount = 0;
 s32 sPortalHeroSlot = -1;
-s32 sShrykullHeroSlot = -1;
+// Pro Shrykull-Objekt, zwei Abes koennen gleichzeitig verwandelt sein. Nur Nachschlagen, nie durchlaufen.
+std::unordered_map<const BaseGameObject*, s32> sShrykullHeroSlots;
 s32 sSpeakerSlot = -1;
 } // namespace
 
@@ -55,14 +56,55 @@ BaseAliveGameObject*& CoopControlled(u32 slot)
     return Coop().mControlled[slot];
 }
 
+#if NETPLAY_COOP
+// COOP: weder Held noch Elum, also etwa ein besessener Slig.
+static bool CoopIsStranger(const BaseGameObject* pObj)
+{
+    return pObj && !CoopIsHero(pObj) && pObj != static_cast<const BaseGameObject*>(gElum_507680);
+}
+#endif
+
 bool CoopHeroFollowsScreenChange(Abe* pHero)
 {
     const s32 slot = Coop().mPlayers.SlotOf(pHero);
     const BaseAliveGameObject* pControlled = slot >= 0
         ? CoopControlled(static_cast<u32>(slot))
         : sControlledCharacter_50767C;
+#if NETPLAY_COOP
+    const BaseAliveGameObject* pTrigger = gMap_507BA8.field_18_pAliveObj;
+    if (slot >= 0
+        && CoopStrangerChangesPath(gMap_507BA8.field_6_state == Map::CamChangeStates::eSliceCam_1,
+                                   gMap_507BA8.field_0_current_level != gMap_507BA8.field_A_level,
+                                   gMap_507BA8.field_2_current_path != gMap_507BA8.field_C_path,
+                                   CoopIsStranger(pTrigger)))
+    {
+        return false;
+    }
+#endif
     return CoopFollowsScreenChange<BaseAliveGameObject>(pControlled, pHero, gElum_507680);
 }
+
+#if NETPLAY_COOP
+bool CoopHeroStranded(Abe& hero)
+{
+    const s32 slot = Coop().mPlayers.SlotOf(&hero);
+    if (slot < 0)
+    {
+        return false;
+    }
+    bool otherControlsStranger = false;
+    for (u32 other = 0; other < kMaxCoopPlayers; other++)
+    {
+        if (static_cast<s32>(other) != slot && CoopIsStranger(CoopControlled(other)))
+        {
+            otherControlsStranger = true;
+        }
+    }
+    const bool onActivePath = hero.field_B2_lvl_number == gMap_507BA8.field_0_current_level
+                           && hero.field_B0_path_number == gMap_507BA8.field_2_current_path;
+    return CoopHeroIsStranded(onActivePath, CoopIsStranger(CoopControlled(static_cast<u32>(slot))), otherControlsStranger);
+}
+#endif
 
 Abe* CoopSpawnSecondHero(FP xpos, FP ypos)
 {
@@ -131,7 +173,7 @@ void CoopResetState()
     sSpeakerSlot = -1;
     sSpeechCount = 0;
     sPortalHeroSlot = -1;
-    sShrykullHeroSlot = -1;
+    sShrykullHeroSlots.clear();
 }
 
 void CoopSetUpHeroes(Abe* pFirstHero, FP xpos, FP ypos)
@@ -330,6 +372,14 @@ static void CoopPlaceBeside(s32 anchorSlot, u32 pullMask)
         pHero->field_B0_path_number = pAnchor->field_B0_path_number;
         pHero->field_B2_lvl_number = pAnchor->field_B2_lvl_number;
         pHero->field_F4_pLine = nullptr; // faellt auf die Linie darunter, wie beim Spawn
+        if (pHero->field_1A0_portal)
+        {
+            // Steckt selbst im Portal: der Sprung wird abgebrochen, sonst bliebe er unsichtbar und der Zeiger
+            // haenge nach dem Abbau des Portals.
+            pHero->field_1A0_portal = nullptr;
+            pHero->field_19E_portal_sub_state = PortalSubStates::eJumpingInsidePortal_0;
+            pHero->field_10_anim.field_4_flags.Set(AnimFlags::eBit3_Render);
+        }
         pHero->field_FC_current_motion = eAbeMotions::Motion_3_Fall_42E7F0;
         pHero->field_2A8_flags.Set(Flags_2A8::e2A8_Bit8_bLandSoft);
         CoopSetBorderIntent(slot, 0);
@@ -361,14 +411,20 @@ Abe* CoopPortalHero()
     return CoopHeroOfSlotOrActive(sPortalHeroSlot);
 }
 
-void CoopSetShrykullHero(const Abe* hero)
+void CoopSetShrykullHero(const BaseGameObject* pShrykull, const Abe* hero)
 {
-    sShrykullHeroSlot = Coop().mPlayers.SlotOf(const_cast<Abe*>(hero));
+    sShrykullHeroSlots[pShrykull] = Coop().mPlayers.SlotOf(const_cast<Abe*>(hero));
 }
 
-Abe* CoopShrykullHero()
+Abe* CoopShrykullHero(const BaseGameObject* pShrykull)
 {
-    return CoopHeroOfSlotOrActive(sShrykullHeroSlot);
+    const auto it = sShrykullHeroSlots.find(pShrykull);
+    return CoopHeroOfSlotOrActive(it != sShrykullHeroSlots.end() ? it->second : -1);
+}
+
+void CoopForgetShrykull(const BaseGameObject* pShrykull)
+{
+    sShrykullHeroSlots.erase(pShrykull);
 }
 
 Abe* CoopChantingHero()

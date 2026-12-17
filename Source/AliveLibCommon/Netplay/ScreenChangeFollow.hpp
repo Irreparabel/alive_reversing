@@ -27,3 +27,18 @@ constexpr bool CoopFollowsScreenChange(const T* controlled, const T* self, const
     }
     return controlled == self || controlled == elum;
 }
+
+// COOP: Fuehrt ein Nicht-Held (besessener Slig; Elum mit Reiter zaehlt nicht) einen Pfadwechsel innerhalb des Levels
+// an, zieht kein Held mit: der Unbeteiligte behielte seine Koordinaten und stuende auf dem fremden Pfad im Nichts.
+// Beim Levelwechsel wird das alte Level entladen, dort bleibt es beim Mitziehen.
+constexpr bool CoopStrangerChangesPath(bool pathTransition, bool levelChanges, bool pathChanges, bool triggerIsStranger)
+{
+    return pathTransition && !levelChanges && pathChanges && triggerIsStranger;
+}
+
+// COOP: Ein so zurueckgelassener Held steht still, bis die Kamera zurueckkommt: die Kollisionslinien gehoeren dem
+// fremden Pfad. Der Besitzer selbst laeuft wie upstream weiter.
+constexpr bool CoopHeroIsStranded(bool onActivePath, bool controlsStranger, bool otherControlsStranger)
+{
+    return !onActivePath && !controlsStranger && otherControlsStranger;
+}

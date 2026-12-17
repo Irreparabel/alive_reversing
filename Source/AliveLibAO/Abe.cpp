@@ -1180,6 +1180,13 @@ const u32 sAbe_yVel_table_4BB138[8] = {0, 4294705152, 4294705152, 4294705152, 0,
 
 void Abe::vUpdate_41FDB0()
 {
+#if NETPLAY_COOP
+    if (CoopHeroStranded(*this))
+    {
+        return; // COOP: wartet auf seinem Pfad, bis die Kamera zurueckkommt
+    }
+#endif
+
     if (!field_2AA_flags.Get(Flags_2AA::e2AA_Bit1))
     {
         if (gAbeInvulnerableCheat_5076E4)

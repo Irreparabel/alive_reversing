@@ -66,6 +66,10 @@ BaseAliveGameObject*& CoopControlled(u32 slot);
 // (Slot < 0): Upstream-Verhalten am Global, damit ein Abe ohne Slot genau wie bisher mitzieht.
 bool CoopHeroFollowsScreenChange(Abe* pHero);
 
+// COOP: Vom besessenen Objekt des Partners auf einem anderen Pfad zurueckgelassen (Netplay/ScreenChangeFollow.hpp).
+// Nur im Coop-Build aufzurufen; sein Update faellt solange aus.
+bool CoopHeroStranded(Abe& hero);
+
 // COOP: Bit s ist gesetzt, wenn Slot s belegt ist UND sein Held nicht eDead_Bit3 ist.
 // Einzige Stelle, die entscheidet, ob ein Slot "aktiv" ist; 0, wenn niemand lebt.
 u32 CoopActiveSlotMask();
@@ -114,8 +118,10 @@ Abe* CoopDoorHero();
 // Lebt der gemerkte Held nicht mehr, sActiveHero_507678.
 void CoopSetPortalHero(const Abe* hero);
 Abe* CoopPortalHero();
-void CoopSetShrykullHero(const Abe* hero);
-Abe* CoopShrykullHero();
+// Gemerkt pro Shrykull-Objekt; CoopForgetShrykull gehoert in dessen Destruktor.
+void CoopSetShrykullHero(const BaseGameObject* pShrykull, const Abe* hero);
+Abe* CoopShrykullHero(const BaseGameObject* pShrykull);
+void CoopForgetShrykull(const BaseGameObject* pShrykull);
 // Der singende Abe (bevorzugt sActiveHero_507678), sonst sActiveHero_507678.
 Abe* CoopChantingHero();
 // Nach einer Portalreise: den anderen lebenden Abe neben den Reisenden setzen.

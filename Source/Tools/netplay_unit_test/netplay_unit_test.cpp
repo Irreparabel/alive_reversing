@@ -653,3 +653,21 @@ TEST(DeathResetsWorld, NieWennDerPartnerWeiterspielt) {
     EXPECT_FALSE(DeathResetsWorld(RespawnPlan::eJoinPartner, false));
     EXPECT_FALSE(DeathResetsWorld(RespawnPlan::eWait, false));
 }
+
+TEST(ScreenChangeFollow, FremderPfadwechselImLevelZiehtKeinenHeldenMit) {
+    EXPECT_TRUE(CoopStrangerChangesPath(true, false, true, true));
+}
+
+TEST(ScreenChangeFollow, HeldLevelwechselKameraschrittUndSofortwechselZiehenWieBisher) {
+    EXPECT_FALSE(CoopStrangerChangesPath(true, false, true, false));
+    EXPECT_FALSE(CoopStrangerChangesPath(true, true, true, true));
+    EXPECT_FALSE(CoopStrangerChangesPath(true, false, false, true));
+    EXPECT_FALSE(CoopStrangerChangesPath(false, false, true, true));
+}
+
+TEST(ScreenChangeFollow, NurDerUnbeteiligteAufFremdemPfadStehtStill) {
+    EXPECT_TRUE(CoopHeroIsStranded(false, false, true));
+    EXPECT_FALSE(CoopHeroIsStranded(true, false, true));
+    EXPECT_FALSE(CoopHeroIsStranded(false, true, false));
+    EXPECT_FALSE(CoopHeroIsStranded(false, false, false));
+}
