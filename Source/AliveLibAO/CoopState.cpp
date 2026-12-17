@@ -25,6 +25,8 @@ struct MudokonEntry final
 // COOP: nur Nachschlagen, nie durchlaufen - die Reihenfolge der Zeiger darf im Lockstep keine Rolle spielen.
 std::unordered_map<const BaseGameObject*, MudokonEntry> sMudokons;
 u32 sSpeechCount = 0;
+s32 sPortalHeroSlot = -1;
+s32 sShrykullHeroSlot = -1;
 s32 sSpeakerSlot = -1;
 } // namespace
 
@@ -128,6 +130,8 @@ void CoopResetState()
     sMudokons.clear();
     sSpeakerSlot = -1;
     sSpeechCount = 0;
+    sPortalHeroSlot = -1;
+    sShrykullHeroSlot = -1;
 }
 
 void CoopSetUpHeroes(Abe* pFirstHero, FP xpos, FP ypos)
@@ -304,6 +308,86 @@ void CoopForgetMudokon(const BaseGameObject* pMud)
 }
 
 #if NETPLAY_COOP
+// COOP: alle Helden aus pullMask neben den Anker setzen.
+static void CoopPlaceBeside(s32 anchorSlot, u32 pullMask)
+{
+    const Abe* pAnchor = Coop().mPlayers.HeroAt(static_cast<u32>(anchorSlot));
+    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    {
+        Abe* pHero = Coop().mPlayers.HeroAt(slot);
+        // Wer auf dem Elum reitet oder etwas besitzt, wird nicht versetzt: sein Ziel ist nicht der Held selbst.
+        if (!(pullMask & (1u << slot)) || CoopControlled(slot) != static_cast<BaseAliveGameObject*>(pHero))
+        {
+            continue;
+        }
+        CoopDropHeldThrowable(*pHero); // COOP: die Zielbewegung wird durch den Fall ersetzt
+        LOG_INFO("COOPDIAG PullAlong slot " << slot << " zu anker " << anchorSlot << " x " << FP_GetExponent(pAnchor->field_A8_xpos) << " y " << FP_GetExponent(pAnchor->field_AC_ypos));
+        pHero->field_A8_xpos = pAnchor->field_A8_xpos + FP_FromInteger((slot > static_cast<u32>(anchorSlot)) ? kSecondHeroOffsetX : -kSecondHeroOffsetX);
+        pHero->field_AC_ypos = pAnchor->field_AC_ypos - FP_FromInteger(5);
+        pHero->field_E8_LastLineYPos = pHero->field_AC_ypos;
+        pHero->field_B4_velx = FP_FromInteger(0);
+        pHero->field_B8_vely = FP_FromInteger(0);
+        pHero->field_B0_path_number = pAnchor->field_B0_path_number;
+        pHero->field_B2_lvl_number = pAnchor->field_B2_lvl_number;
+        pHero->field_F4_pLine = nullptr; // faellt auf die Linie darunter, wie beim Spawn
+        pHero->field_FC_current_motion = eAbeMotions::Motion_3_Fall_42E7F0;
+        pHero->field_2A8_flags.Set(Flags_2A8::e2A8_Bit8_bLandSoft);
+        CoopSetBorderIntent(slot, 0);
+    }
+}
+
+void CoopBringPartnerTo(const Abe& leader)
+{
+    const s32 leaderSlot = Coop().mPlayers.SlotOf(const_cast<Abe*>(&leader));
+    if (leaderSlot >= 0)
+    {
+        CoopPlaceBeside(leaderSlot, CoopActiveSlotMask() & ~(1u << leaderSlot));
+    }
+}
+
+static Abe* CoopHeroOfSlotOrActive(s32 slot)
+{
+    const bool alive = slot >= 0 && (CoopActiveSlotMask() & (1u << slot)) != 0;
+    return alive ? Coop().mPlayers.HeroAt(static_cast<u32>(slot)) : sActiveHero_507678;
+}
+
+void CoopSetPortalHero(const Abe* hero)
+{
+    sPortalHeroSlot = Coop().mPlayers.SlotOf(const_cast<Abe*>(hero));
+}
+
+Abe* CoopPortalHero()
+{
+    return CoopHeroOfSlotOrActive(sPortalHeroSlot);
+}
+
+void CoopSetShrykullHero(const Abe* hero)
+{
+    sShrykullHeroSlot = Coop().mPlayers.SlotOf(const_cast<Abe*>(hero));
+}
+
+Abe* CoopShrykullHero()
+{
+    return CoopHeroOfSlotOrActive(sShrykullHeroSlot);
+}
+
+Abe* CoopChantingHero()
+{
+    if (sActiveHero_507678 && sActiveHero_507678->field_FC_current_motion == eAbeMotions::Motion_150_Chant_42FD50)
+    {
+        return sActiveHero_507678;
+    }
+    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    {
+        Abe* pHero = Coop().mPlayers.HeroAt(slot);
+        if (pHero && pHero->field_FC_current_motion == eAbeMotions::Motion_150_Chant_42FD50)
+        {
+            return pHero;
+        }
+    }
+    return sActiveHero_507678;
+}
+
 void CoopPullHeroesAlong()
 {
     const u32 activeMask = CoopActiveSlotMask();
@@ -323,29 +407,7 @@ void CoopPullHeroesAlong()
         return;
     }
 
-    const Abe* pAnchor = Coop().mPlayers.HeroAt(static_cast<u32>(decision.anchorSlot));
-    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
-    {
-        Abe* pHero = Coop().mPlayers.HeroAt(slot);
-        // Wer auf dem Elum reitet oder etwas besitzt, wird nicht versetzt: sein Ziel ist nicht der Held selbst.
-        if (!(decision.pullMask & (1u << slot)) || CoopControlled(slot) != static_cast<BaseAliveGameObject*>(pHero))
-        {
-            continue;
-        }
-        CoopDropHeldThrowable(*pHero); // COOP: die Zielbewegung wird durch den Fall ersetzt
-        LOG_INFO("COOPDIAG PullAlong slot " << slot << " zu anker " << decision.anchorSlot << " x " << FP_GetExponent(pAnchor->field_A8_xpos) << " y " << FP_GetExponent(pAnchor->field_AC_ypos));
-        pHero->field_A8_xpos = pAnchor->field_A8_xpos + FP_FromInteger((slot > static_cast<u32>(decision.anchorSlot)) ? kSecondHeroOffsetX : -kSecondHeroOffsetX);
-        pHero->field_AC_ypos = pAnchor->field_AC_ypos - FP_FromInteger(5);
-        pHero->field_E8_LastLineYPos = pHero->field_AC_ypos;
-        pHero->field_B4_velx = FP_FromInteger(0);
-        pHero->field_B8_vely = FP_FromInteger(0);
-        pHero->field_B0_path_number = pAnchor->field_B0_path_number;
-        pHero->field_B2_lvl_number = pAnchor->field_B2_lvl_number;
-        pHero->field_F4_pLine = nullptr; // faellt auf die Linie darunter, wie beim Spawn
-        pHero->field_FC_current_motion = eAbeMotions::Motion_3_Fall_42E7F0;
-        pHero->field_2A8_flags.Set(Flags_2A8::e2A8_Bit8_bLandSoft);
-        CoopSetBorderIntent(slot, 0);
-    }
+    CoopPlaceBeside(decision.anchorSlot, decision.pullMask);
 }
 #endif
 

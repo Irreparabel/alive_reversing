@@ -5742,6 +5742,9 @@ void Abe::IntoPortalStates_4262A0()
                 field_FC_current_motion = eAbeMotions::Motion_29_HopBegin_4267B0;
                 field_1A0_portal->VIncreaseTimerAndKillPortalClipper();
                 field_1A0_portal = 0;
+#if NETPLAY_COOP
+                CoopBringPartnerTo(*this); // COOP: beim Bildwechsel stand der Reisende noch nicht am Ausgang
+#endif
             }
             break;
         }

@@ -110,6 +110,17 @@ Abe* CoopAiTargetHero(FP xpos, FP ypos);
 // keiner durch, ist es sActiveHero_507678 (kann nach dem Tod eines Abe nullptr sein, Aufrufer pruefen).
 Abe* CoopDoorHero();
 
+// COOP: Vogelportal und Shrykull laufen ausserhalb der Helden-Updates, arbeiten aber fuer einen bestimmten Abe.
+// Lebt der gemerkte Held nicht mehr, sActiveHero_507678.
+void CoopSetPortalHero(const Abe* hero);
+Abe* CoopPortalHero();
+void CoopSetShrykullHero(const Abe* hero);
+Abe* CoopShrykullHero();
+// Der singende Abe (bevorzugt sActiveHero_507678), sonst sActiveHero_507678.
+Abe* CoopChantingHero();
+// Nach einer Portalreise: den anderen lebenden Abe neben den Reisenden setzen.
+void CoopBringPartnerTo(const Abe& leader);
+
 // COOP: Held, der auf dem Bodenschalter steht (trigger_by Abe), der Ersatz fuer sActiveHero_507678 in
 // FootSwitch; nullptr, wenn keiner steht. Prueft jeden lebenden Helden mit derselben Bedingung.
 // pTrigger ist die Auswahl pro Held: true, wenn dieser Held den Schalter ausloest.

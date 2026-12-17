@@ -22,7 +22,15 @@
 #include "AbilityRing.hpp"
 #include "Sys_common.hpp"
 
+#if NETPLAY_COOP
+#include "CoopState.hpp" // COOP:
+#include "../AliveLibCommon/Netplay/ScopedPlayerContext.hpp" // COOP:
+#endif
 namespace AO {
+
+#if NETPLAY_COOP
+ALIVE_VAR_EXTERN(u16, sCurrentControllerIndex_5076B8); // COOP:
+#endif
 
 void BirdPortalTerminator::VScreenChanged()
 {
@@ -214,6 +222,9 @@ BaseGameObject* BirdPortal::dtor_452230()
     gMap_507BA8.TLV_Reset_446870(field_2C_tlvInfo, -1, 0, 0);
     if (field_14_state >= PortalStates::PortalExit_SetPosition_17)
     {
+#if NETPLAY_COOP
+        ScopedPlayerContext<Abe*, u16> coopContext(sActiveHero_507678, sCurrentControllerIndex_5076B8, CoopPortalHero(), sCurrentControllerIndex_5076B8);
+#endif
         if (sActiveHero_507678)
         {
             if (field_34_scale == FP_FromInteger(1))
@@ -389,6 +400,10 @@ void BirdPortal::CreateTerminators()
 
 void BirdPortal::VUpdate_4523D0()
 {
+#if NETPLAY_COOP
+    // COOP: Shrykull-Tauben und Verwandlung gehen an den Abe, der das Portal benutzt
+    ScopedPlayerContext<Abe*, u16> coopContext(sActiveHero_507678, sCurrentControllerIndex_5076B8, CoopPortalHero(), sCurrentControllerIndex_5076B8);
+#endif
     const CameraPos direction = gMap_507BA8.GetDirection(
         field_64_level,
         field_66_path,
@@ -481,6 +496,10 @@ void BirdPortal::VUpdate_4523D0()
 
                 field_30_timer = gnFrameCount_507670 + 15;
                 field_14_state = PortalStates::JoinDovesInCenter_2;
+#if NETPLAY_COOP
+                // COOP: Der Shrykull kommt erst, wenn der Gesang endet; wer das Portal geweckt hat, jetzt merken.
+                CoopSetPortalHero(CoopChantingHero());
+#endif
                 Event_Broadcast_417220(18, this);
                 SFX_Play_43AD70(SoundEffect::Dove_16, 70, 0);
             }
@@ -893,6 +912,10 @@ s16 BirdPortal::IsScaredAway_4532E0()
 
 void BirdPortal::VGiveShrukull_4535A0(s16 bPlaySound)
 {
+#if NETPLAY_COOP
+    CoopSetPortalHero(CoopChantingHero()); // COOP: gerufen aus Abes Sprung oder aus dem Mudokon-Update
+    ScopedPlayerContext<Abe*, u16> coopContext(sActiveHero_507678, sCurrentControllerIndex_5076B8, CoopPortalHero(), sCurrentControllerIndex_5076B8);
+#endif
     if (field_10_portal_type == PortalType::eShrykull_2 && field_56_num_muds_for_shrykull <= 0)
     {
         field_14_state = PortalStates::ShrykullGetDoves_7;
@@ -1028,6 +1051,9 @@ Bool32 BirdPortal::VStateIs16_453710()
 
 void BirdPortal::VExitPortal_453720()
 {
+#if NETPLAY_COOP
+    CoopSetPortalHero(sActiveHero_507678); // COOP: gerufen aus dem Update des reisenden Abe
+#endif
     field_66_path = gMap_507BA8.field_2_current_path;
     field_64_level = gMap_507BA8.field_0_current_level;
 

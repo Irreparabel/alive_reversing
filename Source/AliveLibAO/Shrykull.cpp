@@ -16,7 +16,15 @@
 #include "Math.hpp"
 #include "Game.hpp"
 
+#if NETPLAY_COOP
+#include "CoopState.hpp" // COOP:
+#include "../AliveLibCommon/Netplay/ScopedPlayerContext.hpp" // COOP:
+#endif
 namespace AO {
+
+#if NETPLAY_COOP
+ALIVE_VAR_EXTERN(u16, sCurrentControllerIndex_5076B8); // COOP:
+#endif
 
 BaseGameObject* Shrykull::dtor_463990()
 {
@@ -77,6 +85,9 @@ Shrykull* Shrykull::ctor_463880()
     field_118_zap_line = nullptr;
     field_11C_obj_being_zapped = nullptr;
 
+#if NETPLAY_COOP
+    CoopSetShrykullHero(sActiveHero_507678); // COOP: entsteht im Update des verwandelten Abe
+#endif
     field_A8_xpos = sActiveHero_507678->field_A8_xpos;
     field_AC_ypos = sActiveHero_507678->field_AC_ypos;
     field_BC_sprite_scale = sActiveHero_507678->field_BC_sprite_scale;
@@ -144,6 +155,10 @@ bool Shrykull::CanElectrocute(BaseGameObject* pObj) const
 
 void Shrykull::VUpdate_463AE0()
 {
+#if NETPLAY_COOP
+    // COOP: am Ende muss derselbe Abe aus der Verwandlung zurueck
+    ScopedPlayerContext<Abe*, u16> coopContext(sActiveHero_507678, sCurrentControllerIndex_5076B8, CoopShrykullHero(), sCurrentControllerIndex_5076B8);
+#endif
     switch (field_10C_state)
     {
         case State::eTransform_0:
