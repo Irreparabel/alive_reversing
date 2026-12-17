@@ -356,6 +356,17 @@ void CC MusicController::UpdateMusicTime()
 
 s32 MusicController::GetMusicTime()
 {
+#if NETPLAY_COOP
+    // COOP: Im Netzwerkspiel laeuft die Musikzeit nach dem Spielframe statt nach der Wanduhr.
+    // UpdateMusic/UpdateAmbiance ziehen davon abhaengig den gemeinsamen AE-Zufallsindex, und
+    // Slig/Slog lesen den Musiktyp; mit der Wanduhr feuerte das je Seite an einem anderen
+    // Frame (Desync, desync-musik-report.md). 30 Einheiten je Sekunde wie unter SDL3, ein
+    // Frame ist 1/30 s. gnFrameCount ist ab StartSession auf beiden Seiten gleich.
+    if (GetGameAutoPlayer().IsNetplay())
+    {
+        return static_cast<s32>(gnFrameCount_507670);
+    }
+#endif
 #if USE_SDL3
     return sMusicTime_507B9C;
 #else
