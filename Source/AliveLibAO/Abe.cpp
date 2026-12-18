@@ -7391,7 +7391,17 @@ void Abe::Motion_61_Respawn_42CD20()
                     {
                         CoopPrepareRespawnBeside(*this, *pCoopPartner); // COOP: kein Neustart, der Partner bleibt im Bild
                     }
-                    else if (coopSlot < 0 || !CoopRestoreHeroSnapshot(static_cast<u32>(coopSlot), *this))
+                    else if (coopSlot >= 0 && CoopRestoreHeroSnapshot(static_cast<u32>(coopSlot), *this))
+                    {
+                        // Wie LoadFromMemory_459970: die Kamera geht mit zum Pruefpunkt. Sonst steht der Held dort
+                        // ausserhalb des Bildes, der Partner kommt per RespawnBeside daneben, und erst der
+                        // Kamera-Rueckfall holt das Bild nach 60 Frames (Held in Zelle 1/0, Kamera 2/0).
+                        if (CameraFollowsRespawn(coopPlan, true) && field_140_saved_camera <= 300u)
+                        {
+                            gMap_507BA8.SetActiveCam_444660(field_144_saved_level, field_142_saved_path, field_140_saved_camera, CameraSwapEffects::eInstantChange_0, 0, 0);
+                        }
+                    }
+                    else
                     {
                         SaveGame::LoadFromMemory_459970(&gSaveBuffer_505668, 0);
                     }

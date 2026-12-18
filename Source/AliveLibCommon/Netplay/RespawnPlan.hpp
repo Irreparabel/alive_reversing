@@ -34,3 +34,11 @@ constexpr bool DeathResetsWorld(RespawnPlan plan, bool restoresFromSnapshot)
 {
     return plan == RespawnPlan::eReload && !restoresFromSnapshot;
 }
+
+// Geht die Kamera mit dem Respawn mit? Upstream laedt den Spielstand und setzt damit die Kamera des Pruefpunkts.
+// Kommt der Held im Coop nur aus seinem Schnappschuss zurueck (eReload, niemand lebt), muss das ebenso geschehen,
+// sonst steht er am Pruefpunkt ausserhalb des Bildes. Neben dem Partner (eJoinPartner) bleibt die Kamera, wo sie ist.
+constexpr bool CameraFollowsRespawn(RespawnPlan plan, bool restoredFromSnapshot)
+{
+    return plan == RespawnPlan::eReload && restoredFromSnapshot;
+}

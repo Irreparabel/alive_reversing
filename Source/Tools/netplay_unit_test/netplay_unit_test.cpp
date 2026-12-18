@@ -2129,3 +2129,11 @@ TEST(CameraCell, RastergroesseNullGibtKeineZelle) {
     EXPECT_FALSE(HeroMayStepCamera(true, c, CameraCell{0, 0}));
     EXPECT_FALSE(HeroMayUseStone(true, c, CameraCell{0, 0}));
 }
+
+TEST(RespawnPlan, KameraFolgtNurDemNeustartAusDemSchnappschuss) {
+    EXPECT_TRUE(CameraFollowsRespawn(RespawnPlan::eReload, true));
+    EXPECT_FALSE(CameraFollowsRespawn(RespawnPlan::eReload, false)); // LoadFromMemory setzt die Kamera selbst
+    EXPECT_FALSE(CameraFollowsRespawn(RespawnPlan::eJoinPartner, false));
+    EXPECT_FALSE(CameraFollowsRespawn(RespawnPlan::eJoinPartner, true));
+    EXPECT_FALSE(CameraFollowsRespawn(RespawnPlan::eWait, true));
+}
