@@ -2055,3 +2055,16 @@ TEST(NetplayArgs, DebugStallFinal) {
     EXPECT_EQ(75u, ParseOk("-host=7777 -netdebug_stall_final=75").debugStallFinalSec);
     EXPECT_EQ("netdebug_stall_final erwartet Sekunden (0 bis 600).", ParseErr("-host=7777 -netdebug_stall_final=601"));
 }
+
+TEST(OutOfMap, ReiterAufFallendemElumStirbtUndDerElumGehtVerloren) {
+    // Reitet ein Held einen fallenden Elum, ist seine Linie null (SyncToElum_42D850) und seine y die des Elums:
+    // unter dem Kartenboden stirbt er wie jeder Held (Abe.cpp steigt vorher wie in der Todesgrube ab).
+    EXPECT_TRUE(HeroFellOutOfMap(1441, 1440, true, true, false, false));
+    // Steht der Elum auf einer Linie, teilt der Reiter sie: kein Ausloesen.
+    EXPECT_FALSE(HeroFellOutOfMap(1441, 1440, true, true, true, false));
+    // Danach ist der Reiter tot: der Elum ueberlebt nicht (Upstream-Verhalten beim Tod des Reiters), auch wenn
+    // der Partner lebt; reitet der Partner ihn, bleibt er.
+    constexpr unsigned int kPartnerOnly = 1u << 1;
+    EXPECT_FALSE(ElumSurvivesHeroDeath(kPartnerOnly, 0));
+    EXPECT_TRUE(ElumSurvivesHeroDeath(kPartnerOnly, 1));
+}

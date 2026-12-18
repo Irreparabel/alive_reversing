@@ -1191,15 +1191,28 @@ void Abe::vUpdate_41FDB0()
     {
         // COOP: Unter den Pfad gefallen (z. B. nach dem Teleport aus MapFollowMe_401D30 an einem Pfadrand ohne
         // Nachbarkamera): wie eine Todesgrube sterben, statt ewig zu fallen. Siehe OutOfMap.hpp.
-        PSX_Point mapSize = {};
-        gMap_507BA8.Get_map_size_444870(&mapSize);
+        // Pfaddaten erst lesen, wenn ein registrierter Held auf dem aktiven Pfad steht (doppeltod-review M1).
+        const s32 coopSlot = Coop().mPlayers.SlotOf(this);
         const bool onActivePath = field_B2_lvl_number == gMap_507BA8.field_0_current_level && field_B0_path_number == gMap_507BA8.field_2_current_path;
-        if (Coop().mPlayers.SlotOf(this) >= 0
-            && HeroFellOutOfMap(FP_GetExponent(field_AC_ypos), mapSize.field_2_y, onActivePath, field_100_health > FP_FromInteger(0),
-                                field_F4_pLine != nullptr, field_FC_current_motion == eAbeMotions::Motion_61_Respawn_42CD20))
+        if (coopSlot >= 0 && onActivePath && gMap_507BA8.field_D4_pPathData)
         {
-            LOG_INFO("COOPDIAG OutOfMap slot " << Coop().mPlayers.SlotOf(this) << " x " << FP_GetExponent(field_A8_xpos) << " y " << FP_GetExponent(field_AC_ypos) << " kartenboden " << mapSize.field_2_y);
-            ToDeathDropFall_42C3D0();
+            PSX_Point mapSize = {};
+            gMap_507BA8.Get_map_size_444870(&mapSize);
+            if (HeroFellOutOfMap(FP_GetExponent(field_AC_ypos), mapSize.field_2_y, onActivePath, field_100_health > FP_FromInteger(0),
+                                 field_F4_pLine != nullptr, field_FC_current_motion == eAbeMotions::Motion_61_Respawn_42CD20))
+            {
+                // Ereigniszeile, einmal je Tod (danach Gesundheit 0); die Laufauswertung zaehlt sie.
+                LOG_INFO("COOPDIAG OutOfMap slot " << coopSlot << " x " << FP_GetExponent(field_A8_xpos) << " y " << FP_GetExponent(field_AC_ypos) << " kartenboden " << mapSize.field_2_y);
+                if (!field_1A4_resources.res[0] && sControlledCharacter_50767C != this)
+                {
+                    // Reiter auf fallendem Elum (Linie null): wie die Todesgrube im TLV-Pfad zuerst absteigen,
+                    // sonst bleibt der Elum gesperrt und Motion_59 laeuft ohne Abes Grundressourcen.
+                    sControlledCharacter_50767C = sActiveHero_507678;
+                    CoopRelease(Coop().mElum, this);
+                    FreeElumRes_420F80();
+                }
+                ToDeathDropFall_42C3D0();
+            }
         }
     }
     if (Coop().mPlayers.SlotOf(this) >= 0 && static_cast<u32>(Coop().mPlayers.SlotOf(this)) == CoopCameraOwnerSlot())
