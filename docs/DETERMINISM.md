@@ -352,10 +352,68 @@ Desyncs.**
 Determinismus — ist fuer die gemessenen Faelle nachgewiesen. **Plan 3 (Netzwerk)
 ist freigegeben.** Das Reparaturbudget aus Spec 6.1 wird nicht gebraucht.
 
+## Netplay localhost (ON-Build, zwei bewegte Abes)
+
+Gemessen am 18.12.2026 mit `Scripts/netplay_localhost.ps1`: zwei `relive.exe`
+(Host und Gast) ueber 127.0.0.1 auf **einem** Rechner, Debug-Build mit
+`NETPLAY_COOP=ON` (Commit `4c5df2915`), beide Seiten mit Zufallseingabe
+(`-netbot=SEED`), Pruefsumme alle 30 Frames, `-netbatch`.
+
+| Lauf | Seeds (Host,Gast) | Frames | Skript-Exit | Desyncs | gemeinsame Pruefsummen |
+|---|---|---|---|---|---|
+| 1 | 1,2 | 18000 | 0 | 0 | 600 |
+| 2 | 3,4 | 18000 | 0 | 0 | 600 |
+| 3 | 5,6 | 18000 | 0 | 0 | 600 |
+| 4 | 7,8 | 18000 | 0 | 0 | 600 |
+| 5 | 9,10 | 18000 | 0 | 0 | 600 |
+| 6 | 11,12, mit `-netfmv` (Intro-FMV) | 7200 | 0 | 0 | 240 |
+| 7 | 13,14, Pause durch den Gast (`-netbot_pause_at=600`) | 18000 (18121 Takte) | 0 | 0 | 600 |
+
+**Ergebnis: sieben Laeufe, null Desyncs.** In jedem Lauf melden beide Seiten
+gleiche `simFrames`, `ticks` und `inputHash`, die Pruefsummen stimmen an jedem
+gemeinsamen Frame ueberein. Lauf 6 ersetzt „ohne `-netbatch`“: das Skript
+startet beide Seiten immer mit `-netbatch` (sonst waehlt niemand „Neues Spiel“),
+`-netfmv` laesst die FMVs trotzdem laufen (Spielstart nach etwa 59 s statt 11 s).
+Lauf 7: beide Seiten loggen `NETPLAY-PAUSE open slot=1 tick=600` und `close
+slot=1 tick=721`.
+
+**Einschraenkung — die Aussage „ON-Determinismus belegt“ gilt nur so weit, wie
+die Bots Spiel erzeugen.** Die Bots erreichen den Startbildschirm-Bereich von
+RuptureFarms (Pfad 15, Kameras 11/12/15/16/18), ohne gezielten Pfadwechsel,
+mit zufaelligen Toden. In den Laeufen 2 bis 6 enden die Spielereignisse
+(`COOPDIAG`: Bildschirmwechsel, Kamerasprung, Respawn) lange vor dem Lauf-Ende;
+danach gibt es nur noch Pruefsummen, teils bei Abes ausserhalb der Welt
+(beobachtet im Lauf des Nutzers: Kamera pendelt zwischen cam 15 und 16, Slot 0
+bei y=30684). Frames nach dem letzten Ereignis (aus der Wanduhr auf den
+naechsten Pruefframe abgebildet, Genauigkeit etwa 30 bis 60 Frames):
+
+| Lauf | letztes Ereignis bei simFrame | Frames danach |
+|---|---|---|
+| 1 | ~17970 (davor Ruhe 7050 bis 17100) | ~30 |
+| 2 | ~16860 (davor Ruhe 7020 bis 16860) | ~1140 |
+| 3 | ~16650 | ~1350 |
+| 4 | ~5070 | ~12930 |
+| 5 | ~7650 | ~10350 |
+| 6 | ~3450 | ~3750 |
+| 7 | ~17910 | ~90 |
+
+Gleiche Pruefsummen auf zwei Seiten, die nur eine tote Welt hashen, belegen den
+Determinismus *bewegter* Abes nicht. Belegt ist der Determinismus fuer die
+Abschnitte mit Ereignissen: je Lauf mehrere tausend Frames, insgesamt ueber alle
+Laeufe 59 Respawns und 976 `ScreenChanged`-Zeilen (Host-Logs). Nicht belegt: andere
+Spielbereiche, Pfadwechsel, zwei verschiedene Rechner, eine Welt, in der beide
+Abes dauerhaft am Leben bleiben und weiterspielen. Die Ursache des Stillstands
+(Respawn nach dem Tod beider, Kamera) ist nicht untersucht; sie ist ein
+Reparaturthema (Spec 6.1, Task 12).
+
+**OFF-Regression am selben Tag** (OFF-Clean-Build, alle acht Aufnahmen aus
+`recordings\`, `-Fastest`, dazu `stufe2-2026-11-28-0114.rec` in Normalzeit):
+alle neun Laeufe Exit 0, „OK: kein Desync“.
+
 ## Was das Go nicht abdeckt
 
 Das Go sagt: *in den gemessenen Faellen, auf dieser Maschine, mit diesem Build
-laeuft die Engine nicht auseinander.* Es sagt nicht mehr. Vier Dinge bleiben
+laeuft die Engine nicht auseinander.* Es sagt nicht mehr. Fuenf Dinge bleiben
 offen, und der dritte ist der wichtigste.
 
 **1. Nur ein kleiner Teil des Spiels.** Gemessen sind RuptureFarms Pfade 15, 16
@@ -400,6 +458,14 @@ Loch betrifft damit nur Zustand, der ohnehin nicht verglichen wird (Punkt 2), un
 nicht die Frage, ob Laden selbst deterministisch ist. Die *Dauer* der Luecken
 bleibt unbeziffert; der gescheiterte Versuch ueber Wanduhrzeiten ist oben
 dokumentiert.
+
+**5. Der ON-Build ist nur mit Bots auf einem Rechner gemessen.** Alle
+Aufnahmen oben stammen aus dem Ein-Helden-Build (Pad 1 war immer leer). Fuer den
+Coop-Code mit zwei Abes gibt es nur die Netplay-localhost-Messung (siehe oben):
+zwei Prozesse auf einem Rechner, Zufallseingabe, ein Bereich von RuptureFarms,
+und in den meisten Laeufen endet das Spielgeschehen lange vor dem Lauf-Ende.
+Eine echte Coop-Aufnahme mit zwei bewegten Abes und der Vergleich auf einem
+zweiten Rechner stehen aus.
 
 ## Nachtrag: die Wegediagnose
 
