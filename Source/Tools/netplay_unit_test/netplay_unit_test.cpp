@@ -9,6 +9,7 @@
 #include <type_traits>
 #include <vector>
 
+#include "Netplay/BotInput.hpp"
 #include "Netplay/CameraOwner.hpp"
 #include "Netplay/CellLeash.hpp"
 #include "Netplay/CoopPlayers.hpp"
@@ -27,6 +28,7 @@
 #include "Netplay/NetplayArgs.hpp"
 #include "Netplay/NetplayInput.hpp"
 #include "Netplay/NearestHero.hpp"
+#include "Netplay/PauseOwner.hpp"
 #include "Netplay/Protocol.hpp"
 #include "Netplay/SessionEnd.hpp"
 #include "Netplay/PullAlong.hpp"
@@ -1720,4 +1722,121 @@ TEST(SessionEnd, HostStartetErstNachAbschlusspruefsummeDesGastes) {
     EXPECT_TRUE(Netplay::HostMayStart(false, false)); // erste Sitzung: nichts abzuwarten
     EXPECT_FALSE(Netplay::HostMayStart(true, false));
     EXPECT_TRUE(Netplay::HostMayStart(true, true));
+}
+
+// ---- Bot-Eingabe und Pause (Task 10) ----
+
+namespace {
+// Maske wie in CoopNetplay.cpp: Bits 0..18 der AE-Eingabe (Richtungen, Aktionen, GameSpeak, Chant).
+constexpr u32 kBotMask = (1u << 19) - 1;
+constexpr u32 kDirMask = 0xFu; // Up, Down, Left, Right
+u32 Bits(u32 v)
+{
+    u32 n = 0;
+    for (; v; v &= v - 1)
+    {
+        ++n;
+    }
+    return n;
+}
+}
+
+TEST(BotInput, GleicherSeedGleicheFolge) {
+    Netplay::BotInput a(1234, kBotMask);
+    Netplay::BotInput b(1234, kBotMask);
+    for (int i = 0; i < 10000; ++i)
+    {
+        ASSERT_EQ(a.Next(), b.Next()) << "Aufruf " << i;
+    }
+}
+
+TEST(BotInput, VerschiedeneSeedsVerschiedeneFolgen) {
+    Netplay::BotInput a(1, kBotMask);
+    Netplay::BotInput b(2, kBotMask);
+    int different = 0;
+    for (int i = 0; i < 10000; ++i)
+    {
+        different += a.Next() != b.Next() ? 1 : 0;
+    }
+    EXPECT_GT(different, 100);
+}
+
+TEST(BotInput, NurErlaubteBits) {
+    for (const u32 mask : {kBotMask, 0x3u, 0x5u | (1u << 5), 0u})
+    {
+        Netplay::BotInput bot(7, mask);
+        for (int i = 0; i < 10000; ++i)
+        {
+            const u32 v = bot.Next();
+            ASSERT_EQ(0u, v & ~mask) << "mask " << mask << " Aufruf " << i;
+        }
+    }
+}
+
+TEST(BotInput, NieZweiRichtungenGegeneinander) {
+    Netplay::BotInput bot(99, kBotMask);
+    for (int i = 0; i < 10000; ++i)
+    {
+        const u32 v = bot.Next();
+        ASSERT_NE(0x3u, v & 0x3u) << "Up|Down Aufruf " << i;
+        ASSERT_NE(0xCu, v & 0xCu) << "Left|Right Aufruf " << i;
+    }
+}
+
+TEST(BotInput, HoechstensEineRichtungUndEinAktionsbit) {
+    Netplay::BotInput bot(5, kBotMask);
+    u32 sawDir = 0, sawAction = 0, sawNothing = 0;
+    for (int i = 0; i < 10000; ++i)
+    {
+        const u32 v = bot.Next();
+        const u32 dir = v & kDirMask;
+        const u32 act = v & ~kDirMask;
+        ASSERT_LE(Bits(dir), 1u);
+        ASSERT_LE(Bits(act), 1u);
+        sawDir += dir ? 1 : 0;
+        sawAction += act ? 1 : 0;
+        sawNothing += v == 0 ? 1 : 0;
+    }
+    EXPECT_GT(sawDir, 0u);
+    EXPECT_GT(sawAction, 0u);
+    EXPECT_GT(sawNothing, 0u);
+}
+
+TEST(BotInput, HaeltJedeKombinationMindestensZehnAufrufe) {
+    // Gleiche Kombinationen hintereinander verschmelzen zu laengeren Laeufen; kuerzer als 10 darf nie einer sein.
+    Netplay::BotInput bot(3, kBotMask);
+    u32 prev = bot.Next();
+    u32 run = 1;
+    int runs = 0;
+    for (int i = 0; i < 20000; ++i)
+    {
+        const u32 v = bot.Next();
+        if (v == prev)
+        {
+            ++run;
+        }
+        else
+        {
+            ASSERT_GE(run, 10u);
+            ++runs;
+            run = 1;
+            prev = v;
+        }
+    }
+    EXPECT_GT(runs, 100);   // hoechstens 60 Aufrufe je Kombination: mindestens 20000/60 Wechsel abzueglich gleicher Nachfolger
+    EXPECT_LT(runs, 2001);  // mindestens 10 Aufrufe je Kombination
+}
+
+TEST(PauseOwner, KeinerEinerBeide) {
+    constexpr u32 P = 1u << 10;
+    EXPECT_EQ(-1, Netplay::PauseOwnerSlot(0, 0, P));
+    EXPECT_EQ(0, Netplay::PauseOwnerSlot(P, 0, P));
+    EXPECT_EQ(1, Netplay::PauseOwnerSlot(0, P, P));
+    EXPECT_EQ(0, Netplay::PauseOwnerSlot(P, P, P));
+}
+
+TEST(PauseOwner, AndereBitsZaehlenNicht) {
+    constexpr u32 P = 1u << 10;
+    EXPECT_EQ(-1, Netplay::PauseOwnerSlot(~P, ~P, P));
+    EXPECT_EQ(1, Netplay::PauseOwnerSlot(~P, P | 1u, P));
 }

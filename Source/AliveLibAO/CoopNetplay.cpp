@@ -23,6 +23,8 @@
 #include "SwitchStates.hpp"
 #include "../AliveLibAE/Math.hpp"
 #include "../AliveLibCommon/Sys_common.hpp"
+#include "../AliveLibAE/Input.hpp"
+#include "../AliveLibCommon/Netplay/BotInput.hpp"
 #include "../AliveLibCommon/Netplay/DataHash.hpp"
 #include "../AliveLibCommon/Netplay/DesyncReport.hpp"
 #include "../AliveLibCommon/Netplay/Handshake.hpp"
@@ -54,6 +56,14 @@ constexpr int kExitDesync = 3;
 constexpr int kExitConnection = 4;
 constexpr auto kWaitBeforePump = std::chrono::milliseconds(500);
 constexpr auto kPumpInterval = std::chrono::milliseconds(10);
+// Erlaubte Bits des Bots (AE-Eingabe): Richtungen, Run, Sneak, Hop, DoAction, Throw, Fart/Roll, GameSpeak 1-8, Chant.
+// Nicht dabei: ePause, eUnPause_OrConfirm, eBack, eCheatMode und alle Bits ab 23.
+constexpr u32 kBotMask = ::InputCommands::eUp | ::InputCommands::eDown | ::InputCommands::eLeft | ::InputCommands::eRight | ::InputCommands::eRun
+                       | ::InputCommands::eSneak | ::InputCommands::eHop | ::InputCommands::eDoAction | ::InputCommands::eThrowItem
+                       | ::InputCommands::eFartOrRoll | ::InputCommands::eGameSpeak1 | ::InputCommands::eGameSpeak2 | ::InputCommands::eGameSpeak3
+                       | ::InputCommands::eGameSpeak4 | ::InputCommands::eGameSpeak5 | ::InputCommands::eGameSpeak6 | ::InputCommands::eGameSpeak7
+                       | ::InputCommands::eGameSpeak8 | ::InputCommands::eChant;
+static_assert(kBotMask == (1u << 19) - 1, "Bot-Maske: Bits 0..18 der AE-Eingabe");
 constexpr const char* kTextLost = "Verbindung zum Mitspieler verloren.";
 constexpr const char* kTextInvalid = "Ungueltige Daten vom Mitspieler.";
 constexpr const char* kTextLoadBlocked = "Laden ist im Netzwerkspiel noch nicht m\xc3\xb6glich.";
@@ -281,6 +291,10 @@ public:
     bool Tick(u32 localPad, u32 out[2]) override
     {
         // Genau einmal je Takt einplanen und senden, nie in der Warteschleife (task-7-review).
+        if (mBot)
+        {
+            localPad = BotPad(mLockstep->Current() + mDelay);
+        }
         const u32 frame = mLockstep->ScheduleLocal(localPad);
         mNet->Send(Netplay::InputMsg{frame, localPad, 0});
 
@@ -461,6 +475,10 @@ public:
         LOG_INFO(Netplay::StartSessionLine(IsHost(), s));
 
         mLockstep = std::make_unique<Netplay::Lockstep>(IsHost() ? 0u : 1u, s.inputDelay);
+        if (mArgs.botSeed != 0)
+        {
+            mBot = std::make_unique<Netplay::BotInput>(mArgs.botSeed, kBotMask);
+        }
         // Je Sitzung neu (task-5-review); NetSession trennt die Nachrichten nach Sitzungsnummer.
         mLedger = Netplay::ChecksumLedger{};
         mHistory = Netplay::ChecksumHistory{};
@@ -472,6 +490,15 @@ public:
         mPrevPlayerCount = 0;
         mTitleNote.clear();
         UpdateTitle();
+    }
+
+    void PauseEvent(bool open, s32 slot)
+    {
+        if (mInSession && mLockstep)
+        {
+            const u32 cur = mLockstep->Current();
+            LOG_INFO("NETPLAY-PAUSE " << (open ? "open" : "close") << " slot=" << slot << " tick=" << (cur > 0 ? cur - 1 : 0));
+        }
     }
 
     void ReportLoadBlocked()
@@ -492,6 +519,31 @@ private:
     const char* RoleName() const
     {
         return IsHost() ? "host" : "guest";
+    }
+
+    // -netbot: Zufallseingabe statt des lokalen Geraets. frame ist der Lockstep-Frame, in dem das Pad
+    // wirkt. -netbot_pause_at=F: Pause in den Frames F und F+1, Fortsetzen in F+120 und F+121; dazwischen
+    // Stillstand, damit zufaellige Tasten das Pausemenue nicht bedienen.
+    u32 BotPad(u32 frame)
+    {
+        u32 pad = mBot->Next();
+        const u32 f = mArgs.botPauseAt;
+        if (f != 0)
+        {
+            if (frame >= f && frame < f + 2)
+            {
+                pad = ::InputCommands::Enum::ePause;
+            }
+            else if (frame >= f + 2 && frame < f + 120)
+            {
+                pad = 0;
+            }
+            else if (frame >= f + 120 && frame < f + 122)
+            {
+                pad = ::InputCommands::Enum::eUnPause_OrConfirm;
+            }
+        }
+        return pad;
     }
 
     void EndSession(u32 endFrame)
@@ -750,6 +802,7 @@ private:
     Netplay::NetplayArgs mArgs;
     std::unique_ptr<Netplay::NetSession> mNet;
     std::unique_ptr<Netplay::Lockstep> mLockstep;
+    std::unique_ptr<Netplay::BotInput> mBot;
     std::unique_ptr<Netplay::StartSession> mPendingStart;
     bool mInSession = false;
     bool mEnded = false;       // eine Sitzung ist beendet, die naechste noch nicht gestartet
@@ -825,6 +878,14 @@ void CoopWriteStateDump(FILE* fp)
     std::string text;
     WalkState(nullptr, &text);
     std::fwrite(text.data(), 1, text.size(), fp);
+}
+
+void CoopNetplayPauseEvent(bool open, s32 slot)
+{
+    if (sDriver)
+    {
+        sDriver->PauseEvent(open, slot);
+    }
 }
 
 bool CoopNetplayActive()

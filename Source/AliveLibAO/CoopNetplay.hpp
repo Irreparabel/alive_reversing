@@ -39,6 +39,11 @@ bool CoopNetplayAutoStartNewGame();
 // Gast: uebernimmt die Werte des Hosts und ueberschreibt fields (ApplyStartSession).
 void CoopNetplayBeginSession(Netplay::MenuStartFields& fields);
 
+// Pause im Netzwerkspiel (Task 10): protokolliert "NETPLAY-PAUSE open|close slot=S tick=T".
+// slot: das Pad (0 Host, 1 Gast), das die Pause geoeffnet hat; tick: Lockstep-Frame, dessen Pad
+// zuletzt verbraucht wurde. Ausserhalb einer Sitzung ohne Wirkung.
+void CoopNetplayPauseEvent(bool open, s32 slot);
+
 // Zustandspruefsumme (Task 9): Objektzahl ohne eLoadingFile_39, je Objekt typeId und
 // bei BaseAliveGameObject die sieben Felder aus Recorder::SaveObjectStates, getoetete
 // und gerettete Mudokons, sSwitchStates, die fuenf RNG-Indizes und gnFrameCount.

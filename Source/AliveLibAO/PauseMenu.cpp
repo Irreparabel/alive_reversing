@@ -17,6 +17,11 @@
 #include "Sys.hpp"
 #include "Map.hpp"
 #include "GameAutoPlayer.hpp"
+#if NETPLAY_COOP
+    #include "CoopState.hpp"
+    #include "CoopNetplay.hpp"
+    #include "../AliveLibCommon/Netplay/PauseOwner.hpp"
+#endif
 
 #if ORIGINAL_PS1_BEHAVIOR
     #include "../AliveLibAE/Sys.hpp"
@@ -25,6 +30,32 @@
 namespace AO {
 
 ALIVE_VAR(1, 0x5080E0, PauseMenu*, pPauseMenu_5080E0, nullptr);
+
+#if NETPLAY_COOP
+ALIVE_VAR_EXTERN(u16, sCurrentControllerIndex_5076B8);
+
+namespace {
+// COOP: meldet Oeffnen und Schliessen der Pause an den Netzwerktreiber (Log NETPLAY-PAUSE).
+struct CoopPauseLog final
+{
+    explicit CoopPauseLog(s32 slot)
+        : mSlot(slot)
+    {
+        CoopNetplayPauseEvent(true, mSlot);
+    }
+
+    ~CoopPauseLog()
+    {
+        CoopNetplayPauseEvent(false, mSlot);
+    }
+
+    CoopPauseLog(const CoopPauseLog&) = delete;
+    CoopPauseLog& operator=(const CoopPauseLog&) = delete;
+
+    s32 mSlot;
+};
+} // namespace
+#endif
 
 const u8 byte_4C5EE8[32] = {
     0u,
@@ -180,8 +211,33 @@ enum PauseMenuPages
 
 void PauseMenu::VUpdate_44DFB0()
 {
-    if (Input().IsAnyHeld(InputCommands::ePause))
+#if NETPLAY_COOP
+    // COOP: Mit Helden pausiert jedes der beiden Pads (auch lokal; dort konnte Spieler 2 bisher nicht).
+    // Fuer die Dauer des Menues liest das Menue das Pad dessen, der es geoeffnet hat.
+    s32 coopPauseSlot = -1;
+    bool pauseRequested = false;
+    if (Coop().mPlayers.Count() > 0)
     {
+        coopPauseSlot = Netplay::PauseOwnerSlot(
+            Input().field_0_pads[0].field_6_held,
+            Coop().mPlayers.Count() > 1 ? Input().field_0_pads[1].field_6_held : 0u,
+            InputCommands::ePause);
+        pauseRequested = coopPauseSlot >= 0;
+    }
+    else
+    {
+        pauseRequested = Input().IsAnyHeld(InputCommands::ePause);
+    }
+    u16 coopPauseController = coopPauseSlot >= 0 ? static_cast<u16>(coopPauseSlot) : sCurrentControllerIndex_5076B8;
+    if (pauseRequested)
+#else
+    if (Input().IsAnyHeld(InputCommands::ePause))
+#endif
+    {
+#if NETPLAY_COOP
+        ScopedSlotValue<u16> coopController(sCurrentControllerIndex_5076B8, coopPauseController);
+        CoopPauseLog coopPauseLog(coopPauseSlot);
+#endif
         SND_StopAll_4762D0();
         SFX_Play_43AE60(SoundEffect::PossessEffect_21, 40, 2400, 0);
         field_6_flags.Set(Options::eDrawable_Bit4);
