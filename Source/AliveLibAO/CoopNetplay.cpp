@@ -485,6 +485,7 @@ public:
         mChecksumInterval = s.checksumInterval;
         mDelay = s.inputDelay < 1 ? 1u : (s.inputDelay > 10 ? 10u : s.inputDelay); // wie in Lockstep begrenzt
         mSessionFrame = 0;
+        ++mSessionNumber;
         mInSession = true;
         mEnded = false;
         mPrevPlayerCount = 0;
@@ -522,33 +523,19 @@ private:
     }
 
     // -netbot: Zufallseingabe statt des lokalen Geraets. frame ist der Lockstep-Frame, in dem das Pad
-    // wirkt. -netbot_pause_at=F: Pause in den Frames F und F+1, Fortsetzen in F+120 und F+121; dazwischen
-    // Stillstand, damit zufaellige Tasten das Pausemenue nicht bedienen.
+    // wirkt. -netbot_pause_at/-netbot_quit_at: feste Folgen aus BotScriptPad; Quit nur in der ersten
+    // Sitzung, damit die zweite (nach -netbatch neu gestartet) bis -netexit_after laeuft.
     u32 BotPad(u32 frame)
     {
-        u32 pad = mBot->Next();
-        const u32 f = mArgs.botPauseAt;
-        if (f != 0)
-        {
-            if (frame >= f && frame < f + 2)
-            {
-                pad = ::InputCommands::Enum::ePause;
-            }
-            else if (frame >= f + 2 && frame < f + 120)
-            {
-                pad = 0;
-            }
-            else if (frame >= f + 120 && frame < f + 122)
-            {
-                pad = ::InputCommands::Enum::eUnPause_OrConfirm;
-            }
-        }
+        u32 pad = mBot->Next(); // je Takt genau einmal, auch wenn die Folge den Wert ersetzt
+        const Netplay::BotKeys keys{::InputCommands::Enum::ePause, ::InputCommands::Enum::eUnPause_OrConfirm, ::InputCommands::Enum::eUp};
+        Netplay::BotScriptPad(frame, mArgs.botPauseAt, mSessionNumber == 1 ? mArgs.botQuitAt : 0u, keys, pad);
         return pad;
     }
 
     void EndSession(u32 endFrame)
     {
-        LOG_INFO("NETPLAY-SESSION-END simFrames=" << mSimFrames << " ticks=" << mTicks << " endFrame=" << endFrame << " ledgerPending=" << mLedger.Pending());
+        LOG_INFO("NETPLAY-SESSION-END session=" << mSessionNumber << " simFrames=" << mSimFrames << " ticks=" << mTicks << " endFrame=" << endFrame << " ledgerPending=" << mLedger.Pending());
         mInSession = false;
         mEnded = true;
         mEndFrame = endFrame;
@@ -812,6 +799,7 @@ private:
     u32 mPrevPlayerCount = 0;
     u32 mSimFrames = 0;    // ueber alle Sitzungen (NETPLAY-SUMMARY, -netexit_after)
     u32 mSessionFrame = 0; // simFrame der laufenden Sitzung, ab 0 (Pruefsummen)
+    u32 mSessionNumber = 0; // 1 = erste Sitzung
     u32 mChecksumInterval = 0;
     Netplay::ChecksumLedger mLedger;
     Netplay::ChecksumHistory mHistory;

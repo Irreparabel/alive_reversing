@@ -1970,3 +1970,65 @@ TEST(PauseOwner, AndereBitsZaehlenNicht) {
     EXPECT_EQ(-1, Netplay::PauseOwnerSlot(~P, ~P, P));
     EXPECT_EQ(1, Netplay::PauseOwnerSlot(~P, P | 1u, P));
 }
+
+namespace {
+constexpr Netplay::BotKeys kKeys{1u << 21, 1u << 20, 1u << 0}; // pause, confirm, up
+u32 ScriptPad(u32 frame, u32 pauseAt, u32 quitAt)
+{
+    u32 pad = 0xDEADu; // Zufallswert des Bots
+    Netplay::BotScriptPad(frame, pauseAt, quitAt, kKeys, pad);
+    return pad;
+}
+}
+
+TEST(BotScript, OhneSkriptBleibtDerZufallswert) {
+    for (const u32 f : {0u, 1u, 600u, 100000u})
+    {
+        u32 pad = 0xDEADu;
+        EXPECT_FALSE(Netplay::BotScriptPad(f, 0, 0, kKeys, pad));
+        EXPECT_EQ(0xDEADu, pad);
+    }
+}
+
+TEST(BotScript, PauseUndFortsetzen) {
+    EXPECT_EQ(0xDEADu, ScriptPad(599, 600, 0));
+    EXPECT_EQ(kKeys.pause, ScriptPad(600, 600, 0));
+    EXPECT_EQ(kKeys.pause, ScriptPad(601, 600, 0));
+    EXPECT_EQ(0u, ScriptPad(602, 600, 0));
+    EXPECT_EQ(0u, ScriptPad(719, 600, 0));
+    EXPECT_EQ(kKeys.confirm, ScriptPad(720, 600, 0));
+    EXPECT_EQ(kKeys.confirm, ScriptPad(721, 600, 0));
+    EXPECT_EQ(0xDEADu, ScriptPad(722, 600, 0));
+}
+
+TEST(BotScript, QuitUeberDasPausemenue) {
+    // Pause, Up auf "Quit", Bestaetigen, "Ja"; jede Taste zwei Takte (eine Flanke), dazwischen Stillstand.
+    EXPECT_EQ(0xDEADu, ScriptPad(299, 0, 300));
+    EXPECT_EQ(kKeys.pause, ScriptPad(300, 0, 300));
+    EXPECT_EQ(kKeys.pause, ScriptPad(301, 0, 300));
+    EXPECT_EQ(0u, ScriptPad(302, 0, 300));
+    EXPECT_EQ(0u, ScriptPad(329, 0, 300));
+    EXPECT_EQ(kKeys.up, ScriptPad(330, 0, 300));
+    EXPECT_EQ(kKeys.up, ScriptPad(331, 0, 300));
+    EXPECT_EQ(0u, ScriptPad(332, 0, 300));
+    EXPECT_EQ(kKeys.confirm, ScriptPad(360, 0, 300));
+    EXPECT_EQ(kKeys.confirm, ScriptPad(361, 0, 300));
+    EXPECT_EQ(0u, ScriptPad(362, 0, 300));
+    EXPECT_EQ(kKeys.confirm, ScriptPad(390, 0, 300));
+    EXPECT_EQ(kKeys.confirm, ScriptPad(391, 0, 300));
+    // Danach bis zum Sitzungsende Stillstand: zufaellige Tasten wuerden das Hauptmenue bedienen.
+    EXPECT_EQ(0u, ScriptPad(392, 0, 300));
+    EXPECT_EQ(0u, ScriptPad(100000, 0, 300));
+}
+
+TEST(BotScript, QuitGehtVorPause) {
+    EXPECT_EQ(kKeys.up, ScriptPad(330, 300, 300));
+    EXPECT_EQ(0u, ScriptPad(420, 300, 300)); // Pause wuerde hier fortsetzen
+}
+
+TEST(NetplayArgs, BotQuitAt) {
+    EXPECT_EQ(0u, ParseOk("-host=7777").botQuitAt);
+    EXPECT_EQ(900u, ParseOk("-host=7777 -netbot=3 -netbot_quit_at=900").botQuitAt);
+    EXPECT_EQ("netbot_quit_at erwartet eine Zahl.", ParseErr("-host=7777 -netbot_quit_at=x"));
+    EXPECT_EQ("Netzwerk-Schalter ohne -host= oder -join=.", ParseErr("-netbot_quit_at=5"));
+}

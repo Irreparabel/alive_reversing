@@ -86,4 +86,52 @@ private:
     u32 mRemaining = 0;
 };
 
+// Tasten der festen Bot-Folgen (AE-Eingabebits, vom Aufrufer, damit der Header engine-frei bleibt).
+struct BotKeys
+{
+    u32 pause;
+    u32 confirm;
+    u32 up;
+};
+
+// Feste Tastenfolgen fuer Testlaeufe; frame ist der Lockstep-Frame, in dem das Pad wirkt (mit
+// Eingabeverzoegerung). Jede Taste zwei Takte (eine Flanke), dazwischen Stillstand, damit zufaellige
+// Tasten das Menue nicht bedienen. true, wenn pad ersetzt wurde; 0 heisst jeweils aus.
+//   -netbot_pause_at=F: Pause in F, F+1; Fortsetzen in F+120, F+121.
+//   -netbot_quit_at=F:  Pause in F, F+1; Up (Continue -> Quit) in F+30, F+31; Bestaetigen in F+60, F+61
+//                       (Seite "Quit"), noch einmal in F+90, F+91 (Hauptmenue). Danach Stillstand bis zum
+//                       Sitzungsende. Geht vor -netbot_pause_at.
+inline bool BotScriptPad(u32 frame, u32 pauseAt, u32 quitAt, const BotKeys& keys, u32& pad)
+{
+    if (quitAt != 0 && frame >= quitAt)
+    {
+        const u32 d = frame - quitAt;
+        if (d < 2)
+        {
+            pad = keys.pause;
+        }
+        else if (d >= 30 && d < 32)
+        {
+            pad = keys.up;
+        }
+        else if ((d >= 60 && d < 62) || (d >= 90 && d < 92))
+        {
+            pad = keys.confirm;
+        }
+        else
+        {
+            pad = 0;
+        }
+        return true;
+    }
+
+    if (pauseAt != 0 && frame >= pauseAt && frame < pauseAt + 122)
+    {
+        const u32 d = frame - pauseAt;
+        pad = d < 2 ? keys.pause : (d >= 120 ? keys.confirm : 0u);
+        return true;
+    }
+    return false;
+}
+
 } // namespace Netplay
