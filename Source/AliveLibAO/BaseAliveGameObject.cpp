@@ -526,6 +526,37 @@ static bool CoopMayTriggerCamera(BaseAliveGameObject& obj)
 }
 #endif
 
+// COOP: Ein registrierter Held loest den Kamerawechsel aus SetActiveCameraDelayedFromDir_401C90 nur aus der aktuellen
+// Kamerazelle oder der Zielzelle des Schritts aus (Netplay/CameraCell.hpp). Ohne Coop und fuer alle anderen Objekte
+// (besessener Gegner, Elum) bleibt es beim Upstream-Kriterium.
+static bool CoopMayStepCameraFromDir(BaseAliveGameObject& obj, s32 dx, s32 dy)
+{
+#if NETPLAY_COOP
+    if (obj.field_4_typeId != Types::eAbe_43)
+    {
+        return true;
+    }
+    const s32 slot = Coop().mPlayers.SlotOf(static_cast<Abe*>(&obj));
+    if (slot < 0)
+    {
+        return true;
+    }
+    const CameraCell hero = CoopCellOf(obj);
+    const CameraCell camera = CoopCurrentCameraCell();
+    if (HeroMayStepCamera(CoopOnActivePath(obj), hero, camera, dx, dy))
+    {
+        return true;
+    }
+    LOG_INFO("COOPDIAG CameraStepBlocked slot " << slot << " dx " << dx << " dy " << dy << " zelle " << hero.mX << "/" << hero.mY << " kamera " << camera.mX << "/" << camera.mY);
+    return false;
+#else
+    (void) obj;
+    (void) dx;
+    (void) dy;
+    return true;
+#endif
+}
+
 s16 BaseAliveGameObject::MapFollowMe_401D30(s16 snapToGrid)
 {
     PSX_Point camCoords = {};
@@ -664,28 +695,28 @@ void BaseAliveGameObject::SetActiveCameraDelayedFromDir_401C90()
         switch (Is_In_Current_Camera_417CC0())
         {
             case CameraPos::eCamTop_1:
-                if (field_B8_vely < FP_FromInteger(0))
+                if (field_B8_vely < FP_FromInteger(0) && CoopMayStepCameraFromDir(*this, 0, -1))
                 {
                     gMap_507BA8.SetActiveCameraDelayed_444CA0(Map::MapDirections::eMapTop_2, this, -1);
                 }
                 break;
 
             case CameraPos::eCamBottom_2:
-                if (field_B8_vely > FP_FromInteger(0))
+                if (field_B8_vely > FP_FromInteger(0) && CoopMayStepCameraFromDir(*this, 0, 1))
                 {
                     gMap_507BA8.SetActiveCameraDelayed_444CA0(Map::MapDirections::eMapBottom_3, this, -1);
                 }
                 break;
 
             case CameraPos::eCamLeft_3:
-                if (field_B4_velx < FP_FromInteger(0))
+                if (field_B4_velx < FP_FromInteger(0) && CoopMayStepCameraFromDir(*this, -1, 0))
                 {
                     gMap_507BA8.SetActiveCameraDelayed_444CA0(Map::MapDirections::eMapLeft_0, this, -1);
                 }
                 break;
 
             case CameraPos::eCamRight_4:
-                if (field_B4_velx > FP_FromInteger(0))
+                if (field_B4_velx > FP_FromInteger(0) && CoopMayStepCameraFromDir(*this, 1, 0))
                 {
                     gMap_507BA8.SetActiveCameraDelayed_444CA0(Map::MapDirections::eMapRight_1, this, -1);
                 }

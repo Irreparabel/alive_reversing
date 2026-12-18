@@ -109,6 +109,14 @@ von `SelectCameraOwnerSlot` und seiner Eingaben, nicht der Aufrufstellen.
 
 ### Nicht erfasst
 
-Der vertikale Kamerawechsel (`SetActiveCameraDelayedFromDir_401C90`) bleibt
-unveraendert beim Upstream-Kriterium; die Leine aus Task 6 deckt nur die
-horizontale Zellgrenze ab.
+Der Kamerawechsel aus `SetActiveCameraDelayedFromDir_401C90` (Fallen,
+Springen, Hangeln; vor allem senkrecht) laeuft im Heldenupdate jedes Slots,
+also darf ihn jeder Held ausloesen. Seit dem Fix "Kamerawechsel nur aus der
+Kamera- oder Zielzelle" (`Netplay/CameraCell.hpp`, `HeroMayStepCamera`) aber
+nur, wenn der Held in der aktuellen Kamerazelle oder in der Zielzelle dieses
+Schritts steht. Ein Held zwei Zeilen ueber der Kamera oder in einer anderen
+Spalte loest nichts mehr aus; vorher wurde er dabei an den Rand der Zielzelle
+versetzt ("Gleiten" in einen fremden Raum). Eine Leine fuer die Senkrechte
+gibt es weiterhin nicht: die Helden koennen in verschiedenen Zeilen stehen.
+Steine (Hand-, Film-, Glocken-, Demostein) benutzt ein Held nur in der
+aktuellen Kamerazelle (`HeroMayUseStone`), sonst fehlt ABESTONE.BAN.

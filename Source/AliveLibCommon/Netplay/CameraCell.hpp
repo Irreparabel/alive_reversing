@@ -29,6 +29,16 @@ constexpr bool SameCameraCell(CameraCell a, CameraCell b)
     return a.mX == b.mX && a.mY == b.mY;
 }
 
+// Darf ein Held einen Kamerawechsel um einen Schritt (dx, dy) ausloesen (BaseAliveGameObject::
+// SetActiveCameraDelayedFromDir_401C90)? Nur aus der aktuellen Kamerazelle oder aus der Zielzelle dieses Schritts.
+// Upstream steht der Ausloeser dort immer; Is_In_Current_Camera_417CC0 sagt nur "oben/unten/links/rechts", egal wie
+// weit weg, und der Wechsel versetzt den Ausloeser an den Rand der Zielzelle (VSetXSpawn/VSetYSpawn) - ein Held zwei
+// Zeilen ueber der Kamera "glitt" so in einen fremden Raum (Kamerapendel aus doppeltod-ursache.md).
+constexpr bool HeroMayStepCamera(bool onActivePath, CameraCell hero, CameraCell camera, s32 dx, s32 dy)
+{
+    return onActivePath && (SameCameraCell(hero, camera) || SameCameraCell(hero, CameraCell{camera.mX + dx, camera.mY + dy}));
+}
+
 // Darf ein Held einen Stein (Hand-, Film-, Glocken-, Demostein) benutzen? Nur in der aktuellen Kamerazelle:
 // die Ressourcen des Steins (ABESTONE.BAN u. a.) laedt die Fabrik nur mit der Kamera, in deren Zelle sein TLV liegt.
 constexpr bool HeroMayUseStone(bool onActivePath, CameraCell hero, CameraCell camera)

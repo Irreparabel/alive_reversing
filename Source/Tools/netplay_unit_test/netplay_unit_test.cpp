@@ -707,6 +707,28 @@ TEST(CameraCell, SteinNurInDerAktuellenKamerazelle) {
     EXPECT_FALSE(HeroMayUseStone(false, CameraCellOf(1300, 1200, 1024, 480), CameraCell{1, 2})); // anderer Pfad
 }
 
+TEST(CameraCell, KamerawechselNurAusAktuellerOderZielzelle) {
+    const CameraCell cam{1, 1};
+    // Upstream-Faelle: der Ausloeser steht noch in der Kamerazelle oder schon in der Zielzelle.
+    EXPECT_TRUE(HeroMayStepCamera(true, CameraCell{1, 1}, cam, 0, -1));
+    EXPECT_TRUE(HeroMayStepCamera(true, CameraCell{1, 0}, cam, 0, -1));
+    EXPECT_TRUE(HeroMayStepCamera(true, CameraCell{1, 2}, cam, 0, 1));
+    EXPECT_TRUE(HeroMayStepCamera(true, CameraCell{0, 1}, cam, -1, 0));
+    EXPECT_TRUE(HeroMayStepCamera(true, CameraCell{2, 1}, cam, 1, 0));
+    // Falsche Richtung: eine Zeile darunter loest nicht "oben" aus.
+    EXPECT_FALSE(HeroMayStepCamera(true, CameraCell{1, 2}, cam, 0, -1));
+    EXPECT_FALSE(HeroMayStepCamera(false, CameraCell{1, 1}, cam, 0, -1)); // anderer Pfad
+}
+
+TEST(CameraCell, KamerapendelAusDenBotLaeufen) {
+    // Lauf 4 (netbot 7/8): Slot 1 in Zeile 0 springt, Kamera 16 steht auf Zelle 1/2 -> "oben", Slot 1 glitt nach y 884.
+    EXPECT_FALSE(HeroMayStepCamera(true, CameraCellOf(1330, 304, 1024, 480), CameraCell{1, 2}, 0, -1));
+    // Lauf 2 (netbot 3/4): Slot 0 faellt in Spalte 0 (x 531), Kamera 1 steht auf Zelle 1/0 -> "unten".
+    EXPECT_FALSE(HeroMayStepCamera(true, CameraCellOf(531, 423, 1024, 480), CameraCell{1, 0}, 0, 1));
+    // Unter dem Pfad (y 30684) ist keine Nachbarzeile der Kamera.
+    EXPECT_FALSE(HeroMayStepCamera(true, CameraCellOf(-3130, 30684, 1024, 480), CameraCell{1, 1}, 0, 1));
+}
+
 TEST(DeathResetsWorld, NurVorEinemEchtenNeustart) {
     EXPECT_TRUE(DeathResetsWorld(RespawnPlan::eReload, false));
     EXPECT_FALSE(DeathResetsWorld(RespawnPlan::eReload, true));
