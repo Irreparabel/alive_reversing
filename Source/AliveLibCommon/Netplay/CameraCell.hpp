@@ -29,14 +29,78 @@ constexpr bool SameCameraCell(CameraCell a, CameraCell b)
     return a.mX == b.mX && a.mY == b.mY;
 }
 
-// Darf ein Held einen Kamerawechsel um einen Schritt (dx, dy) ausloesen (BaseAliveGameObject::
-// SetActiveCameraDelayedFromDir_401C90)? Nur aus der aktuellen Kamerazelle oder aus der Zielzelle dieses Schritts.
-// Upstream steht der Ausloeser dort immer; Is_In_Current_Camera_417CC0 sagt nur "oben/unten/links/rechts", egal wie
-// weit weg, und der Wechsel versetzt den Ausloeser an den Rand der Zielzelle (VSetXSpawn/VSetYSpawn) - ein Held zwei
-// Zeilen ueber der Kamera "glitt" so in einen fremden Raum (Kamerapendel aus doppeltod-ursache.md).
-constexpr bool HeroMayStepCamera(bool onActivePath, CameraCell hero, CameraCell camera, s32 dx, s32 dy)
+// Darf ein Held (oder das Objekt, das ein Slot steuert: Elum, besessener Gegner) einen Kamerawechsel um einen Schritt
+// ausloesen (BaseAliveGameObject::SetActiveCameraDelayedFromDir_401C90 und MapFollowMe_401D30)? Nur aus der aktuellen
+// Kamerazelle. Upstream steht der Ausloeser dort immer: Is_In_Current_Camera_417CC0 meldet "oben/unten/links/rechts",
+// sobald das Rechteck das Bild verlaesst (Bildrand = Zellenrand +120/+360 bzw. +256/+624), also noch innerhalb der
+// Zelle. Weiter weg meldet es dieselbe Richtung ohne Abstandsgrenze, und der Wechsel versetzt den Ausloeser per
+// VSetXSpawn/VSetYSpawn an den Bildrand der Zielzelle - ein Held zwei Zeilen ueber der Kamera "glitt" so in einen
+// fremden Raum (Kamerapendel aus doppeltod-ursache.md), einer tief in der Zielzelle wuerde bis ~300 px versetzt.
+constexpr bool HeroMayStepCamera(bool onActivePath, CameraCell hero, CameraCell camera)
 {
-    return onActivePath && (SameCameraCell(hero, camera) || SameCameraCell(hero, CameraCell{camera.mX + dx, camera.mY + dy}));
+    return onActivePath && SameCameraCell(hero, camera);
+}
+
+// COOP: Rueckfall, damit die Kamera nicht auf einem leeren Raum festsitzt. Weil nur noch ein Held in der Kamerazelle
+// ausloesen darf, bewegte sich die Kamera nie mehr, sobald keiner mehr darin steht (Respawn neben einem Partner
+// ausserhalb, Aufzug ohne Kamerawechsel, beide in anderen Zeilen) - PullAlong braucht einen Anker im Bild.
+// Steht laenger als kCameraFallbackFrames kein steuernder Slot in der Kamerazelle, springt die Kamera auf die Zelle
+// des ersten Slots (= Kameraeigner, SelectCameraOwnerSlot), dessen Zelle eine Kamera hat. Kein Versatz eines Helden;
+// danach zieht PullAlong den anderen wie nach jedem Kamerawechsel nach.
+constexpr s32 kCameraFallbackFrames = 60;
+
+struct CameraFallbackSlot final
+{
+    bool mDriving = false;       // aktiver Slot, sein gesteuertes Objekt steht auf dem aktiven Pfad
+    CameraCell mCell = {};       // Zelle des gesteuerten Objekts
+    bool mCellHasCamera = false; // die Zelle hat im Pfad eine Kamera
+};
+
+struct CameraFallbackResult final
+{
+    s32 mCounter = 0;     // neuer Stand des Zaehlers "Frames ohne Slot in der Kamerazelle"
+    s32 mTargetSlot = -1; // Slot, auf dessen Zelle die Kamera jetzt gesetzt wird, sonst -1
+};
+
+// blocked: Kamerawechsel laeuft, Stein/Respawn/Possession in Arbeit - dann ruht der Rueckfall und der Zaehler beginnt neu.
+inline CameraFallbackResult StepCameraFallback(const CameraFallbackSlot* pSlots, u32 count, CameraCell camera, bool blocked, s32 counter)
+{
+    CameraFallbackResult result;
+    if (blocked)
+    {
+        return result;
+    }
+    bool anyDriving = false;
+    for (u32 i = 0; i < count; i++)
+    {
+        if (pSlots[i].mDriving)
+        {
+            anyDriving = true;
+            if (SameCameraCell(pSlots[i].mCell, camera))
+            {
+                return result;
+            }
+        }
+    }
+    if (!anyDriving)
+    {
+        return result;
+    }
+    result.mCounter = counter + 1;
+    if (result.mCounter < kCameraFallbackFrames)
+    {
+        return result;
+    }
+    result.mCounter = 0;
+    for (u32 i = 0; i < count; i++)
+    {
+        if (pSlots[i].mDriving && pSlots[i].mCellHasCamera)
+        {
+            result.mTargetSlot = static_cast<s32>(i);
+            return result;
+        }
+    }
+    return result;
 }
 
 // Darf ein Held einen Stein (Hand-, Film-, Glocken-, Demostein) benutzen? Nur in der aktuellen Kamerazelle:

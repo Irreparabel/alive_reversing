@@ -39,6 +39,8 @@ struct CoopState final
     // der Elum. sControlledCharacter_50767C ist einwertig, also braucht jeder Slot seine eigene
     // Ablage; ScopedSlotValue tauscht sie fuer die Dauer des Heldenupdates ein und schreibt zurueck.
     BaseAliveGameObject* mControlled[kMaxCoopPlayers] = {};
+    // Frames, in denen kein steuernder Slot in der Kamerazelle stand (Kamera-Rueckfall, Netplay/CameraCell.hpp).
+    s32 mCameraFallbackFrames = 0;
 };
 
 CoopState& Coop();
@@ -77,6 +79,11 @@ bool CoopHeroStranded(Abe& hero);
 CameraCell CoopCellOf(const BaseAliveGameObject& obj);
 CameraCell CoopCurrentCameraCell();
 bool CoopOnActivePath(const BaseAliveGameObject& obj);
+
+// COOP: Kamera-Rueckfall (StepCameraFallback): einmal je Frame im Update des Kameraeigners aufrufen. Steht laenger als
+// kCameraFallbackFrames kein steuernder Slot in der Kamerazelle, springt die Kamera (SetActiveCam, ohne Versatz) auf
+// die Zelle des ersten aktiven Slots mit Kamera. Nur im Coop-Build.
+void CoopCameraFallback();
 
 // COOP: Bit s ist gesetzt, wenn Slot s belegt ist UND sein Held nicht eDead_Bit3 ist.
 // Einzige Stelle, die entscheidet, ob ein Slot "aktiv" ist; 0, wenn niemand lebt.

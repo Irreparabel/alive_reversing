@@ -109,14 +109,31 @@ von `SelectCameraOwnerSlot` und seiner Eingaben, nicht der Aufrufstellen.
 
 ### Nicht erfasst
 
-Der Kamerawechsel aus `SetActiveCameraDelayedFromDir_401C90` (Fallen,
-Springen, Hangeln; vor allem senkrecht) laeuft im Heldenupdate jedes Slots,
-also darf ihn jeder Held ausloesen. Seit dem Fix "Kamerawechsel nur aus der
-Kamera- oder Zielzelle" (`Netplay/CameraCell.hpp`, `HeroMayStepCamera`) aber
-nur, wenn der Held in der aktuellen Kamerazelle oder in der Zielzelle dieses
-Schritts steht. Ein Held zwei Zeilen ueber der Kamera oder in einer anderen
-Spalte loest nichts mehr aus; vorher wurde er dabei an den Rand der Zielzelle
-versetzt ("Gleiten" in einen fremden Raum). Eine Leine fuer die Senkrechte
-gibt es weiterhin nicht: die Helden koennen in verschiedenen Zeilen stehen.
+Kamerawechsel laufen im Update jedes Slots (Held, gerittener Elum,
+besessener Gegner): `SetActiveCameraDelayedFromDir_401C90` (Fallen,
+Springen, Hangeln, Aufzug) und der Zellgrenzen-Wechsel in
+`MapFollowMe_401D30`. Beide loest ein von einem Slot gesteuertes Objekt nur
+aus der **aktuellen Kamerazelle** aus (`Netplay/CameraCell.hpp`,
+`HeroMayStepCamera`); upstream steht der Ausloeser dort immer, weil das Bild
+innerhalb der Zelle endet. Weiter weg meldete `Is_In_Current_Camera_417CC0`
+dieselbe Richtung ohne Abstandsgrenze, und der Wechsel versetzte den Ausloeser
+per `VSetXSpawn`/`VSetYSpawn` an den Bildrand der Zielzelle (bis einige hundert
+Pixel, "Gleiten" in einen fremden Raum). Ein abgelehnter Held in der
+Kamera-Spalte, aber anderer Zeile, nimmt an der Zellgrenze den
+Upstream-Zweig fuer Nicht-Kameraobjekte (Sprung ueber das unsichtbare Band
+in die Nachbarzelle seiner Zeile), wie jedes Objekt ausserhalb der Kamera.
+
+**Kamera-Rueckfall:** Eine senkrechte Leine gibt es nicht; die Helden koennen
+in verschiedenen Zeilen stehen, und es kann sein, dass keiner mehr in der
+Kamerazelle steht (Respawn neben einem Partner ausserhalb, Aufzug, Fall).
+Dann bewegte sich die Kamera nie mehr (Soft-Lock: leerer Raum). Darum springt
+die Kamera nach `kCameraFallbackFrames` (60) Frames ohne steuernden Slot in der
+Kamerazelle auf die Zelle des Kameraeigners (erster aktiver Slot mit Kamera in
+seiner Zelle), ohne jemanden zu versetzen; danach zieht PullAlong den anderen
+Helden nach. Der Rueckfall ruht, solange ein Kamerawechsel laeuft, ein Held
+einen Stein benutzt, im Respawn ist oder einen Gegner besitzt. Spielpruefung
+Nr. 24: Wirkt die Wartezeit von ~2 s mit leerem Bild stoerend? Springt die
+Kamera beim Zusammenspiel unerwartet?
+
 Steine (Hand-, Film-, Glocken-, Demostein) benutzt ein Held nur in der
 aktuellen Kamerazelle (`HeroMayUseStone`), sonst fehlt ABESTONE.BAN.

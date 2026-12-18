@@ -707,26 +707,88 @@ TEST(CameraCell, SteinNurInDerAktuellenKamerazelle) {
     EXPECT_FALSE(HeroMayUseStone(false, CameraCellOf(1300, 1200, 1024, 480), CameraCell{1, 2})); // anderer Pfad
 }
 
-TEST(CameraCell, KamerawechselNurAusAktuellerOderZielzelle) {
+TEST(CameraCell, KamerawechselNurAusDerKamerazelle) {
     const CameraCell cam{1, 1};
-    // Upstream-Faelle: der Ausloeser steht noch in der Kamerazelle oder schon in der Zielzelle.
-    EXPECT_TRUE(HeroMayStepCamera(true, CameraCell{1, 1}, cam, 0, -1));
-    EXPECT_TRUE(HeroMayStepCamera(true, CameraCell{1, 0}, cam, 0, -1));
-    EXPECT_TRUE(HeroMayStepCamera(true, CameraCell{1, 2}, cam, 0, 1));
-    EXPECT_TRUE(HeroMayStepCamera(true, CameraCell{0, 1}, cam, -1, 0));
-    EXPECT_TRUE(HeroMayStepCamera(true, CameraCell{2, 1}, cam, 1, 0));
-    // Falsche Richtung: eine Zeile darunter loest nicht "oben" aus.
-    EXPECT_FALSE(HeroMayStepCamera(true, CameraCell{1, 2}, cam, 0, -1));
-    EXPECT_FALSE(HeroMayStepCamera(false, CameraCell{1, 1}, cam, 0, -1)); // anderer Pfad
+    // Upstream-Faelle: der Ausloeser verlaesst das Bild noch innerhalb der Kamerazelle (Pfad 15: 1024 x 480).
+    EXPECT_TRUE(HeroMayStepCamera(true, CameraCellOf(1024 + 440, 480 + 100, 1024, 480), cam));  // "oben": Fuesse < Bild +120
+    EXPECT_TRUE(HeroMayStepCamera(true, CameraCellOf(1024 + 440, 480 + 460, 1024, 480), cam));  // "unten": Fuesse knapp vor 960
+    EXPECT_TRUE(HeroMayStepCamera(true, CameraCellOf(1024 + 200, 480 + 300, 1024, 480), cam));  // "links"
+    EXPECT_TRUE(HeroMayStepCamera(true, CameraCellOf(2047, 480 + 300, 1024, 480), cam));        // Zellgrenze 2047 noch drin
+    // Zielzelle (tief darin wuerde VSetYSpawn bis ~300 px versetzen), Gegenrichtung, Diagonale, zwei Zellen weg.
+    EXPECT_FALSE(HeroMayStepCamera(true, CameraCell{1, 0}, cam));
+    EXPECT_FALSE(HeroMayStepCamera(true, CameraCell{1, 2}, cam));
+    EXPECT_FALSE(HeroMayStepCamera(true, CameraCell{0, 1}, cam));
+    EXPECT_FALSE(HeroMayStepCamera(true, CameraCellOf(2048, 480 + 300, 1024, 480), cam));      // Zellgrenze 2048 draussen
+    EXPECT_FALSE(HeroMayStepCamera(true, CameraCell{2, 2}, cam));
+    EXPECT_FALSE(HeroMayStepCamera(true, CameraCell{3, 1}, cam));
+    // Horizontaler Wechsel aus der Kamera-Spalte, aber einer anderen Zeile (MapFollowMe prueft nur die Spalte).
+    EXPECT_FALSE(HeroMayStepCamera(true, CameraCellOf(1024 + 200, 100, 1024, 480), cam));
+    EXPECT_FALSE(HeroMayStepCamera(false, cam, cam)); // anderer Pfad
 }
 
 TEST(CameraCell, KamerapendelAusDenBotLaeufen) {
     // Lauf 4 (netbot 7/8): Slot 1 in Zeile 0 springt, Kamera 16 steht auf Zelle 1/2 -> "oben", Slot 1 glitt nach y 884.
-    EXPECT_FALSE(HeroMayStepCamera(true, CameraCellOf(1330, 304, 1024, 480), CameraCell{1, 2}, 0, -1));
+    EXPECT_FALSE(HeroMayStepCamera(true, CameraCellOf(1330, 304, 1024, 480), CameraCell{1, 2}));
     // Lauf 2 (netbot 3/4): Slot 0 faellt in Spalte 0 (x 531), Kamera 1 steht auf Zelle 1/0 -> "unten".
-    EXPECT_FALSE(HeroMayStepCamera(true, CameraCellOf(531, 423, 1024, 480), CameraCell{1, 0}, 0, 1));
-    // Unter dem Pfad (y 30684) ist keine Nachbarzeile der Kamera.
-    EXPECT_FALSE(HeroMayStepCamera(true, CameraCellOf(-3130, 30684, 1024, 480), CameraCell{1, 1}, 0, 1));
+    EXPECT_FALSE(HeroMayStepCamera(true, CameraCellOf(531, 423, 1024, 480), CameraCell{1, 0}));
+    // Unter dem Pfad (y 30684).
+    EXPECT_FALSE(HeroMayStepCamera(true, CameraCellOf(-3130, 30684, 1024, 480), CameraCell{1, 1}));
+}
+
+namespace {
+CameraFallbackResult RunCameraFallback(const CameraFallbackSlot (&slots)[2], CameraCell cam, bool blocked, s32 frames)
+{
+    CameraFallbackResult r;
+    for (s32 i = 0; i < frames; i++)
+    {
+        r = StepCameraFallback(slots, 2, cam, blocked, r.mCounter);
+        if (r.mTargetSlot >= 0)
+        {
+            return r;
+        }
+    }
+    return r;
+}
+} // namespace
+
+TEST(CameraFallback, BeideAusserhalbDerKameraZiehtKameraZumEigner) {
+    // Kamera 16 (Zelle 1/2), beide Helden in Zeile 0: keiner darf ausloesen, PullAlong hat keinen Anker.
+    const CameraFallbackSlot slots[2] = {{true, CameraCell{1, 0}, true}, {true, CameraCell{2, 0}, true}};
+    const CameraFallbackResult before = RunCameraFallback(slots, CameraCell{1, 2}, false, kCameraFallbackFrames - 1);
+    EXPECT_EQ(-1, before.mTargetSlot);
+    EXPECT_EQ(kCameraFallbackFrames - 1, before.mCounter);
+    const CameraFallbackResult r = StepCameraFallback(slots, 2, CameraCell{1, 2}, false, before.mCounter);
+    EXPECT_EQ(0, r.mTargetSlot); // Slot 0 = Kameraeigner
+    EXPECT_EQ(0, r.mCounter);
+}
+
+TEST(CameraFallback, EignerOhneKameraOderTotDannDerNaechsteSlot) {
+    const CameraFallbackSlot ohneKamera[2] = {{true, CameraCell{0, 5}, false}, {true, CameraCell{2, 0}, true}};
+    EXPECT_EQ(1, RunCameraFallback(ohneKamera, CameraCell{1, 2}, false, kCameraFallbackFrames).mTargetSlot);
+    const CameraFallbackSlot eignerTot[2] = {{false, CameraCell{}, false}, {true, CameraCell{2, 0}, true}};
+    EXPECT_EQ(1, RunCameraFallback(eignerTot, CameraCell{1, 2}, false, kCameraFallbackFrames).mTargetSlot);
+}
+
+TEST(CameraFallback, EinHeldInDerKameraOderBlockiertNichts) {
+    const CameraFallbackSlot einerDrin[2] = {{true, CameraCell{1, 0}, true}, {true, CameraCell{1, 2}, true}};
+    const CameraFallbackResult r = RunCameraFallback(einerDrin, CameraCell{1, 2}, false, 10 * kCameraFallbackFrames);
+    EXPECT_EQ(-1, r.mTargetSlot);
+    EXPECT_EQ(0, r.mCounter);
+    const CameraFallbackSlot beideDraussen[2] = {{true, CameraCell{1, 0}, true}, {true, CameraCell{2, 0}, true}};
+    EXPECT_EQ(-1, RunCameraFallback(beideDraussen, CameraCell{1, 2}, true, 10 * kCameraFallbackFrames).mTargetSlot);
+    const CameraFallbackSlot niemand[2] = {{false, CameraCell{}, false}, {false, CameraCell{}, false}};
+    EXPECT_EQ(-1, RunCameraFallback(niemand, CameraCell{1, 2}, false, 10 * kCameraFallbackFrames).mTargetSlot);
+}
+
+TEST(CameraFallback, ZaehlerBeginntNeuWennEinHeldZurueckkommt) {
+    const CameraFallbackSlot draussen[2] = {{true, CameraCell{1, 0}, true}, {true, CameraCell{2, 0}, true}};
+    const CameraFallbackSlot drin[2] = {{true, CameraCell{1, 2}, true}, {true, CameraCell{2, 0}, true}};
+    CameraFallbackResult r = RunCameraFallback(draussen, CameraCell{1, 2}, false, kCameraFallbackFrames - 1);
+    r = StepCameraFallback(drin, 2, CameraCell{1, 2}, false, r.mCounter);
+    EXPECT_EQ(0, r.mCounter);
+    r = StepCameraFallback(draussen, 2, CameraCell{1, 2}, false, r.mCounter);
+    EXPECT_EQ(-1, r.mTargetSlot);
+    EXPECT_EQ(1, r.mCounter);
 }
 
 TEST(DeathResetsWorld, NurVorEinemEchtenNeustart) {

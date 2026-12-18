@@ -513,49 +513,59 @@ static s32 CoopComputeBorderIntent(const BaseAliveGameObject& obj, const PSX_Poi
     return IsCellExitBlocked(snappedX, velXSign, false) ? velXSign : 0;
 }
 
-// COOP: Wer darf an der Zellgrenze den Kamerawechsel ausloesen? Jeder registrierte Held (Variante A: der Fuehrende
-// zieht, der andere wird danach nachgezogen, siehe CoopPullHeroesAlong). Alle anderen Objekte (besessener Gegner,
-// Elum) behalten das Upstream-Kriterium; fuer sie liefert SlotOf -1.
-static bool CoopMayTriggerCamera(BaseAliveGameObject& obj)
+// COOP: Slot, der dieses Objekt steuert: ein registrierter Held selbst, oder der Elum bzw. besessene Gegner, den ein
+// Slot reitet/besitzt (CoopRiderSlot, im Update dieser Objekte ist sControlledCharacter_50767C das Objekt selbst,
+// Game.cpp). Sonst -1.
+static s32 CoopDrivingSlot(BaseAliveGameObject& obj)
 {
-    if (obj.field_4_typeId == Types::eAbe_43 && Coop().mPlayers.SlotOf(static_cast<Abe*>(&obj)) >= 0)
+    if (obj.field_4_typeId == Types::eAbe_43)
     {
-        return true;
+        const s32 slot = Coop().mPlayers.SlotOf(static_cast<Abe*>(&obj));
+        if (slot >= 0)
+        {
+            return slot;
+        }
     }
-    return sControlledCharacter_50767C == &obj;
+    return CoopRiderSlot(&obj);
 }
-#endif
 
-// COOP: Ein registrierter Held loest den Kamerawechsel aus SetActiveCameraDelayedFromDir_401C90 nur aus der aktuellen
-// Kamerazelle oder der Zielzelle des Schritts aus (Netplay/CameraCell.hpp). Ohne Coop und fuer alle anderen Objekte
-// (besessener Gegner, Elum) bleibt es beim Upstream-Kriterium.
-static bool CoopMayStepCameraFromDir(BaseAliveGameObject& obj, s32 dx, s32 dy)
+// COOP: Ein von einem Slot gesteuertes Objekt loest einen Kamerawechsel nur aus der aktuellen Kamerazelle aus
+// (Netplay/CameraCell.hpp, HeroMayStepCamera). Alle anderen Objekte: Upstream. Das Log meldet nur Wechsel der Lage.
+static bool CoopMayStepCamera(BaseAliveGameObject& obj, s32 dx, s32 dy)
 {
-#if NETPLAY_COOP
-    if (obj.field_4_typeId != Types::eAbe_43)
-    {
-        return true;
-    }
-    const s32 slot = Coop().mPlayers.SlotOf(static_cast<Abe*>(&obj));
+    const s32 slot = CoopDrivingSlot(obj);
     if (slot < 0)
     {
         return true;
     }
-    const CameraCell hero = CoopCellOf(obj);
+    const CameraCell cell = CoopCellOf(obj);
     const CameraCell camera = CoopCurrentCameraCell();
-    if (HeroMayStepCamera(CoopOnActivePath(obj), hero, camera, dx, dy))
+    if (HeroMayStepCamera(CoopOnActivePath(obj), cell, camera))
     {
         return true;
     }
-    LOG_INFO("COOPDIAG CameraStepBlocked slot " << slot << " dx " << dx << " dy " << dy << " zelle " << hero.mX << "/" << hero.mY << " kamera " << camera.mX << "/" << camera.mY);
+    // Nur Ausgabe, kein Simulationszustand.
+    static s32 sLastLogged[kMaxCoopPlayers][6] = {};
+    const s32 key[6] = {dx, dy, cell.mX, cell.mY, camera.mX, camera.mY};
+    if (static_cast<u32>(slot) < kMaxCoopPlayers && memcmp(sLastLogged[slot], key, sizeof(key)) != 0)
+    {
+        memcpy(sLastLogged[slot], key, sizeof(key));
+        LOG_INFO("COOPDIAG CameraStepBlocked slot " << slot << " typ " << static_cast<s32>(obj.field_4_typeId) << " dx " << dx << " dy " << dy << " zelle " << cell.mX << "/" << cell.mY << " kamera " << camera.mX << "/" << camera.mY);
+    }
     return false;
-#else
-    (void) obj;
-    (void) dx;
-    (void) dy;
-    return true;
-#endif
 }
+
+// COOP: Wer darf an der Zellgrenze den Kamerawechsel ausloesen? Jeder registrierte Held (Variante A: der Fuehrende
+// zieht, der andere wird danach nachgezogen, siehe CoopPullHeroesAlong), alle anderen Objekte nach dem
+// Upstream-Kriterium - aber ein von einem Slot gesteuertes Objekt nur aus der Kamerazelle (MapFollowMe prueft selbst
+// nur die Spalte). Abgelehnt laeuft der Upstream-Zweig fuer Nicht-Kameraobjekte (Sprung ueber das unsichtbare Band).
+static bool CoopMayTriggerCamera(BaseAliveGameObject& obj, s32 dx)
+{
+    const bool upstream = (obj.field_4_typeId == Types::eAbe_43 && Coop().mPlayers.SlotOf(static_cast<Abe*>(&obj)) >= 0)
+                       || sControlledCharacter_50767C == &obj;
+    return upstream && CoopMayStepCamera(obj, dx, 0);
+}
+#endif
 
 s16 BaseAliveGameObject::MapFollowMe_401D30(s16 snapToGrid)
 {
@@ -584,7 +594,7 @@ s16 BaseAliveGameObject::MapFollowMe_401D30(s16 snapToGrid)
         if (snappedXLocalCoords < 256 && field_B4_velx < FP_FromInteger(0))
         {
 #if NETPLAY_COOP
-            if (CoopMayTriggerCamera(*this) && gMap_507BA8.SetActiveCameraDelayed_444CA0(Map::MapDirections::eMapLeft_0, this, -1)) // COOP: jeder Held loest aus
+            if (CoopMayTriggerCamera(*this, -1) && gMap_507BA8.SetActiveCameraDelayed_444CA0(Map::MapDirections::eMapLeft_0, this, -1)) // COOP: jeder Held loest aus, nur aus der Kamerazelle
 #else
             if (sControlledCharacter_50767C == this && gMap_507BA8.SetActiveCameraDelayed_444CA0(Map::MapDirections::eMapLeft_0, this, -1))
 #endif
@@ -615,7 +625,7 @@ s16 BaseAliveGameObject::MapFollowMe_401D30(s16 snapToGrid)
         {
             // Go to the right camera in under player control
 #if NETPLAY_COOP
-            if (CoopMayTriggerCamera(*this) && gMap_507BA8.SetActiveCameraDelayed_444CA0(Map::MapDirections::eMapRight_1, this, -1)) // COOP: jeder Held loest aus
+            if (CoopMayTriggerCamera(*this, 1) && gMap_507BA8.SetActiveCameraDelayed_444CA0(Map::MapDirections::eMapRight_1, this, -1)) // COOP: jeder Held loest aus, nur aus der Kamerazelle
 #else
             if (sControlledCharacter_50767C == this && gMap_507BA8.SetActiveCameraDelayed_444CA0(Map::MapDirections::eMapRight_1, this, -1))
 #endif
@@ -695,28 +705,44 @@ void BaseAliveGameObject::SetActiveCameraDelayedFromDir_401C90()
         switch (Is_In_Current_Camera_417CC0())
         {
             case CameraPos::eCamTop_1:
-                if (field_B8_vely < FP_FromInteger(0) && CoopMayStepCameraFromDir(*this, 0, -1))
+#if NETPLAY_COOP
+                if (field_B8_vely < FP_FromInteger(0) && CoopMayStepCamera(*this, 0, -1)) // COOP: nur aus der Kamerazelle
+#else
+                if (field_B8_vely < FP_FromInteger(0))
+#endif
                 {
                     gMap_507BA8.SetActiveCameraDelayed_444CA0(Map::MapDirections::eMapTop_2, this, -1);
                 }
                 break;
 
             case CameraPos::eCamBottom_2:
-                if (field_B8_vely > FP_FromInteger(0) && CoopMayStepCameraFromDir(*this, 0, 1))
+#if NETPLAY_COOP
+                if (field_B8_vely > FP_FromInteger(0) && CoopMayStepCamera(*this, 0, 1)) // COOP: nur aus der Kamerazelle
+#else
+                if (field_B8_vely > FP_FromInteger(0))
+#endif
                 {
                     gMap_507BA8.SetActiveCameraDelayed_444CA0(Map::MapDirections::eMapBottom_3, this, -1);
                 }
                 break;
 
             case CameraPos::eCamLeft_3:
-                if (field_B4_velx < FP_FromInteger(0) && CoopMayStepCameraFromDir(*this, -1, 0))
+#if NETPLAY_COOP
+                if (field_B4_velx < FP_FromInteger(0) && CoopMayStepCamera(*this, -1, 0)) // COOP: nur aus der Kamerazelle
+#else
+                if (field_B4_velx < FP_FromInteger(0))
+#endif
                 {
                     gMap_507BA8.SetActiveCameraDelayed_444CA0(Map::MapDirections::eMapLeft_0, this, -1);
                 }
                 break;
 
             case CameraPos::eCamRight_4:
-                if (field_B4_velx > FP_FromInteger(0) && CoopMayStepCameraFromDir(*this, 1, 0))
+#if NETPLAY_COOP
+                if (field_B4_velx > FP_FromInteger(0) && CoopMayStepCamera(*this, 1, 0)) // COOP: nur aus der Kamerazelle
+#else
+                if (field_B4_velx > FP_FromInteger(0))
+#endif
                 {
                     gMap_507BA8.SetActiveCameraDelayed_444CA0(Map::MapDirections::eMapRight_1, this, -1);
                 }

@@ -120,6 +120,68 @@ bool CoopOnActivePath(const BaseAliveGameObject& obj)
 {
     return obj.field_B2_lvl_number == gMap_507BA8.field_0_current_level && obj.field_B0_path_number == gMap_507BA8.field_2_current_path;
 }
+
+// COOP: Kameranummer der Zelle im aktiven Pfad wie in Map::Create_Camera_445BE0 / Handle_PathTransition_444DD0
+// (Name aus der Pfadressource, leerer Name = keine Kamera); -1 ausserhalb des Pfades oder ohne Kamera.
+static s32 CoopCameraNumberAt(CameraCell cell)
+{
+    if (cell.mX < 0 || cell.mY < 0 || cell.mX >= gMap_507BA8.field_24_max_cams_x || cell.mY >= gMap_507BA8.field_26_max_cams_y)
+    {
+        return -1;
+    }
+    const u8* pPathRes = *gMap_507BA8.GetPathResourceBlockPtr(gMap_507BA8.field_2_current_path);
+    const auto pName = reinterpret_cast<const CameraName*>(pPathRes + sizeof(CameraName) * (cell.mX + cell.mY * gMap_507BA8.field_24_max_cams_x));
+    if (!pName->name[0])
+    {
+        return -1;
+    }
+    return 1 * (pName->name[7] - '0') + 10 * (pName->name[6] - '0');
+}
+
+void CoopCameraFallback()
+{
+    const u32 activeMask = CoopActiveSlotMask();
+    // Kamerawechsel in Arbeit, oder ein Held haelt die Kamera absichtlich woanders (Stein) bzw. ist im Respawn oder
+    // besitzt einen Gegner (die Kamera folgt dann dem Gegner nach Upstream-Regeln): Rueckfall ruht.
+    bool blocked = gMap_507BA8.field_6_state != Map::CamChangeStates::eInactive_0;
+    CameraFallbackSlot slots[kMaxCoopPlayers] = {};
+    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    {
+        Abe* pHero = Coop().mPlayers.HeroAt(slot);
+        if (!pHero)
+        {
+            continue;
+        }
+        const s16 motion = pHero->field_FC_current_motion;
+        if (motion == eAbeMotions::Motion_88_HandstoneBegin_430590 || motion == eAbeMotions::Motion_89_HandstoneEnd_430E80
+            || motion == eAbeMotions::Motion_61_Respawn_42CD20 || CoopIsStranger(CoopControlled(slot)))
+        {
+            blocked = true;
+        }
+        // Wer reitet, steuert den Elum: dessen Zelle zaehlt.
+        const BaseAliveGameObject* pDriver = (gElum_507680 && CoopControlled(slot) == static_cast<BaseAliveGameObject*>(gElum_507680))
+            ? static_cast<const BaseAliveGameObject*>(gElum_507680)
+            : pHero;
+        slots[slot].mDriving = (activeMask & (1u << slot)) != 0 && CoopOnActivePath(*pDriver);
+        if (slots[slot].mDriving)
+        {
+            slots[slot].mCell = CoopCellOf(*pDriver);
+            slots[slot].mCellHasCamera = CoopCameraNumberAt(slots[slot].mCell) >= 0;
+        }
+    }
+
+    const CameraFallbackResult result = StepCameraFallback(slots, kMaxCoopPlayers, CoopCurrentCameraCell(), blocked, Coop().mCameraFallbackFrames);
+    Coop().mCameraFallbackFrames = result.mCounter;
+    if (result.mTargetSlot < 0)
+    {
+        return;
+    }
+    const CameraCell target = slots[result.mTargetSlot].mCell;
+    const s32 cam = CoopCameraNumberAt(target);
+    LOG_INFO("COOPDIAG CameraFallback slot " << result.mTargetSlot << " zelle " << target.mX << "/" << target.mY << " kamera " << cam
+             << " vorher zelle " << gMap_507BA8.field_20_camX_idx << "/" << gMap_507BA8.field_22_camY_idx << " cam " << gMap_507BA8.field_4_current_camera);
+    gMap_507BA8.SetActiveCam_444660(gMap_507BA8.field_0_current_level, gMap_507BA8.field_2_current_path, static_cast<s16>(cam), CameraSwapEffects::eInstantChange_0, 0, 0);
+}
 #endif
 
 Abe* CoopSpawnSecondHero(FP xpos, FP ypos)
@@ -183,6 +245,7 @@ void CoopResetState()
         Coop().mBorderIntent[slot] = 0;
         Coop().mControlled[slot] = nullptr;
     }
+    Coop().mCameraFallbackFrames = 0;
     Coop().mPossession.ForceRelease();
     Coop().mElum.ForceRelease();
     sMudokons.clear();

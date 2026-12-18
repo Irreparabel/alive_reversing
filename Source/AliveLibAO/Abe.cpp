@@ -1202,6 +1202,10 @@ void Abe::vUpdate_41FDB0()
             ToDeathDropFall_42C3D0();
         }
     }
+    if (Coop().mPlayers.SlotOf(this) >= 0 && static_cast<u32>(Coop().mPlayers.SlotOf(this)) == CoopCameraOwnerSlot())
+    {
+        CoopCameraFallback(); // COOP: einmal je Frame im Update des Kameraeigners, siehe CameraCell.hpp
+    }
 #endif
 
     if (!field_2AA_flags.Get(Flags_2AA::e2AA_Bit1))
