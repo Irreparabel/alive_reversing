@@ -1,6 +1,9 @@
 #include "stdafx_ao.h"
 #include "Function.hpp"
 #include "Abe.hpp"
+#if NETPLAY_COOP
+#include "../AliveLibCommon/Netplay/OutOfMap.hpp"
+#endif
 #include "BellSong.hpp"
 #include "Blood.hpp"
 #include "BoomMachine.hpp"
@@ -1184,6 +1187,20 @@ void Abe::vUpdate_41FDB0()
     if (CoopHeroStranded(*this))
     {
         return; // COOP: wartet auf seinem Pfad, bis die Kamera zurueckkommt
+    }
+    {
+        // COOP: Unter den Pfad gefallen (z. B. nach dem Teleport aus MapFollowMe_401D30 an einem Pfadrand ohne
+        // Nachbarkamera): wie eine Todesgrube sterben, statt ewig zu fallen. Siehe OutOfMap.hpp.
+        PSX_Point mapSize = {};
+        gMap_507BA8.Get_map_size_444870(&mapSize);
+        const bool onActivePath = field_B2_lvl_number == gMap_507BA8.field_0_current_level && field_B0_path_number == gMap_507BA8.field_2_current_path;
+        if (Coop().mPlayers.SlotOf(this) >= 0
+            && HeroFellOutOfMap(FP_GetExponent(field_AC_ypos), mapSize.field_2_y, onActivePath, field_100_health > FP_FromInteger(0),
+                                field_F4_pLine != nullptr, field_FC_current_motion == eAbeMotions::Motion_61_Respawn_42CD20))
+        {
+            LOG_INFO("COOPDIAG OutOfMap slot " << Coop().mPlayers.SlotOf(this) << " x " << FP_GetExponent(field_A8_xpos) << " y " << FP_GetExponent(field_AC_ypos) << " kartenboden " << mapSize.field_2_y);
+            ToDeathDropFall_42C3D0();
+        }
     }
 #endif
 

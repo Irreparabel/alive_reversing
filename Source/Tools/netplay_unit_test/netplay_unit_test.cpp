@@ -28,6 +28,7 @@
 #include "Netplay/NetplayArgs.hpp"
 #include "Netplay/NetplayInput.hpp"
 #include "Netplay/NearestHero.hpp"
+#include "Netplay/OutOfMap.hpp"
 #include "Netplay/PauseOwner.hpp"
 #include "Netplay/Protocol.hpp"
 #include "Netplay/SessionEnd.hpp"
@@ -659,6 +660,26 @@ TEST(MudokonOwner, BesitzerZaehltSolangeErLebt) {
 TEST(MudokonOwner, OhneLebendenBesitzerZaehltDerNaechste) {
     EXPECT_EQ(0, MudokonEffectiveSlot(-1, 0, 0b11u));
     EXPECT_EQ(0, MudokonEffectiveSlot(1, 0, 0b01u));
+}
+
+TEST(OutOfMap, HeldUnterDemKartenbodenStirbt) {
+    // Lauf 4 (netbot 7/8): Abe faellt nach dem Teleport aus MapFollowMe unter den Pfad (Boden 1440) und faellt ewig.
+    EXPECT_TRUE(HeroFellOutOfMap(1441, 1440, true, true, false, false));
+    EXPECT_TRUE(HeroFellOutOfMap(30684, 1440, true, true, false, false));
+}
+
+TEST(OutOfMap, InnerhalbDerKarteNichts) {
+    EXPECT_FALSE(HeroFellOutOfMap(1440, 1440, true, true, false, false));
+    EXPECT_FALSE(HeroFellOutOfMap(924, 1440, true, true, false, false));
+    EXPECT_FALSE(HeroFellOutOfMap(-50, 1440, true, true, false, false)); // Sprung ueber den oberen Rand
+}
+
+TEST(OutOfMap, NurLebenderFallenderHeldAufDemAktivenPfad) {
+    EXPECT_FALSE(HeroFellOutOfMap(2000, 1440, false, true, false, false)); // anderer Pfad: anderer Kartenboden
+    EXPECT_FALSE(HeroFellOutOfMap(2000, 1440, true, false, false, false)); // stirbt schon
+    EXPECT_FALSE(HeroFellOutOfMap(2000, 1440, true, true, true, false));  // steht auf einer Linie
+    // Im Respawn steht der Held mit Gesundheit 1 noch an der alten Stelle, bis Schritt 1 ihn versetzt.
+    EXPECT_FALSE(HeroFellOutOfMap(2000, 1440, true, true, false, true));
 }
 
 TEST(DeathResetsWorld, NurVorEinemEchtenNeustart) {
