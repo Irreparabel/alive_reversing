@@ -12,9 +12,17 @@ struct CameraCell final
     s32 mY = 0;
 };
 
+// Zelle "keine": Rastergroesse <= 0 (kaputte Pfaddaten) oder keine Pfaddaten. Liegt nie in einer Kamerazelle,
+// weil Kameraindizes nie negativ sind.
+constexpr s32 kNoCameraCell = -2147483647 - 1;
+
 // Abrunden statt Abschneiden: ein Held links vom oder ueber dem Pfad (negative Koordinate) liegt in Zelle -1.
 constexpr s32 CameraCellFloorDiv(s32 value, s32 cellSize)
 {
+    if (cellSize <= 0)
+    {
+        return kNoCameraCell;
+    }
     return value >= 0 ? value / cellSize : -((-value + cellSize - 1) / cellSize);
 }
 
@@ -61,6 +69,13 @@ struct CameraFallbackResult final
     s32 mCounter = 0;     // neuer Stand des Zaehlers "Frames ohne Slot in der Kamerazelle"
     s32 mTargetSlot = -1; // Slot, auf dessen Zelle die Kamera jetzt gesetzt wird, sonst -1
 };
+
+// Der Zaehler zaehlt nur zusammenhaengende Frames. Ruft niemand den Rueckfall (Eigner gestrandet, niemand aktiv),
+// verfaellt der alte Stand, statt nach der Luecke sofort auszuloesen. Frames sind gnFrameCount (Simulationszustand).
+constexpr s32 CameraFallbackCounterAfterGap(s32 counter, u32 lastFrame, u32 nowFrame)
+{
+    return nowFrame == lastFrame + 1u ? counter : 0;
+}
 
 // blocked: Kamerawechsel laeuft, Stein/Respawn/Possession in Arbeit - dann ruht der Rueckfall und der Zaehler beginnt neu.
 inline CameraFallbackResult StepCameraFallback(const CameraFallbackSlot* pSlots, u32 count, CameraCell camera, bool blocked, s32 counter)

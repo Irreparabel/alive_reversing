@@ -107,6 +107,10 @@ bool CoopHeroStranded(Abe& hero)
 
 CameraCell CoopCellOf(const BaseAliveGameObject& obj)
 {
+    if (!gMap_507BA8.field_D4_pPathData)
+    {
+        return CameraCell{kNoCameraCell, kNoCameraCell};
+    }
     return CameraCellOf(FP_GetExponent(obj.field_A8_xpos), FP_GetExponent(obj.field_AC_ypos),
                         gMap_507BA8.field_D4_pPathData->field_C_grid_width, gMap_507BA8.field_D4_pPathData->field_E_grid_height);
 }
@@ -170,7 +174,9 @@ void CoopCameraFallback()
         }
     }
 
-    const CameraFallbackResult result = StepCameraFallback(slots, kMaxCoopPlayers, CoopCurrentCameraCell(), blocked, Coop().mCameraFallbackFrames);
+    const s32 counter = CameraFallbackCounterAfterGap(Coop().mCameraFallbackFrames, Coop().mCameraFallbackLastFrame, gnFrameCount_507670);
+    Coop().mCameraFallbackLastFrame = gnFrameCount_507670;
+    const CameraFallbackResult result = StepCameraFallback(slots, kMaxCoopPlayers, CoopCurrentCameraCell(), blocked, counter);
     Coop().mCameraFallbackFrames = result.mCounter;
     if (result.mTargetSlot < 0)
     {
@@ -246,6 +252,7 @@ void CoopResetState()
         Coop().mControlled[slot] = nullptr;
     }
     Coop().mCameraFallbackFrames = 0;
+    Coop().mCameraFallbackLastFrame = 0;
     Coop().mPossession.ForceRelease();
     Coop().mElum.ForceRelease();
     sMudokons.clear();

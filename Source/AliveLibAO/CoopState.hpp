@@ -41,6 +41,7 @@ struct CoopState final
     BaseAliveGameObject* mControlled[kMaxCoopPlayers] = {};
     // Frames, in denen kein steuernder Slot in der Kamerazelle stand (Kamera-Rueckfall, Netplay/CameraCell.hpp).
     s32 mCameraFallbackFrames = 0;
+    u32 mCameraFallbackLastFrame = 0; // gnFrameCount des letzten Aufrufs (Zaehler nur ueber zusammenhaengende Frames)
 };
 
 CoopState& Coop();

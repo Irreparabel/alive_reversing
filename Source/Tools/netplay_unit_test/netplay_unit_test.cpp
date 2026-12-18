@@ -2068,3 +2068,64 @@ TEST(OutOfMap, ReiterAufFallendemElumStirbtUndDerElumGehtVerloren) {
     EXPECT_FALSE(ElumSurvivesHeroDeath(kPartnerOnly, 0));
     EXPECT_TRUE(ElumSurvivesHeroDeath(kPartnerOnly, 1));
 }
+
+TEST(CameraFallback, WiederholtSichAlleSechzigFramesSolangeKeinerZurueckkommt) {
+    // Springt die Kamera, aber der Zielheld steht danach doch nicht in der Kamerazelle (z. B. gleiche Kameranummer
+    // in zwei Zellen), loest der Rueckfall nach weiteren 60 Frames erneut aus - nicht frueher, nicht oefter.
+    const CameraFallbackSlot draussen[2] = {{true, CameraCell{1, 0}, true}, {true, CameraCell{2, 0}, true}};
+    s32 counter = 0;
+    int triggers = 0;
+    for (int frame = 1; frame <= 3 * kCameraFallbackFrames; ++frame)
+    {
+        const CameraFallbackResult r = StepCameraFallback(draussen, 2, CameraCell{1, 2}, false, counter);
+        counter = r.mCounter;
+        if (r.mTargetSlot >= 0)
+        {
+            ++triggers;
+            EXPECT_EQ(0, frame % kCameraFallbackFrames) << "Ausloesung an Frame " << frame;
+        }
+    }
+    EXPECT_EQ(3, triggers);
+}
+
+TEST(CameraFallback, ZelleOhneKameraIstNieZielZaehlerBeginntNeu) {
+    // Beide Helden in Zellen ohne Kamera: kein Ziel, der Zaehler laeuft alle 60 Frames neu an, kein Sprung.
+    const CameraFallbackSlot ohneKamera[2] = {{true, CameraCell{0, 5}, false}, {true, CameraCell{3, 5}, false}};
+    s32 counter = 0;
+    for (int frame = 1; frame <= 3 * kCameraFallbackFrames; ++frame)
+    {
+        const CameraFallbackResult r = StepCameraFallback(ohneKamera, 2, CameraCell{1, 2}, false, counter);
+        ASSERT_EQ(-1, r.mTargetSlot) << "Frame " << frame;
+        counter = r.mCounter;
+        ASSERT_EQ(frame % kCameraFallbackFrames, counter) << "Frame " << frame;
+    }
+}
+
+TEST(CameraFallback, ZaehlerUeberDerGrenzeLoestSofortAusUndBeginntBeiNull) {
+    const CameraFallbackSlot draussen[2] = {{true, CameraCell{1, 0}, true}, {true, CameraCell{2, 0}, true}};
+    for (const s32 stale : {kCameraFallbackFrames, kCameraFallbackFrames + 1, 1000})
+    {
+        const CameraFallbackResult r = StepCameraFallback(draussen, 2, CameraCell{1, 2}, false, stale);
+        EXPECT_EQ(0, r.mTargetSlot) << stale;
+        EXPECT_EQ(0, r.mCounter) << stale;
+    }
+}
+
+TEST(CameraFallback, ZaehlerVerfaelltNachEinerLuecke) {
+    // Ruft niemand den Rueckfall (Eigner gestrandet, niemand aktiv), darf kein alter Stand spaeter sofort ausloesen.
+    EXPECT_EQ(59, CameraFallbackCounterAfterGap(59, 100, 101));
+    EXPECT_EQ(0, CameraFallbackCounterAfterGap(59, 100, 102));
+    EXPECT_EQ(0, CameraFallbackCounterAfterGap(59, 100, 100));
+    EXPECT_EQ(0, CameraFallbackCounterAfterGap(59, 0xFFFFFFFFu, 5));
+    EXPECT_EQ(12, CameraFallbackCounterAfterGap(12, 0xFFFFFFFFu, 0)); // Ueberlauf von gnFrameCount
+}
+
+TEST(CameraCell, RastergroesseNullGibtKeineZelle) {
+    // Kaputte Pfaddaten (Raster 0) teilen nicht durch null und liegen in keiner Kamerazelle.
+    const CameraCell c = CameraCellOf(100, 100, 0, 0);
+    EXPECT_EQ(kNoCameraCell, c.mX);
+    EXPECT_EQ(kNoCameraCell, c.mY);
+    EXPECT_EQ(kNoCameraCell, CameraCellFloorDiv(-5, -1));
+    EXPECT_FALSE(HeroMayStepCamera(true, c, CameraCell{0, 0}));
+    EXPECT_FALSE(HeroMayUseStone(true, c, CameraCell{0, 0}));
+}
