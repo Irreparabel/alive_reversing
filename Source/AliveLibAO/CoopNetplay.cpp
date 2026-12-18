@@ -28,6 +28,7 @@
 #include "../AliveLibCommon/Netplay/Handshake.hpp"
 #include "../AliveLibCommon/Netplay/Lockstep.hpp"
 #include "../AliveLibCommon/Netplay/NetplayInput.hpp"
+#include "../AliveLibCommon/Netplay/SessionEnd.hpp"
 #include "../AliveLibCommon/Netplay/StateHash.hpp"
 #include "../AliveLibCommon/Netplay/Net/NetSession.hpp"
 
@@ -338,7 +339,13 @@ public:
         {
             // simFrame zaehlt OnFrameEnd, nicht Takte (task-7-review): Pausentakte enden ohne Frame-Ende.
             const u32 f = mSessionFrame;
-            if (Netplay::IsChecksumFrame(f, mChecksumInterval))
+            // Quit ins Menue: beide Seiten sehen den Abfall am selben Frame, weil er aus
+            // denselben Eingaben folgt. Die Verbindung bleibt offen.
+            const u32 count = static_cast<u32>(Coop().mPlayers.Count());
+            const bool ending = mPrevPlayerCount > 0 && count == 0;
+
+            // Am Sitzungsende zusaetzlich eine Abschlusspruefsumme, falls f kein regulaerer Pruefframe ist.
+            if (Netplay::IsChecksumFrame(f, mChecksumInterval) || (ending && Netplay::NeedsFinalChecksum(f, mChecksumInterval)))
             {
                 Netplay::StateHasher h;
                 std::string dump;
@@ -360,12 +367,9 @@ public:
             ++mSessionFrame;
             ++mSimFrames;
 
-            // Quit ins Menue: beide Seiten sehen den Abfall am selben Frame, weil er aus
-            // denselben Eingaben folgt. Die Verbindung bleibt offen.
-            const u32 count = static_cast<u32>(Coop().mPlayers.Count());
-            if (mPrevPlayerCount > 0 && count == 0)
+            if (ending)
             {
-                EndSession();
+                EndSession(f);
             }
             else
             {
@@ -404,13 +408,13 @@ public:
         Netplay::StartSession s{};
         if (IsHost())
         {
-            WaitUntil([this] { return Connected(); });
-
-            // Nachzuegler der vorigen Sitzung verwerfen.
-            Netplay::Message m;
-            while (mNet->Poll(m))
-            {
-            }
+            // Nach einem Sitzungsende zuerst die Abschlusspruefsumme des Gastes abwarten (M1): Danach
+            // sendet er nichts mehr aus der alten Sitzung, StartSession trifft ihn nicht mitten darin.
+            // Dabei werden Nachzuegler (Desync, Pruefsummen, weiterlaufende Eingaben) ausgewertet.
+            WaitUntil([this] {
+                DrainOutsideSession();
+                return Connected() && Netplay::HostMayStart(mEnded, mEnded && mHistory.RemoteHash(mEndFrame).has_value());
+            });
 
             s.inputDelay = mArgs.delay;
             s.checksumInterval = mArgs.checksumInterval;
@@ -461,8 +465,10 @@ public:
         mLedger = Netplay::ChecksumLedger{};
         mHistory = Netplay::ChecksumHistory{};
         mChecksumInterval = s.checksumInterval;
+        mDelay = s.inputDelay < 1 ? 1u : (s.inputDelay > 10 ? 10u : s.inputDelay); // wie in Lockstep begrenzt
         mSessionFrame = 0;
         mInSession = true;
+        mEnded = false;
         mPrevPlayerCount = 0;
         mTitleNote.clear();
         UpdateTitle();
@@ -488,10 +494,13 @@ private:
         return IsHost() ? "host" : "guest";
     }
 
-    void EndSession()
+    void EndSession(u32 endFrame)
     {
-        LOG_INFO("NETPLAY-SESSION-END simFrames=" << mSimFrames << " ticks=" << mTicks);
+        LOG_INFO("NETPLAY-SESSION-END simFrames=" << mSimFrames << " ticks=" << mTicks << " endFrame=" << endFrame << " ledgerPending=" << mLedger.Pending());
         mInSession = false;
+        mEnded = true;
+        mEndFrame = endFrame;
+        mLastScheduled = Netplay::LastScheduledFrame(mLockstep->Current(), mDelay);
         mLockstep.reset();
         mPrevPlayerCount = 0;
         UpdateTitle();
@@ -585,6 +594,8 @@ private:
 
     // Ausserhalb der Sitzung: der Gast haelt ein StartSession fest und laesst alles
     // Weitere (Eingaben der neuen Sitzung) in der Warteschlange der NetSession.
+    // Nachzuegler einer beendeten Sitzung (bis zum naechsten StartSession tragen sie noch deren
+    // Sitzungsnummer) gehen nicht verloren: Desync und Pruefsummen wirken weiter (task-9-review Important 1).
     void DrainOutsideSession()
     {
         Netplay::Message m;
@@ -597,7 +608,30 @@ private:
                     mPendingStart = std::make_unique<Netplay::StartSession>(*s);
                 }
             }
-            // Sonst: Nachzuegler einer beendeten Sitzung.
+            else if (!mEnded)
+            {
+                // Vor der ersten Sitzung gibt es nichts zu vergleichen.
+            }
+            else if (const auto* cs = std::get_if<Netplay::ChecksumMsg>(&m))
+            {
+                mHistory.Remote(cs->simFrame, cs->hash);
+                mLedger.Remote(cs->simFrame, cs->hash);
+                CheckLedger();
+            }
+            else if (const auto* ds = std::get_if<Netplay::DesyncMsg>(&m))
+            {
+                Desync(ds->simFrame, false);
+            }
+            else if (const auto* in = std::get_if<Netplay::InputMsg>(&m))
+            {
+                // Der Partner hat die Sitzung nicht am selben Frame beendet. Ohne Meldung
+                // wartete er in Tick auf unsere Eingaben, bis die Verbindung faellt.
+                if (Netplay::PartnerRanOn(in->frame, mLastScheduled))
+                {
+                    LOG_ERROR("NETPLAY: Partner spielt nach dem Sitzungsende weiter (Eingabe fuer Frame " << in->frame << ", unser letzter " << mLastScheduled << ")");
+                    Desync(mEndFrame, true);
+                }
+            }
         }
     }
 
@@ -718,6 +752,10 @@ private:
     std::unique_ptr<Netplay::Lockstep> mLockstep;
     std::unique_ptr<Netplay::StartSession> mPendingStart;
     bool mInSession = false;
+    bool mEnded = false;       // eine Sitzung ist beendet, die naechste noch nicht gestartet
+    u32 mEndFrame = 0;         // letzter simFrame der beendeten Sitzung
+    u32 mDelay = 1;            // Eingabeverzoegerung der laufenden Sitzung
+    u32 mLastScheduled = 0;    // letzter von uns eingeplanter Lockstep-Frame dieser Sitzung
     u32 mPrevPlayerCount = 0;
     u32 mSimFrames = 0;    // ueber alle Sitzungen (NETPLAY-SUMMARY, -netexit_after)
     u32 mSessionFrame = 0; // simFrame der laufenden Sitzung, ab 0 (Pruefsummen)

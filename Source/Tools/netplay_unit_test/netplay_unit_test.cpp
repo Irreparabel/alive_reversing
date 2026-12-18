@@ -28,6 +28,7 @@
 #include "Netplay/NetplayInput.hpp"
 #include "Netplay/NearestHero.hpp"
 #include "Netplay/Protocol.hpp"
+#include "Netplay/SessionEnd.hpp"
 #include "Netplay/PullAlong.hpp"
 #include "Netplay/RespawnPlan.hpp"
 #include "Netplay/ScopedPlayerContext.hpp"
@@ -1686,4 +1687,37 @@ TEST(NetplayArgs, DebugDesyncAt) {
 TEST(NetplayArgs, NetfmvLaesstFmvsImBatchLaufen) {
     EXPECT_FALSE(ParseOk("-host=7777 -netbatch").showFmv);
     EXPECT_TRUE(ParseOk("-host=7777 -netbatch -netfmv").showFmv);
+}
+
+// ---- Sitzungsende (Task 9 Important 1, M1 aus task-8-review) ----
+
+TEST(SessionEnd, AbschlusspruefsummeNurWennEndframeKeinPruefframe) {
+    EXPECT_FALSE(Netplay::NeedsFinalChecksum(0, 30));
+    EXPECT_FALSE(Netplay::NeedsFinalChecksum(300, 30));
+    EXPECT_TRUE(Netplay::NeedsFinalChecksum(301, 30));
+    EXPECT_TRUE(Netplay::NeedsFinalChecksum(329, 30));
+    EXPECT_FALSE(Netplay::NeedsFinalChecksum(5, 1)); // Intervall 1: jeder Frame ist Pruefframe
+}
+
+TEST(SessionEnd, IntervallNullPruefsummenAus) {
+    EXPECT_FALSE(Netplay::NeedsFinalChecksum(17, 0));
+}
+
+TEST(SessionEnd, LetzterGeplanterFrame) {
+    // Takt c verbraucht, der letzte Takt hat c-1+delay eingeplant.
+    EXPECT_EQ(3u, Netplay::LastScheduledFrame(1, 3));
+    EXPECT_EQ(609u, Netplay::LastScheduledFrame(600, 10));
+}
+
+TEST(SessionEnd, PartnerLiefWeiterNurBeiGroesseremFrame) {
+    EXPECT_FALSE(Netplay::PartnerRanOn(0, 3));
+    EXPECT_FALSE(Netplay::PartnerRanOn(3, 3));
+    EXPECT_TRUE(Netplay::PartnerRanOn(4, 3));
+    EXPECT_TRUE(Netplay::PartnerRanOn(0xFFFFFFFFu, 3));
+}
+
+TEST(SessionEnd, HostStartetErstNachAbschlusspruefsummeDesGastes) {
+    EXPECT_TRUE(Netplay::HostMayStart(false, false)); // erste Sitzung: nichts abzuwarten
+    EXPECT_FALSE(Netplay::HostMayStart(true, false));
+    EXPECT_TRUE(Netplay::HostMayStart(true, true));
 }
