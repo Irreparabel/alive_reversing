@@ -25,6 +25,7 @@ struct NetplayArgs
     u32 botPauseAt = 0;    // Task 10
     u32 botQuitAt = 0;     // nur erste Sitzung: Quit ueber das Pausemenue (Task-10-Review Minor 1)
     u32 debugDesyncAt = 0; // Task 9
+    u32 debugStallFinalSec = 0; // Test: am Sitzungsende so lange vor der Abschlusspruefsumme haengen
     std::string code;      // Gast: Sitzungscode des Hosts (Task 6b)
 };
 
@@ -112,7 +113,8 @@ inline bool ParsePort(const std::string& s, u16& out)
 } // namespace Detail
 
 // Liest -host=PORT, -join=IP:PORT, -code=, -netdelay=, -netchecksum=, -netbatch, -netfmv,
-// -netexit_after=, -netbot=, -netbot_pause_at=, -netbot_quit_at=, -netdebug_desync_at=.
+// -netexit_after=, -netbot=, -netbot_pause_at=, -netbot_quit_at=, -netdebug_desync_at=,
+// -netdebug_stall_final=.
 // Andere Schalter bleiben unbeachtet. false mit deutschem Text in err bei Fehlern;
 // out ist dann unbestimmt.
 inline bool ParseNetplayArgs(const char* cmdLine, NetplayArgs& out, std::string& err)
@@ -225,6 +227,15 @@ inline bool ParseNetplayArgs(const char* cmdLine, NetplayArgs& out, std::string&
             if (!Detail::ParseUnsigned(v, 0xFFFFFFFFu, out.debugDesyncAt))
             {
                 err = "netdebug_desync_at erwartet eine Zahl.";
+                return false;
+            }
+        }
+        else if (Detail::StartsWith(arg, "-netdebug_stall_final=", v))
+        {
+            sawNetOption = true;
+            if (!Detail::ParseUnsigned(v, 600, out.debugStallFinalSec))
+            {
+                err = "netdebug_stall_final erwartet Sekunden (0 bis 600).";
                 return false;
             }
         }

@@ -2032,3 +2032,26 @@ TEST(NetplayArgs, BotQuitAt) {
     EXPECT_EQ("netbot_quit_at erwartet eine Zahl.", ParseErr("-host=7777 -netbot_quit_at=x"));
     EXPECT_EQ("Netzwerk-Schalter ohne -host= oder -join=.", ParseErr("-netbot_quit_at=5"));
 }
+
+TEST(PauseOwner, Pad1ZaehltLokalNurMitZweitemHeldenImNetzwerkspielImmer) {
+    EXPECT_FALSE(Netplay::PausePad1Counts(0, false));
+    EXPECT_FALSE(Netplay::PausePad1Counts(1, false)); // lokal: streunendes Pad 2 pausiert nicht
+    EXPECT_TRUE(Netplay::PausePad1Counts(2, false));
+    // Netzwerkspiel: Pad 1 ist immer das echte Pad des Gastes, auch wenn nur ein Held registriert ist
+    EXPECT_TRUE(Netplay::PausePad1Counts(1, true));
+    EXPECT_TRUE(Netplay::PausePad1Counts(2, true));
+}
+
+TEST(SessionEnd, AbschlusspruefsummeMitZeitlimit) {
+    EXPECT_GE(Netplay::kFinalChecksumTimeoutMs, 30000u); // deutlich ueber Menue-/Ladezeiten
+    EXPECT_FALSE(Netplay::FinalChecksumOverdue(0, 60000));
+    EXPECT_FALSE(Netplay::FinalChecksumOverdue(59999, 60000));
+    EXPECT_TRUE(Netplay::FinalChecksumOverdue(60000, 60000));
+    EXPECT_TRUE(Netplay::FinalChecksumOverdue(1000000, 60000));
+}
+
+TEST(NetplayArgs, DebugStallFinal) {
+    EXPECT_EQ(0u, ParseOk("-host=7777").debugStallFinalSec);
+    EXPECT_EQ(75u, ParseOk("-host=7777 -netdebug_stall_final=75").debugStallFinalSec);
+    EXPECT_EQ("netdebug_stall_final erwartet Sekunden (0 bis 600).", ParseErr("-host=7777 -netdebug_stall_final=601"));
+}

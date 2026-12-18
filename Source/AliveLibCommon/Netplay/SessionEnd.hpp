@@ -35,4 +35,16 @@ inline bool HostMayStart(bool previousSessionEnded, bool guestFinalChecksumSeen)
     return !previousSessionEnded || guestFinalChecksumSeen;
 }
 
+// Wie lange der Host nach dem Sitzungsende hoechstens auf die Abschlusspruefsumme wartet
+// (Task-10-Review Minor 2). Der Gast liegt hoechstens die Eingabeverzoegerung zurueck und sendet sie im
+// selben Frame-Ende, in dem seine Sitzung endet; normal kommt sie nach Millisekunden. Steckt er in etwas
+// Modalem (Messagebox, Fenster ziehen), haelt sein Netzwerk-Thread die Verbindung am Leben - ohne Limit
+// wartete der Host dann unbegrenzt.
+constexpr u32 kFinalChecksumTimeoutMs = 60000;
+
+inline bool FinalChecksumOverdue(u64 waitedMs, u64 limitMs)
+{
+    return waitedMs >= limitMs;
+}
+
 } // namespace Netplay

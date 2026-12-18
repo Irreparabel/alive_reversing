@@ -66,6 +66,7 @@ constexpr u32 kBotMask = ::InputCommands::eUp | ::InputCommands::eDown | ::Input
 static_assert(kBotMask == (1u << 19) - 1, "Bot-Maske: Bits 0..18 der AE-Eingabe");
 constexpr const char* kTextLost = "Verbindung zum Mitspieler verloren.";
 constexpr const char* kTextInvalid = "Ungueltige Daten vom Mitspieler.";
+constexpr const char* kTextNoFinal = "Der Mitspieler hat das Sitzungsende nicht bestaetigt (keine Abschlusspruefsumme nach 60 s).";
 constexpr const char* kTextLoadBlocked = "Laden ist im Netzwerkspiel noch nicht m\xc3\xb6glich.";
 
 std::filesystem::path RunningExePath()
@@ -358,6 +359,18 @@ public:
             const u32 count = static_cast<u32>(Coop().mPlayers.Count());
             const bool ending = mPrevPlayerCount > 0 && count == 0;
 
+            if (ending && mArgs.debugStallFinalSec != 0)
+            {
+                // Test fuer das Zeitlimit des Hosts: Fenster und Netzwerk-Thread laufen weiter, wie bei etwas Modalem.
+                LOG_WARNING("NETPLAY-DEBUG haengt " << mArgs.debugStallFinalSec << " s vor der Abschlusspruefsumme");
+                const Clock::time_point stallStart = Clock::now();
+                while (MsSince(stallStart) < static_cast<u64>(mArgs.debugStallFinalSec) * 1000u)
+                {
+                    SYS_EventsPump_44FF90();
+                    std::this_thread::sleep_for(kPumpInterval);
+                }
+            }
+
             // Am Sitzungsende zusaetzlich eine Abschlusspruefsumme, falls f kein regulaerer Pruefframe ist.
             if (Netplay::IsChecksumFrame(f, mChecksumInterval) || (ending && Netplay::NeedsFinalChecksum(f, mChecksumInterval)))
             {
@@ -425,9 +438,36 @@ public:
             // Nach einem Sitzungsende zuerst die Abschlusspruefsumme des Gastes abwarten (M1): Danach
             // sendet er nichts mehr aus der alten Sitzung, StartSession trifft ihn nicht mitten darin.
             // Dabei werden Nachzuegler (Desync, Pruefsummen, weiterlaufende Eingaben) ausgewertet.
-            WaitUntil([this] {
+            // Mit Zeitlimit (Task-10-Review Minor 2): ein Gast in etwas Modalem haelt die Verbindung am Leben.
+            const Clock::time_point waitStart = Clock::now();
+            bool waitLogged = false;
+            WaitUntil([&] {
                 DrainOutsideSession();
-                return Connected() && Netplay::HostMayStart(mEnded, mEnded && mHistory.RemoteHash(mEndFrame).has_value());
+                const bool finalSeen = mEnded && mHistory.RemoteHash(mEndFrame).has_value();
+                if (Connected() && Netplay::HostMayStart(mEnded, finalSeen))
+                {
+                    if (waitLogged)
+                    {
+                        LOG_INFO("NETPLAY-WAIT-FINAL done ms=" << MsSince(waitStart));
+                    }
+                    return true;
+                }
+                if (mEnded && !finalSeen)
+                {
+                    if (!waitLogged)
+                    {
+                        waitLogged = true;
+                        LOG_INFO("NETPLAY-WAIT-FINAL Warte auf die Abschlusspruefsumme des Gastes, endFrame=" << mEndFrame);
+                        mTitleNote = Netplay::kTitleWaitingForPartner;
+                    }
+                    if (Netplay::FinalChecksumOverdue(MsSince(waitStart), Netplay::kFinalChecksumTimeoutMs))
+                    {
+                        LOG_ERROR("NETPLAY: keine Abschlusspruefsumme fuer simFrame=" << mEndFrame << " nach " << Netplay::kFinalChecksumTimeoutMs / 1000 << " s");
+                        mNet->Close(0);
+                        Fail(kTextNoFinal);
+                    }
+                }
+                return false;
             });
 
             s.inputDelay = mArgs.delay;
@@ -679,18 +719,25 @@ private:
     {
         for (;;)
         {
-            if (mNet->State() == Netplay::NetState::Closed)
-            {
-                ConnectionLost();
-            }
+            // Zuerst leeren (in cond), dann den Zustand pruefen: eine abweichende Abschlusspruefsumme eines Gastes,
+            // der gleich danach trennt, ergibt dann Exit 3 statt Exit 4 (Task-10-Review Minor 2).
             if (cond())
             {
                 return;
+            }
+            if (mNet->State() == Netplay::NetState::Closed)
+            {
+                ConnectionLost();
             }
             UpdateTitle();
             SYS_EventsPump_44FF90();
             std::this_thread::sleep_for(kPumpInterval);
         }
+    }
+
+    static u64 MsSince(Clock::time_point t)
+    {
+        return static_cast<u64>(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t).count());
     }
 
     std::string LobbyText() const

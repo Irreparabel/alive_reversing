@@ -220,7 +220,7 @@ void PauseMenu::VUpdate_44DFB0()
     {
         coopPauseSlot = Netplay::PauseOwnerSlot(
             Input().field_0_pads[0].field_6_held,
-            Coop().mPlayers.Count() > 1 ? Input().field_0_pads[1].field_6_held : 0u,
+            Netplay::PausePad1Counts(Coop().mPlayers.Count(), CoopNetplayInSession()) ? Input().field_0_pads[1].field_6_held : 0u,
             InputCommands::ePause);
         pauseRequested = coopPauseSlot >= 0;
     }
