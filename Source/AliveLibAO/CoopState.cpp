@@ -104,6 +104,22 @@ bool CoopHeroStranded(Abe& hero)
                            && hero.field_B0_path_number == gMap_507BA8.field_2_current_path;
     return CoopHeroIsStranded(onActivePath, CoopIsStranger(CoopControlled(static_cast<u32>(slot))), otherControlsStranger);
 }
+
+CameraCell CoopCellOf(const BaseAliveGameObject& obj)
+{
+    return CameraCellOf(FP_GetExponent(obj.field_A8_xpos), FP_GetExponent(obj.field_AC_ypos),
+                        gMap_507BA8.field_D4_pPathData->field_C_grid_width, gMap_507BA8.field_D4_pPathData->field_E_grid_height);
+}
+
+CameraCell CoopCurrentCameraCell()
+{
+    return CameraCell{gMap_507BA8.field_20_camX_idx, gMap_507BA8.field_22_camY_idx};
+}
+
+bool CoopOnActivePath(const BaseAliveGameObject& obj)
+{
+    return obj.field_B2_lvl_number == gMap_507BA8.field_0_current_level && obj.field_B0_path_number == gMap_507BA8.field_2_current_path;
+}
 #endif
 
 Abe* CoopSpawnSecondHero(FP xpos, FP ypos)

@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "Netplay/BotInput.hpp"
+#include "Netplay/CameraCell.hpp"
 #include "Netplay/CameraOwner.hpp"
 #include "Netplay/CellLeash.hpp"
 #include "Netplay/CoopPlayers.hpp"
@@ -680,6 +681,30 @@ TEST(OutOfMap, NurLebenderFallenderHeldAufDemAktivenPfad) {
     EXPECT_FALSE(HeroFellOutOfMap(2000, 1440, true, true, true, false));  // steht auf einer Linie
     // Im Respawn steht der Held mit Gesundheit 1 noch an der alten Stelle, bis Schritt 1 ihn versetzt.
     EXPECT_FALSE(HeroFellOutOfMap(2000, 1440, true, true, false, true));
+}
+
+TEST(CameraCell, ZelleEinerWeltposition) {
+    // Pfad 15: Raster 1024 x 480. Lauf 2 (netbot 3/4): Kamera 16 = Spalte 1, Zeile 2.
+    const CameraCell hero = CameraCellOf(2369, 314, 1024, 480);
+    EXPECT_EQ(2, hero.mX);
+    EXPECT_EQ(0, hero.mY);
+    EXPECT_TRUE(SameCameraCell(CameraCellOf(1024, 960, 1024, 480), CameraCell{1, 2}));
+    EXPECT_TRUE(SameCameraCell(CameraCellOf(2047, 1439, 1024, 480), CameraCell{1, 2}));
+}
+
+TEST(CameraCell, NegativeKoordinatenRundenAb) {
+    // Links vom oder ueber dem Pfad liegt Zelle -1, nicht 0 (Abschneiden wuerde -500 in Zelle 0 legen).
+    EXPECT_EQ(-1, CameraCellOf(-500, 0, 1024, 480).mX);
+    EXPECT_EQ(-1, CameraCellOf(0, -1, 1024, 480).mY);
+    EXPECT_EQ(-1, CameraCellOf(-1024, 0, 1024, 480).mX);
+    EXPECT_EQ(-2, CameraCellOf(-1025, 0, 1024, 480).mX);
+}
+
+TEST(CameraCell, SteinNurInDerAktuellenKamerazelle) {
+    // Lauf 2: Slot 0 benutzt bei x 2369 y 314 (Zelle 2/0) einen Handstein, die Kamera steht auf Zelle 1/2 -> Absturz.
+    EXPECT_FALSE(HeroMayUseStone(true, CameraCellOf(2369, 314, 1024, 480), CameraCell{1, 2}));
+    EXPECT_TRUE(HeroMayUseStone(true, CameraCellOf(1300, 1200, 1024, 480), CameraCell{1, 2}));
+    EXPECT_FALSE(HeroMayUseStone(false, CameraCellOf(1300, 1200, 1024, 480), CameraCell{1, 2})); // anderer Pfad
 }
 
 TEST(DeathResetsWorld, NurVorEinemEchtenNeustart) {

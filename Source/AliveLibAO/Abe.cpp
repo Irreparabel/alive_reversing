@@ -4286,6 +4286,15 @@ void Abe::Motion_0_Idle_423520()
                 case TlvTypes::DemoPlaybackStone_96:
                 case TlvTypes::HandStone_100:
                 {
+#if NETPLAY_COOP
+                    // COOP: Steine nur in der aktuellen Kamerazelle. Ausserhalb ist ABESTONE.BAN nicht geladen (die Fabrik
+                    // laedt es mit der Kamera des Steins), StateToAnimResource_4204F0 liefert nullptr -> Absturz in
+                    // Animation::VDecode (Lauf 2, netbot 3/4). Wie kein Stein behandeln: weiter suchen, sonst Idle.
+                    if (Coop().mPlayers.SlotOf(this) >= 0 && !HeroMayUseStone(CoopOnActivePath(*this), CoopCellOf(*this), CoopCurrentCameraCell()))
+                    {
+                        break;
+                    }
+#endif
                     field_F0_pTlv = pTlv;
                     field_FC_current_motion = eAbeMotions::Motion_88_HandstoneBegin_430590;
                     field_110_state.stone = StoneStates::eHandstoneStart_0;

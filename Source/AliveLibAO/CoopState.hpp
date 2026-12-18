@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../AliveLibCommon/Netplay/CameraCell.hpp"
 #include "../AliveLibCommon/Netplay/CameraOwner.hpp"
 #include "../AliveLibCommon/Netplay/CoopPlayers.hpp"
 #include "../AliveLibCommon/Netplay/ExclusiveLock.hpp"
@@ -70,6 +71,12 @@ bool CoopHeroFollowsScreenChange(Abe* pHero);
 // COOP: Vom besessenen Objekt des Partners auf einem anderen Pfad zurueckgelassen (Netplay/ScreenChangeFollow.hpp).
 // Nur im Coop-Build aufzurufen; sein Update faellt solange aus.
 bool CoopHeroStranded(Abe& hero);
+
+// COOP: Kamerazelle eines Objekts bzw. der aktuellen Kamera (Netplay/CameraCell.hpp) und ob das Objekt auf dem
+// aktiven Pfad steht. Nur im Coop-Build aufzurufen.
+CameraCell CoopCellOf(const BaseAliveGameObject& obj);
+CameraCell CoopCurrentCameraCell();
+bool CoopOnActivePath(const BaseAliveGameObject& obj);
 
 // COOP: Bit s ist gesetzt, wenn Slot s belegt ist UND sein Held nicht eDead_Bit3 ist.
 // Einzige Stelle, die entscheidet, ob ein Slot "aktiv" ist; 0, wenn niemand lebt.
