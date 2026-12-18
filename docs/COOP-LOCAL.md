@@ -43,6 +43,9 @@ eigener Plan.
 - (A) nachgebildet: `field_100_health = 1`, `field_11C_regen_health_timer`,
   `field_106_shot = 0`, Shrivel-Bit loeschen, Render-Flag loeschen.
   `sControlledCharacter_50767C` bleibt unberuehrt (Kamerabesitz, Task 10).
+  Die Kamera geht wie bei `LoadFromMemory` mit zum Pruefpunkt (`SetActiveCam_444660`
+  mit saved level/path/camera, `CameraFollowsRespawn`); vorher blieb sie stehen und
+  der Held stand am Pruefpunkt ausserhalb des Bildes.
 - (B) im Schnappschuss: Position, Geschwindigkeit, Sprite-Scale, Bewegungszustaende,
   Wurfobjekt-Anzahl, `zone_top_left`, `zone_bottom_right`, saved camera/path/level.
 - (B) **nicht** im Schnappschuss, daher beim Coop-Respawn unveraendert und eine
@@ -125,13 +128,16 @@ in die Nachbarzelle seiner Zeile), wie jedes Objekt ausserhalb der Kamera.
 
 **Kamera-Rueckfall:** Eine senkrechte Leine gibt es nicht; die Helden koennen
 in verschiedenen Zeilen stehen, und es kann sein, dass keiner mehr in der
-Kamerazelle steht (Respawn neben einem Partner ausserhalb, Aufzug, Fall).
+Kamerazelle steht (Aufzug, Fall, Kamerawechsel kurz vor dem Tod des Ausloesers).
 Dann bewegte sich die Kamera nie mehr (Soft-Lock: leerer Raum). Darum springt
 die Kamera nach `kCameraFallbackFrames` (60) Frames ohne steuernden Slot in der
 Kamerazelle auf die Zelle des Kameraeigners (erster aktiver Slot mit Kamera in
 seiner Zelle), ohne jemanden zu versetzen; danach zieht PullAlong den anderen
 Helden nach. Der Rueckfall ruht, solange ein Kamerawechsel laeuft, ein Held
-einen Stein benutzt, im Respawn ist oder einen Gegner besitzt. Spielpruefung
+einen Stein benutzt, im Respawn ist oder einen Gegner besitzt; der Zaehler
+zaehlt nur zusammenhaengende Frames (`CameraFallbackCounterAfterGap`). Grenze:
+verlaesst ein besessener Gegner die Kamerazelle, ohne dass die Kamera folgt,
+hilft erst das Ende der Besessenheit (Spieler kann sie jederzeit beenden). Spielpruefung
 Nr. 24: Wirkt die Wartezeit von ~2 s mit leerem Bild stoerend? Springt die
 Kamera beim Zusammenspiel unerwartet?
 
