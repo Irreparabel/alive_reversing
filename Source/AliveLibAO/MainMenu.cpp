@@ -1438,7 +1438,8 @@ EXPORT void Menu::MainScreen_Update_47AF60()
     if (bNetplayAutoStart)
     {
         field_1DC_idle_input_counter = 0;
-        field_1E0_selected_index.mainmenu = MainMenuOptions::eBegin_1;
+        // -netbot_menu_load: zuerst einmal "Laden" (der Ladeschutz schickt zurueck ins Hauptmenue)
+        field_1E0_selected_index.mainmenu = CoopNetplayBotMenuLoad() ? MainMenuOptions::eLoad_3 : MainMenuOptions::eBegin_1;
         const AnimRecord& rec = AO::AnimRec(sMainScreenButtons_4D00B0[field_1E0_selected_index.raw].field_4_anim_id);
         field_134_anim.Set_Animation_Data_402A40(rec.mFrameTableOffset, nullptr);
     }
@@ -3729,7 +3730,11 @@ void Menu::Load_Update_47D760()
         }
     }
 
+#if NETPLAY_COOP
+    if (CoopNetplayBotMenuLoad() || Input().IsAnyHeld(InputObject::PadIndex::First, (InputCommands::eThrowItem | InputCommands::eUnPause_OrConfirm | InputCommands::eDoAction)))
+#else
     if (Input().IsAnyHeld(InputObject::PadIndex::First, (InputCommands::eThrowItem | InputCommands::eUnPause_OrConfirm | InputCommands::eDoAction)))
+#endif
     {
 #if NETPLAY_COOP
         // COOP: Laden ist im Netzwerkspiel gesperrt (offene Entscheidung 2). Zurueck ins Hauptmenue wie ohne

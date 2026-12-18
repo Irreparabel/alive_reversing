@@ -19,7 +19,8 @@ struct NetplayArgs
     u8 delay = 3;
     u16 checksumInterval = 30;
     bool batch = false;
-    bool showFmv = false;  // -netfmv: FMVs auch mit -netbatch abspielen (Testlauf "eine Seite blockiert lange")
+    bool showFmv = false;
+    bool botMenuLoad = false; // -netbot_menu_load: Test des Ladeschutzes (Task 8, Handtest 6c)  // -netfmv: FMVs auch mit -netbatch abspielen (Testlauf "eine Seite blockiert lange")
     u32 exitAfter = 0;
     u32 botSeed = 0;       // Task 10
     u32 botPauseAt = 0;    // Task 10
@@ -114,7 +115,7 @@ inline bool ParsePort(const std::string& s, u16& out)
 
 // Liest -host=PORT, -join=IP:PORT, -code=, -netdelay=, -netchecksum=, -netbatch, -netfmv,
 // -netexit_after=, -netbot=, -netbot_pause_at=, -netbot_quit_at=, -netdebug_desync_at=,
-// -netdebug_stall_final=.
+// -netdebug_stall_final=, -netbot_menu_load.
 // Andere Schalter bleiben unbeachtet. false mit deutschem Text in err bei Fehlern;
 // out ist dann unbestimmt.
 inline bool ParseNetplayArgs(const char* cmdLine, NetplayArgs& out, std::string& err)
@@ -179,6 +180,11 @@ inline bool ParseNetplayArgs(const char* cmdLine, NetplayArgs& out, std::string&
         {
             sawNetOption = true;
             out.batch = true;
+        }
+        else if (arg == "-netbot_menu_load")
+        {
+            sawNetOption = true;
+            out.botMenuLoad = true;
         }
         else if (arg == "-netfmv")
         {

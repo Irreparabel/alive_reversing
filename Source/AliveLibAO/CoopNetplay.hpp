@@ -30,6 +30,9 @@ bool CoopNetplayBlocksLoad();
 // Meldet die Sperre in Log und Fenstertitel.
 void CoopNetplayReportLoadBlocked();
 
+// -netbot_menu_load: einmal vor der ersten Sitzung "Laden" waehlen und bestaetigen (Test des Ladeschutzes).
+bool CoopNetplayBotMenuLoad();
+
 // -netbatch: "Neues Spiel" im Hauptmenue automatisch waehlen, sobald verbunden.
 bool CoopNetplayAutoStartNewGame();
 

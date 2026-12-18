@@ -2130,6 +2130,12 @@ TEST(CameraCell, RastergroesseNullGibtKeineZelle) {
     EXPECT_FALSE(HeroMayUseStone(true, c, CameraCell{0, 0}));
 }
 
+TEST(NetplayArgs, BotMenuLoad) {
+    EXPECT_FALSE(ParseOk("-host=7777").botMenuLoad);
+    EXPECT_TRUE(ParseOk("-host=7777 -netbot_menu_load").botMenuLoad);
+    EXPECT_EQ("Netzwerk-Schalter ohne -host= oder -join=.", ParseErr("-netbot_menu_load"));
+}
+
 TEST(RespawnPlan, KameraFolgtNurDemNeustartAusDemSchnappschuss) {
     EXPECT_TRUE(CameraFollowsRespawn(RespawnPlan::eReload, true));
     EXPECT_FALSE(CameraFollowsRespawn(RespawnPlan::eReload, false)); // LoadFromMemory setzt die Kamera selbst

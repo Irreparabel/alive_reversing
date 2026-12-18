@@ -542,8 +542,14 @@ public:
         }
     }
 
+    bool BotMenuLoadPending() const
+    {
+        return mArgs.botMenuLoad && !mLoadBlockedSeen && !mInSession && Connected();
+    }
+
     void ReportLoadBlocked()
     {
+        mLoadBlockedSeen = true;
         LOG_WARNING("NETPLAY: " << kTextLoadBlocked);
         mTitleNote = kTextLoadBlocked;
         UpdateTitle();
@@ -853,6 +859,7 @@ private:
     u32 mTicks = 0;
     Netplay::StateHasher mInputHash;
     bool mSummaryWritten = false;
+    bool mLoadBlockedSeen = false; // Ladeschutz hat einmal gegriffen (-netbot_menu_load)
     std::string mTitleNote;
     std::string mLastTitle;
 };
@@ -949,6 +956,11 @@ void CoopNetplayReportLoadBlocked()
     {
         sDriver->ReportLoadBlocked();
     }
+}
+
+bool CoopNetplayBotMenuLoad()
+{
+    return sDriver && sDriver->BotMenuLoadPending();
 }
 
 bool CoopNetplayAutoStartNewGame()
