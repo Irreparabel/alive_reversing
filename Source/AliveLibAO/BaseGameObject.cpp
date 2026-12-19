@@ -4,6 +4,7 @@
 #include "Function.hpp"
 #include "Events.hpp"
 #include "Map.hpp"
+#include "../AliveLibCommon/Netplay/ObjectCell.hpp"
 
 void AliveLibAO_ForceLink()
 { }
@@ -24,6 +25,9 @@ BaseGameObject* BaseGameObject::ctor_487E10(s16 arraySize)
     field_8_update_delay = 0;
     field_4_typeId = Types::eNone_0;
     field_C_refCount = 0;
+#if NETPLAY_COOP
+    field_E_padding = kNoHomeCell; // COOP: Bauzelle, stempelt Map::Loader_446590
+#endif
 
     field_6_flags.Clear(BaseGameObject::Options::eListAddFailed_Bit1);
     field_6_flags.Clear(BaseGameObject::Options::eDead_Bit3);

@@ -30,6 +30,7 @@
 #include "Netplay/NetplayArgs.hpp"
 #include "Netplay/NetplayInput.hpp"
 #include "Netplay/NearestHero.hpp"
+#include "Netplay/ObjectCell.hpp"
 #include "Netplay/OutOfMap.hpp"
 #include "Netplay/PauseOwner.hpp"
 #include "Netplay/Protocol.hpp"
@@ -2172,4 +2173,24 @@ TEST(ActiveCells, UeberlaufWirdIgnoriert) {
     for (s32 i = 0; i <= static_cast<s32>(kMaxActiveCells); i++) { c.Add({i,0}); }
     EXPECT_EQ(kMaxActiveCells, c.mCount);
     EXPECT_FALSE(c.Contains({static_cast<s32>(kMaxActiveCells),0}));
+}
+
+TEST(ObjectCell, ObjektMitPositionZaehltNachPosition) {
+    EXPECT_TRUE(SameCameraCell(ObjectCell(true, CameraCell{2, 1}, CameraCell{0, 0}), CameraCell{2, 1})); // gewandert
+    EXPECT_TRUE(SameCameraCell(ObjectCell(true, CameraCell{2, 1}, CameraCell{kNoCameraCell, 0}), CameraCell{2, 1}));
+}
+TEST(ObjectCell, ObjektOhnePositionZaehltNachBauzelle) {
+    EXPECT_TRUE(SameCameraCell(ObjectCell(false, CameraCell{2, 1}, CameraCell{3, 4}), CameraCell{3, 4}));
+}
+TEST(ObjectCell, OhnePositionUndBauzelleKeineZelle) {
+    const CameraCell c = ObjectCell(false, CameraCell{0, 0}, CameraCell{kNoCameraCell, 0});
+    EXPECT_EQ(kNoCameraCell, c.mX);
+    EXPECT_EQ(0, c.mY);
+}
+TEST(ObjectCell, BauzelleGepacktUndEntpackt) {
+    static_assert(PackHomeCell(3, 2, 7) == 17, "x + y * max_cams_x");
+    EXPECT_TRUE(SameCameraCell(UnpackHomeCell(PackHomeCell(3, 2, 7), 7), CameraCell{3, 2}));
+    EXPECT_TRUE(SameCameraCell(UnpackHomeCell(PackHomeCell(0, 0, 7), 7), CameraCell{0, 0}));
+    EXPECT_EQ(kNoCameraCell, UnpackHomeCell(kNoHomeCell, 7).mX);
+    EXPECT_EQ(kNoCameraCell, UnpackHomeCell(5, 0).mX); // keine Pfaddaten
 }

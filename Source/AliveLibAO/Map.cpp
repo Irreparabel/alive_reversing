@@ -28,6 +28,7 @@
 #include "Sfx.hpp"
 #include "Elum.hpp"
 #include "Sys.hpp"
+#include "../AliveLibCommon/Netplay/ObjectCell.hpp"
 #include "PlatformBase.hpp"
 
 namespace AO {
@@ -2089,6 +2090,9 @@ void Map::Loader_446590(s16 camX, s16 camY, LoadMode loadMode, TlvTypes typeToLo
 
     if (static_cast<s32>(pPathTLV->field_4_type.mType) <= 0x100000 && pPathTLV->field_2_length <= 0x2000u && pPathTLV->field_8 <= 0x1000000)
     {
+#if NETPLAY_COOP
+        const s32 objectsBefore = gBaseGameObject_list_9F2DF0->Size();
+#endif
         while (1)
         {
             if (typeToLoad == TlvTypes::None_m1 || typeToLoad == pPathTLV->field_4_type.mType)
@@ -2121,6 +2125,20 @@ void Map::Loader_446590(s16 camX, s16 camY, LoadMode loadMode, TlvTypes typeToLo
             pPathTLV = Path_TLV::Next_446460(pPathTLV);
             pPathTLV->RangeCheck();
         }
+#if NETPLAY_COOP
+        // COOP: alle waehrend dieses Aufrufs gebauten Objekte gehoeren zu dieser Zelle (auch LiftMovers Nachladen).
+        if (loadMode == LoadMode::ConstructObject_0)
+        {
+            for (s32 i = objectsBefore; i < gBaseGameObject_list_9F2DF0->Size(); i++)
+            {
+                BaseGameObject* pObj = gBaseGameObject_list_9F2DF0->ItemAt(i);
+                if (pObj->field_E_padding == kNoHomeCell)
+                {
+                    pObj->field_E_padding = PackHomeCell(camX, camY, field_24_max_cams_x);
+                }
+            }
+        }
+#endif
     }
 }
 

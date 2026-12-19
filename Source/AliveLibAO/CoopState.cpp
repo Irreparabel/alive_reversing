@@ -2,6 +2,7 @@
 #include "CoopState.hpp"
 #include "../AliveLibCommon/Netplay/ElumSurvival.hpp"
 #include "../AliveLibCommon/Netplay/MudokonOwner.hpp"
+#include "../AliveLibCommon/Netplay/ObjectCell.hpp"
 #include <unordered_map>
 #include "Abe.hpp"
 #include "Elum.hpp"
@@ -115,7 +116,7 @@ bool CoopHeroStranded(Abe& hero)
     return CoopHeroIsStranded(onActivePath, CoopIsStranger(CoopControlled(static_cast<u32>(slot))), otherControlsStranger);
 }
 
-CameraCell CoopCellOf(const BaseAliveGameObject& obj)
+CameraCell CoopCellOf(const BaseAnimatedWithPhysicsGameObject& obj)
 {
     if (!gMap_507BA8.field_D4_pPathData)
     {
@@ -123,6 +124,13 @@ CameraCell CoopCellOf(const BaseAliveGameObject& obj)
     }
     return CameraCellOf(FP_GetExponent(obj.field_A8_xpos), FP_GetExponent(obj.field_AC_ypos),
                         gMap_507BA8.field_D4_pPathData->field_C_grid_width, gMap_507BA8.field_D4_pPathData->field_E_grid_height);
+}
+
+CameraCell CoopObjectCell(const BaseGameObject& obj)
+{
+    const bool hasPosition = obj.field_6_flags.Get(BaseGameObject::eIsBaseAnimatedWithPhysicsObj_Bit5);
+    const CameraCell positionCell = hasPosition ? CoopCellOf(static_cast<const BaseAnimatedWithPhysicsGameObject&>(obj)) : CameraCell{};
+    return ObjectCell(hasPosition, positionCell, UnpackHomeCell(obj.field_E_padding, gMap_507BA8.field_24_max_cams_x));
 }
 
 CameraCell CoopCurrentCameraCell()

@@ -166,7 +166,7 @@ public:
     s32 field_8_update_delay;
     s8 field_C_refCount;
     s8 field_D_padding;
-    s16 field_E_padding;
+    s16 field_E_padding; // COOP: Bauzelle im Coop-Build (Netplay/ObjectCell.hpp)
 };
 ALIVE_ASSERT_SIZEOF(BaseGameObject, 0x10);
 

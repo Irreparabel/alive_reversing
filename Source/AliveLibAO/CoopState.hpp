@@ -19,6 +19,7 @@ namespace AO {
 
 class Abe;
 class BaseAliveGameObject;
+class BaseAnimatedWithPhysicsGameObject;
 class BaseGameObject;
 class BirdPortal;
 
@@ -80,9 +81,13 @@ bool CoopHeroStranded(Abe& hero);
 
 // COOP: Kamerazelle eines Objekts bzw. der aktuellen Kamera (Netplay/CameraCell.hpp) und ob das Objekt auf dem
 // aktiven Pfad steht. Nur im Coop-Build aufzurufen.
-CameraCell CoopCellOf(const BaseAliveGameObject& obj);
+CameraCell CoopCellOf(const BaseAnimatedWithPhysicsGameObject& obj);
 CameraCell CoopCurrentCameraCell();
 bool CoopOnActivePath(const BaseAliveGameObject& obj);
+
+// COOP: Zelle eines beliebigen Objekts (Netplay/ObjectCell.hpp), {kNoCameraCell, 0} = keiner zugeordnet.
+// Nur im Coop-Build.
+CameraCell CoopObjectCell(const BaseGameObject& obj);
 
 // COOP: Kamera-Rueckfall (StepCameraFallback): einmal je Frame im Update des Kameraeigners aufrufen. Steht laenger als
 // kCameraFallbackFrames kein steuernder Slot in der Kamerazelle, springt die Kamera (SetActiveCam, ohne Versatz) auf
