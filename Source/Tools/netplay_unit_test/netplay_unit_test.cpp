@@ -9,6 +9,7 @@
 #include <type_traits>
 #include <vector>
 
+#include "Netplay/ActiveCells.hpp"
 #include "Netplay/BotInput.hpp"
 #include "Netplay/CameraCell.hpp"
 #include "Netplay/CameraOwner.hpp"
@@ -2142,4 +2143,24 @@ TEST(RespawnPlan, KameraFolgtNurDemNeustartAusDemSchnappschuss) {
     EXPECT_FALSE(CameraFollowsRespawn(RespawnPlan::eJoinPartner, false));
     EXPECT_FALSE(CameraFollowsRespawn(RespawnPlan::eJoinPartner, true));
     EXPECT_FALSE(CameraFollowsRespawn(RespawnPlan::eWait, true));
+}
+
+TEST(ActiveCells, GleicheZelleNurEinmal) { ActiveCells c{}; c.Add({1,0}); c.Add({1,0}); EXPECT_EQ(1u, c.mCount); }
+TEST(ActiveCells, KeineZelleWirdIgnoriert) { ActiveCells c{}; c.Add({kNoCameraCell,0}); EXPECT_EQ(0u, c.mCount); }
+TEST(ActiveCells, BesessenerKoerperHaeltZweiteZelle) { ActiveCells c{}; c.Add({1,0}); c.Add({2,0}); EXPECT_TRUE(c.Contains({1,0})); EXPECT_TRUE(c.Contains({2,0})); }
+TEST(ActiveCells, BesetzteZelleBleibtBeimWechselDesAnderen) {
+    ActiveCells a{}, b{}; a.Add({1,0}); a.Add({2,0}); b.Add({3,0}); b.Add({2,0});
+    const CellDiff d = DiffCells(a, b);
+    EXPECT_EQ(1u, d.mLoad.mCount); EXPECT_TRUE(d.mLoad.Contains({3,0}));
+    EXPECT_EQ(1u, d.mUnload.mCount); EXPECT_TRUE(d.mUnload.Contains({1,0}));
+}
+TEST(ActiveCells, EinerVerlaesstDieGemeinsameZelle) {
+    ActiveCells a{}, b{}; a.Add({1,0}); b.Add({1,0}); b.Add({2,0});
+    EXPECT_EQ(0u, DiffCells(a, b).mUnload.mCount);
+}
+TEST(ActiveCells, UeberlaufWirdIgnoriert) {
+    ActiveCells c{};
+    for (s32 i = 0; i <= static_cast<s32>(kMaxActiveCells); i++) { c.Add({i,0}); }
+    EXPECT_EQ(kMaxActiveCells, c.mCount);
+    EXPECT_FALSE(c.Contains({static_cast<s32>(kMaxActiveCells),0}));
 }
