@@ -10,6 +10,7 @@
 #include "Game.hpp"
 #if NETPLAY_COOP
 #include "Map.hpp" // Kartenzustand: Spawn-Diagnose und Pfadwechsel
+#include "CoopNetplay.hpp"
 #endif
 #include "stdlib.hpp"
 
@@ -44,6 +45,15 @@ static constexpr u32 kFirstHeroPad = 0;  // Tastatur
 static constexpr u32 kSecondHeroPad = 1; // Gamepad
 static constexpr s32 kFirstHeroSlot = 0;
 static constexpr s32 kSecondHeroSlot = 1;
+
+bool CoopFreeRoam()
+{
+#if NETPLAY_COOP
+    return CoopNetplayFreeRoam();
+#else
+    return false;
+#endif
+}
 
 BaseAliveGameObject*& CoopControlled(u32 slot)
 {

@@ -46,6 +46,9 @@ struct CoopState final
 
 CoopState& Coop();
 
+// COOP: Freies Bewegen innerhalb eines Pfads: Netzwerksitzung und -coop_free. Ohne NETPLAY_COOP immer false.
+bool CoopFreeRoam();
+
 // COOP: Raeumt den Zustand einer Vorsitzung: Pruefpunkt-Schnappschuesse, Grenzabsichten, beide Sperren und die
 // Ablage des gesteuerten Charakters pro Slot. Die Spielertabelle bleibt unberuehrt (die Helden registrieren und
 // entfernen sich selbst). Laeuft am Anfang von CoopSetUpHeroes, also bei neuem Spiel, Spielstand-Laden und dem

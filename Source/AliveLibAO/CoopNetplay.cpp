@@ -250,7 +250,7 @@ public:
         std::snprintf(buildHex, sizeof(buildHex), "%016llx", static_cast<unsigned long long>(hello.buildId));
         std::snprintf(dataHex, sizeof(dataHex), "%016llx", static_cast<unsigned long long>(hello.dataHash));
         LOG_INFO("NETPLAY-INIT role=" << RoleName() << " build=" << buildHex << " data=" << dataHex << " delay=" << static_cast<u32>(mArgs.delay)
-                                      << " checksum=" << mArgs.checksumInterval << " batch=" << (mArgs.batch ? 1 : 0) << " exitAfter=" << mArgs.exitAfter);
+                                      << " checksum=" << mArgs.checksumInterval << " batch=" << (mArgs.batch ? 1 : 0) << " exitAfter=" << mArgs.exitAfter << " coopFree=" << (mArgs.freeRoam ? 1 : 0));
 
         // Lokal melden, statt dass der Host spaeter "Unterschiedliche Spieldaten" sagt (task-3-report).
         if (hello.buildId == 0)
@@ -938,6 +938,11 @@ bool CoopNetplayActive()
 bool CoopNetplayInSession()
 {
     return sDriver && sDriver->InSession();
+}
+
+bool CoopNetplayFreeRoam()
+{
+    return CoopNetplayInSession() && sDriver->Args().freeRoam;
 }
 
 bool CoopNetplaySkipFmv()

@@ -1626,6 +1626,13 @@ TEST(NetplayArgs, AlleSchalter) {
     EXPECT_EQ(300u, a.debugDesyncAt);
 }
 
+TEST(NetplayArgs, CoopFree) {
+    EXPECT_FALSE(ParseOk("-host=7777").freeRoam);
+    EXPECT_TRUE(ParseOk("-host=7777 -coop_free").freeRoam);
+    EXPECT_TRUE(ParseOk("-join=10.0.0.2:7777 -code=ab23-cd45 -coop_free").freeRoam);
+    EXPECT_EQ("Netzwerk-Schalter ohne -host= oder -join=.", ParseErr("-coop_free"));
+}
+
 TEST(NetplayArgs, NetdelayAusserhalbDesBereichs) {
     EXPECT_EQ("netdelay muss zwischen 1 und 10 liegen", ParseErr("-host=7777 -netdelay=0"));
     EXPECT_EQ("netdelay muss zwischen 1 und 10 liegen", ParseErr("-host=7777 -netdelay=11"));

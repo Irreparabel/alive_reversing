@@ -30,14 +30,62 @@ ALIVE_VAR(1, 0x9F0E50, s16, sAllocationFailed_9F0E50, 0);
 ALIVE_VAR(1, 0x50EE2C, ResourceManager::ResourceHeapItem*, sFirstLinkedListItem_50EE2C, nullptr);
 ALIVE_VAR(1, 0x50EE28, ResourceManager::ResourceHeapItem*, sSecondLinkedListItem_50EE28, nullptr);
 
+#if NETPLAY_COOP
+// COOP: mehrere Kamerazellen gleichzeitig (docs/SPIKE-ZWEI-ZELLEN.md, fuenf Zellen)
+const u32 kResHeapSize = 16777216;
+#else
 const u32 kResHeapSize = 5120000;
+#endif
 ALIVE_ARY(1, 0x50EE38, u8, kResHeapSize, sResourceHeap_50EE38, {}); // Huge 5.4 MB static resource buffer
 
+#if NETPLAY_COOP
+const u32 kLinkedListArraySize = 1024;
+#else
 const u32 kLinkedListArraySize = 375;
+#endif
 ALIVE_ARY(1, 0x50E270, ResourceManager::ResourceHeapItem, kLinkedListArraySize, sResourceLinkedList_50E270, {});
 
 ALIVE_VAR(1, 0x50EE30, u8*, spResourceHeapStart_50EE30, nullptr);
 ALIVE_VAR(1, 0x9F0E3C, u8*, spResourceHeapEnd_9F0E3C, nullptr);
+
+#if NETPLAY_COOP
+// COOP: Ohne Meldung haengt das Spiel hier in der Ladeschleife bzw. stuerzt an einem Nullzeiger ab.
+[[noreturn]] static void CoopFatalOutOfMemory(const char_type* pReason, u32 requestedSize)
+{
+    // Nebeneinanderliegende freie Bloecke zaehlen zusammen, ohne die Liste zu aendern.
+    u32 largestFree = 0;
+    u32 run = 0;
+    for (auto pItem = sFirstLinkedListItem_50EE2C; pItem; pItem = pItem->field_4_pNext)
+    {
+        const ResourceManager::Header* pHeader = ResourceManager::Get_Header_455620(&pItem->field_0_ptr);
+        run = pHeader->field_8_type == ResourceManager::Resource_Free ? run + pHeader->field_0_size : 0;
+        if (run > largestFree)
+        {
+            largestFree = run;
+        }
+    }
+
+    static char_type msg[200];
+    snprintf(msg, sizeof(msg), "Coop: %s. Angefordert: %u Bytes, groesster freier Block: %u Bytes.", pReason, requestedSize, largestFree);
+    LOG_ERROR(msg);
+    el::Loggers::flushAll();
+    ALIVE_FATAL(msg);
+}
+
+// COOP: Vor Push_List_Item: ist kein Listeneintrag mehr frei, liefert es einen und danach Nullzeiger.
+static void CoopCheckBlockList(u32 requestedSize)
+{
+    if (!sSecondLinkedListItem_50EE28)
+    {
+        CoopFatalOutOfMemory("Blockliste des Ressourcenspeichers voll", requestedSize);
+    }
+}
+
+// COOP: so viele Fehlversuche in Folge (je einer pro Update), bis das Laden als gescheitert gilt. Ein einzelner
+// reicht nicht: Objekte geben ihre Ressourcen erst in spaeteren Frames frei, und Reclaim_Memory_455660 tut
+// nichts, solange noch ein Ladevorgang offen ist.
+const s16 kCoopMaxAllocRetries = 60;
+#endif
 
 // TODO: move to correct location
 EXPORT void CC Odd_Sleep_48DD90(u32 /*dwMilliseconds*/)
@@ -72,6 +120,9 @@ public:
         PSX_Pos_To_CdLoc_49B340(pos, &field_2A_cdLoc);
 
         field_28_state = 0;
+#if NETPLAY_COOP
+        field_2E_pad = 0; // COOP: Fehlversuche der Zuteilung
+#endif
 
         gLoadingFiles->Push_Back(this);
 
@@ -125,10 +176,19 @@ public:
                         ResourceManager::Increment_Pending_Count_4557A0();
                         bLoadingAFile_50768C = 1;
                         field_28_state = 1;
+#if NETPLAY_COOP
+                        field_2E_pad = 0;
+#endif
                     }
                     else
                     {
                         ResourceManager::Reclaim_Memory_455660(200000u);
+#if NETPLAY_COOP
+                        if (++field_2E_pad >= kCoopMaxAllocRetries)
+                        {
+                            CoopFatalOutOfMemory("Ressourcenspeicher voll beim Dateiladen", field_10_size << 11);
+                        }
+#endif
                     }
                 }
                 break;
@@ -718,6 +778,9 @@ ResourceManager::ResourceHeapItem* ResourceManager::Split_block(ResourceManager:
     const u32 sizeForNewRes = pToSplit->field_0_size - size;
     if (sizeForNewRes >= sizeof(Header))
     {
+#if NETPLAY_COOP
+        CoopCheckBlockList(size);
+#endif
         ResourceHeapItem* pNewListItem = ResourceManager::Push_List_Item();
         pNewListItem->field_4_pNext = pItem->field_4_pNext; // New item points to old
         pItem->field_4_pNext = pNewListItem;                // Old item points to new
@@ -959,6 +1022,9 @@ s16 CC ResourceManager::Move_Resources_To_DArray_455430(u8** ppRes, DynamicArray
                 return 1;
             }
 
+#if NETPLAY_COOP
+            CoopCheckBlockList(pHeader->field_0_size);
+#endif
             ResourceHeapItem* pNewListItem = Push_List_Item();
             pNewListItem->field_4_pNext = pItemToAdd->field_4_pNext;
             pItemToAdd->field_4_pNext = pNewListItem;
