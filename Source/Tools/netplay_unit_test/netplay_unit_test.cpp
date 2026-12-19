@@ -842,13 +842,13 @@ TEST(Protocol, HelloRundreise) {
 
 static Netplay::StartSession BeispielStartSession()
 {
-    return {3, 30, 0x01020304u, {1, 37, 8, 0, 4}, 1, 0x0102, 2, 3, -5, -32768};
+    return {3, 30, 0x01020304u, {1, 37, 8, 0, 4}, 1, 0x0102, 2, 3, -5, -32768, 1};
 }
 
 TEST(Protocol, StartSessionRundreiseMitNegativenKoordinaten) {
     const Netplay::StartSession a = BeispielStartSession();
     const auto bytes = Netplay::Encode(a);
-    EXPECT_EQ(1u + 1u + 2u + 4u + 5u + 1u + 3u * 2u + 2u * 2u, bytes.size());
+    EXPECT_EQ(1u + 1u + 2u + 4u + 5u + 1u + 3u * 2u + 2u * 2u + 1u, bytes.size());
     Netplay::Message m;
     ASSERT_TRUE(Netplay::Decode(bytes.data(), bytes.size(), m));
     const auto& b = std::get<Netplay::StartSession>(m);
@@ -862,6 +862,7 @@ TEST(Protocol, StartSessionRundreiseMitNegativenKoordinaten) {
     EXPECT_EQ(a.camera, b.camera);
     EXPECT_EQ(-5, b.xpos);
     EXPECT_EQ(-32768, b.ypos);
+    EXPECT_EQ(1, b.freeRoam); // -coop_free des Hosts gilt fuer beide
 }
 
 TEST(Protocol, InputRundreiseVolleBreite) {
@@ -902,8 +903,8 @@ TEST(Protocol, UebrigeNachrichtenRundreise) {
     EXPECT_EQ(2, std::get<Netplay::Bye>(m).reason);
 }
 
-TEST(Protocol, ProtokollVersionZweiMitSitzungscode) {
-    EXPECT_EQ(2, Netplay::kProtocolVersion);
+TEST(Protocol, ProtokollVersionDreiMitCoopFreeImStartSession) {
+    EXPECT_EQ(3, Netplay::kProtocolVersion);
 }
 
 TEST(Protocol, ChallengeUndAuthRundreise) {
@@ -1750,7 +1751,8 @@ TEST(NetplayLobby, StartSessionZeile) {
     s.camera = 1;
     s.xpos = 1378;
     s.ypos = 83;
-    EXPECT_EQ("NETPLAY-STARTSESSION role=guest delay=3 checksum=30 frameCount=1234 rng=1,2,3,4,5 startInMap=0 level=1 path=15 camera=1 x=1378 y=83",
+    s.freeRoam = 1;
+    EXPECT_EQ("NETPLAY-STARTSESSION role=guest delay=3 checksum=30 frameCount=1234 rng=1,2,3,4,5 startInMap=0 level=1 path=15 camera=1 x=1378 y=83 coopFree=1",
               Netplay::StartSessionLine(false, s));
 }
 

@@ -21,7 +21,7 @@ bool CoopNetplayActive();
 // Eine Lockstep-Sitzung laeuft (zwischen Schranke und Quit ins Menue).
 bool CoopNetplayInSession();
 
-// Sitzung laeuft und -coop_free ist gesetzt. Aufrufer nehmen CoopFreeRoam() aus CoopState.hpp.
+// Sitzung laeuft und der Host hat -coop_free gesetzt (StartSession). Aufrufer nehmen CoopFreeRoam() aus CoopState.hpp.
 bool CoopNetplayFreeRoam();
 
 // -netbatch ohne -netfmv: FMVs ueberspringen.

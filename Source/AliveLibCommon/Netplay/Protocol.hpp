@@ -13,7 +13,7 @@
 namespace Netplay {
 
 constexpr u32 kMagic = 0x43454241; // "ABEC"
-constexpr u16 kProtocolVersion = 2; // 2: Sitzungscode (Challenge/Auth), Sitzungsnummer in Checksum/Desync
+constexpr u16 kProtocolVersion = 3; // 2: Sitzungscode (Challenge/Auth), Sitzungsnummer in Checksum/Desync; 3: freeRoam in StartSession
 
 enum class MsgType : u8
 {
@@ -67,6 +67,7 @@ struct StartSession
     u8 startInMap;
     u16 level, path, camera;
     s16 xpos, ypos;
+    u8 freeRoam; // -coop_free: der Host entscheidet fuer beide
 };
 
 struct InputMsg
@@ -211,6 +212,7 @@ inline std::vector<u8> Encode(const Message& m)
                 w.Put(msg.camera);
                 w.Put(msg.xpos);
                 w.Put(msg.ypos);
+                w.Put(msg.freeRoam);
             }
             else if constexpr (std::is_same_v<T, InputMsg>)
             {
@@ -305,6 +307,7 @@ inline bool Decode(const u8* data, size_t len, Message& out)
             r.Get(msg.camera);
             r.Get(msg.xpos);
             r.Get(msg.ypos);
+            r.Get(msg.freeRoam);
             result = msg;
             break;
         }

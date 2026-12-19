@@ -354,6 +354,7 @@ inline std::string StartSessionLine(bool isHost, const StartSession& s)
     line += " camera=" + std::to_string(s.camera);
     line += " x=" + std::to_string(s.xpos);
     line += " y=" + std::to_string(s.ypos);
+    line += " coopFree=" + std::to_string(s.freeRoam);
     return line;
 }
 

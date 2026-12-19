@@ -289,6 +289,11 @@ public:
         return mInSession;
     }
 
+    bool FreeRoam() const
+    {
+        return mFreeRoam;
+    }
+
     bool Tick(u32 localPad, u32 out[2]) override
     {
         // Genau einmal je Takt einplanen und senden, nie in der Warteschleife (task-7-review).
@@ -484,6 +489,7 @@ public:
             s.camera = fields.camera;
             s.xpos = fields.xpos;
             s.ypos = fields.ypos;
+            s.freeRoam = mArgs.freeRoam ? 1 : 0;
             mNet->Send(s);
             // Die eigenen Werte bleiben, wie sie sind.
         }
@@ -510,9 +516,15 @@ public:
             sSlogRndSeed_9F11C4 = s.rng[3];
             sWellRndSeed_4D1488 = s.rng[4];
             Netplay::ApplyStartSession(s, fields);
+
+            if ((s.freeRoam != 0) != mArgs.freeRoam)
+            {
+                LOG_WARNING("NETPLAY: -coop_free weicht vom Host ab, es gilt der Host: coopFree=" << static_cast<u32>(s.freeRoam));
+            }
         }
 
         LOG_INFO(Netplay::StartSessionLine(IsHost(), s));
+        mFreeRoam = s.freeRoam != 0;
 
         mLockstep = std::make_unique<Netplay::Lockstep>(IsHost() ? 0u : 1u, s.inputDelay);
         if (mArgs.botSeed != 0)
@@ -845,6 +857,7 @@ private:
     std::unique_ptr<Netplay::BotInput> mBot;
     std::unique_ptr<Netplay::StartSession> mPendingStart;
     bool mInSession = false;
+    bool mFreeRoam = false; // aus StartSession, auf beiden Seiten gleich
     bool mEnded = false;       // eine Sitzung ist beendet, die naechste noch nicht gestartet
     u32 mEndFrame = 0;         // letzter simFrame der beendeten Sitzung
     u32 mDelay = 1;            // Eingabeverzoegerung der laufenden Sitzung
@@ -942,7 +955,7 @@ bool CoopNetplayInSession()
 
 bool CoopNetplayFreeRoam()
 {
-    return CoopNetplayInSession() && sDriver->Args().freeRoam;
+    return CoopNetplayInSession() && sDriver->FreeRoam();
 }
 
 bool CoopNetplaySkipFmv()
