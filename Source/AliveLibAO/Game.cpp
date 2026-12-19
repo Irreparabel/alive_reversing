@@ -41,6 +41,7 @@
 #include "../AliveLibCommon/Netplay/ScopedPlayerContext.hpp"
 #include "../AliveLibCommon/Netplay/CoopPadSplit.hpp"
 #include "CoopNetplay.hpp"
+#include "CoopCells.hpp"
 #endif
 
 namespace AO {
@@ -439,6 +440,10 @@ EXPORT void CC Game_Loop_437630()
         GetGameAutoPlayer().SyncPoint(SyncPoints::MainLoopStart);
 
         Events_Reset_Active_417320();
+
+#if NETPLAY_COOP
+        CoopUpdateActiveCells(); // COOP: Zusatzzellen des freien Modus laden/freigeben, vor den Objekt-Updates
+#endif
 
         // Update objects
         GetGameAutoPlayer().SyncPoint(SyncPoints::ObjectsUpdateStart);

@@ -89,6 +89,10 @@ bool CoopOnActivePath(const BaseAliveGameObject& obj);
 // Nur im Coop-Build.
 CameraCell CoopObjectCell(const BaseGameObject& obj);
 
+// COOP: Kameranummer der Zelle im aktiven Pfad (Name aus der Pfadressource), -1 ausserhalb des Pfades oder ohne
+// Kamera. Nur im Coop-Build.
+s32 CoopCameraNumberAt(CameraCell cell);
+
 // COOP: Kamera-Rueckfall (StepCameraFallback): einmal je Frame im Update des Kameraeigners aufrufen. Steht laenger als
 // kCameraFallbackFrames kein steuernder Slot in der Kamerazelle, springt die Kamera (SetActiveCam, ohne Versatz) auf
 // die Zelle des ersten aktiven Slots mit Kamera. Nur im Coop-Build.

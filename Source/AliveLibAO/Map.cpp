@@ -29,6 +29,9 @@
 #include "Elum.hpp"
 #include "Sys.hpp"
 #include "../AliveLibCommon/Netplay/ObjectCell.hpp"
+#if NETPLAY_COOP
+#include "CoopCells.hpp"
+#endif
 #include "PlatformBase.hpp"
 
 namespace AO {
@@ -388,6 +391,9 @@ void Map::Shutdown_443F90()
             field_34_camera_array[i] = nullptr;
         }
     }
+#if NETPLAY_COOP
+    CoopCellsFreeAll(); // COOP: Zusatzzellen des freien Modus
+#endif
 
     pScreenManager_4FF7C8 = nullptr;
 
@@ -1798,6 +1804,15 @@ void Map::GoTo_Camera_445050()
         field_28_cd_or_overlay_num = GetOverlayId();
     }
 
+#if NETPLAY_COOP
+    // COOP: Zusatzzellen gehoeren zum alten Pfad; bei zurueckgeschriebenem Spielstand (Tod) sind ihre Objekte
+    // weg und ihre TLV-Flags neu, sie werden im naechsten Frame neu gebaut. Ohne -coop_free gibt es keine.
+    if (field_A_level != field_0_current_level || (field_C_path ? field_C_path : 1) != field_2_current_path || field_E0_save_data)
+    {
+        CoopCellsFreeAll();
+    }
+#endif
+
     if (field_A_level != field_0_current_level)
     {
         ResourceManager::LoadingLoop_41EAD0(bShowLoadingIcon);
@@ -2072,6 +2087,10 @@ void Map::GoTo_Camera_445050()
 
 void Map::Loader_446590(s16 camX, s16 camY, LoadMode loadMode, TlvTypes typeToLoad)
 {
+#if NETPLAY_COOP
+    // COOP: im freien Modus baut jede Zelle relativ zu sich selbst (CoopCells.hpp), danach gilt wieder die Kamera.
+    const CoopBuildContextScope coopBuildContext(*this, camX, camY, loadMode == LoadMode::ConstructObject_0 && CoopFreeRoam());
+#endif
     // Get a pointer to the array of index table offsets
     u8* pPathRes = *GetPathResourceBlockPtr(field_2_current_path);
     const s32* indexTable = reinterpret_cast<const s32*>(pPathRes + field_D4_pPathData->field_18_object_index_table_offset);

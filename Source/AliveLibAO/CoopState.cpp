@@ -145,7 +145,7 @@ bool CoopOnActivePath(const BaseAliveGameObject& obj)
 
 // COOP: Kameranummer der Zelle im aktiven Pfad wie in Map::Create_Camera_445BE0 / Handle_PathTransition_444DD0
 // (Name aus der Pfadressource, leerer Name = keine Kamera); -1 ausserhalb des Pfades oder ohne Kamera.
-static s32 CoopCameraNumberAt(CameraCell cell)
+s32 CoopCameraNumberAt(CameraCell cell)
 {
     if (cell.mX < 0 || cell.mY < 0 || cell.mX >= gMap_507BA8.field_24_max_cams_x || cell.mY >= gMap_507BA8.field_26_max_cams_y)
     {
