@@ -143,7 +143,7 @@ bool InGameLevel()
 
 ActiveCells CollectActiveCells()
 {
-    ActiveCells cells;
+    ActiveCells cells; // nur die Slot-Zellen; die Kamerazelle setzt ActiveCellsWithCamera davor
     const u32 activeMask = CoopActiveSlotMask();
     // Slot-Reihenfolge auf beiden PCs gleich: nie der lokale Spieler zuerst.
     for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
@@ -163,8 +163,8 @@ ActiveCells CollectActiveCells()
             AddIfCamera(cells, CoopCellOf(*pControlled));
         }
     }
-    cells.Add(CoopCurrentCameraCell());
-    return cells;
+    // COOP: Kamerazelle zuerst, damit ein Ueberlauf sie nie verdraengt.
+    return ActiveCellsWithCamera(CoopCurrentCameraCell(), cells.mCells, cells.mCount);
 }
 
 } // namespace
@@ -248,6 +248,7 @@ void CoopUpdateActiveCells()
         LOG_INFO("COOPCELL load " << c.mX << " " << c.mY << " " << gnFrameCount_507670);
         gMap_507BA8.Loader_446590(static_cast<s16>(c.mX), static_cast<s16>(c.mY), LoadMode::ConstructObject_0, TlvTypes::None_m1);
     }
+    loading_ticks_5076A4 = 0; // COOP: wie am Ende von GoTo_Camera_445050, sonst zeigt der naechste Wechsel sofort das Ladesymbol
 }
 
 CoopBuildContextScope::CoopBuildContextScope(Map& map, s16 camX, s16 camY, bool enabled)

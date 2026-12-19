@@ -376,6 +376,9 @@ void Map::Init_443EE0(LevelIds level, s16 path, s16 camera, CameraSwapEffects sc
 
 void Map::Shutdown_443F90()
 {
+#if NETPLAY_COOP
+    CoopCellsFreeAll(); // COOP: Zusatzzellen des freien Modus, solange LVL-Archiv und Pfaddaten noch offen sind
+#endif
     sLvlArchive_4FFD60.Free_41BEB0();
     stru_507C90.Free_41BEB0();
 
@@ -391,9 +394,6 @@ void Map::Shutdown_443F90()
             field_34_camera_array[i] = nullptr;
         }
     }
-#if NETPLAY_COOP
-    CoopCellsFreeAll(); // COOP: Zusatzzellen des freien Modus
-#endif
 
     pScreenManager_4FF7C8 = nullptr;
 

@@ -2174,6 +2174,20 @@ TEST(ActiveCells, UeberlaufWirdIgnoriert) {
     EXPECT_EQ(kMaxActiveCells, c.mCount);
     EXPECT_FALSE(c.Contains({static_cast<s32>(kMaxActiveCells),0}));
 }
+TEST(ActiveCells, KamerazelleUeberlebtUeberlauf) {
+    const CameraCell slots[kMaxActiveCells + 1] = {{1,0},{2,0},{3,0},{4,0},{5,0},{6,0}};
+    const ActiveCells c = ActiveCellsWithCamera({9,9}, slots, kMaxActiveCells + 1);
+    EXPECT_EQ(kMaxActiveCells, c.mCount);
+    EXPECT_TRUE(SameCameraCell(CameraCell{9,9}, c.mCells[0]));
+    EXPECT_TRUE(SameCameraCell(CameraCell{1,0}, c.mCells[1])); // Slot-Reihenfolge bleibt
+    EXPECT_FALSE(c.Contains({5,0}));
+}
+TEST(ActiveCells, KamerazelleNurEinmal) {
+    const CameraCell slots[2] = {{2,0},{9,9}};
+    const ActiveCells c = ActiveCellsWithCamera({9,9}, slots, 2);
+    EXPECT_EQ(2u, c.mCount);
+    EXPECT_TRUE(SameCameraCell(CameraCell{2,0}, c.mCells[1]));
+}
 
 TEST(ObjectCell, ObjektMitPositionZaehltNachPosition) {
     EXPECT_TRUE(SameCameraCell(ObjectCell(true, CameraCell{2, 1}, CameraCell{0, 0}), CameraCell{2, 1})); // gewandert

@@ -36,6 +36,19 @@ struct ActiveCells final
     }
 };
 
+// COOP: Die Kamerazelle zuerst, damit ein Ueberlauf sie nie verdraengt; danach die Zellen der Slots in der gegebenen
+// Reihenfolge (Slot-Reihenfolge, auf beiden PCs gleich).
+inline ActiveCells ActiveCellsWithCamera(CameraCell camera, const CameraCell* pSlotCells, u32 count)
+{
+    ActiveCells cells;
+    cells.Add(camera);
+    for (u32 i = 0; i < count; i++)
+    {
+        cells.Add(pSlotCells[i]);
+    }
+    return cells;
+}
+
 // COOP: Unterschied zweier Mengen: mLoad ist neu in after, mUnload ist aus before verschwunden.
 struct CellDiff final
 {
