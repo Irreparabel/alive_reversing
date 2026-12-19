@@ -8,21 +8,32 @@ Kennzeichnung: **[gemessen]** = aus Läufen dieses Tests, **[Code]** = aus dem Q
 
 ## Kurzfassung
 
+> **Plan-Tor greift:** Task 1 Step 4 sagt "braucht er einen größeren Umbau als unten: anhalten, neu planen".
+> Das trifft zu. **Vor Task 3 muss neu geplant werden** (Abschnitt "Folgen für den Plan"); die Entscheidung
+> liegt beim Nutzer.
+
 - **Machbar, aber Task 3 braucht mehr Umbau als im Plan steht.** Mehrere Zellen gleichzeitig mit
-  Objekten zu laden funktioniert: 13 Bot-Läufe, keine Abstürze, kein `Resource not loaded`, kein Desync
-  (Host und Gast immer gleich) [gemessen].
-- **Heap:** Mit fünf Zellen samt Objekten (zehn Kameras) lag die Spitze bei 4,45 MB von 5,12 MB [gemessen].
-  Läuft der Heap über, stürzt das Spiel nicht ab, sondern **hängt** im Ladeloop [gemessen]. Für vier
-  auseinanderliegende Zellen samt Nachbarn: `kResHeapSize` **12 MB**, Blockliste **1024** [geschätzt].
+  Objekten zu laden funktioniert: 12 Bot-Läufe mit Heap ≥ 5,12 MB, alle ohne Absturz, ohne
+  `Resource not loaded`, Host und Gast gleich (kein Desync) [gemessen]. Ein 13. Lauf mit absichtlich zu
+  kleinem Heap hing (siehe unten).
+- **Heap:** Mit fünf Zellen samt Objekten (zehn Kameras) lag die Spitze bei 4,45 MB (Stichprobe; der
+  Hochwasserstand des Allokators im selben Lauf: 4,48 MB) von 5,12 MB [gemessen]. Lief beim Laden einer
+  Datei der Heap über, hing das Spiel im Ladeloop statt abzustürzen [gemessen]; andere Aufrufer bekommen
+  `nullptr` und können abstürzen [Code]. Für vier auseinanderliegende Zellen samt Nachbarn:
+  `kResHeapSize` **12 MB**, Blockliste **1024** [geschätzt].
 - **Das eigentliche Hindernis ist `VScreenChanged`:** Jeder Bildwechsel ruft es für **alle** Objekte auf.
-  37 Klassen löschen sich darin ohne jede Bedingung, darunter Tür, Hebel, Bodenschalter, Bewegungsmelder,
-  Sicherheitskugel und LCD [Code]. Im Test starben alle diese Objekte der zweiten Zelle bei jedem Bildwechsel
-  und wurden danach frisch gebaut [gemessen]. Für "B steht in seiner Zelle, A wechselt das Bild" heißt das:
-  Bs Rätsel wird zurückgesetzt. Task 3 braucht deshalb eine **Heimatzelle je Objekt** und ein
-  `VScreenChanged` nur für Objekte entladener Zellen.
+  39 Klassen löschen sich darin ohne jede Bedingung, darunter Tür, Hebel, Bodenschalter, Bewegungsmelder,
+  Sicherheitskugel, LCD und Glockenschloss [Code]. Beobachtet wurden davon in Pfad 15 Door, Lever und
+  LCDScreen (dazu DoorLight, ShadowZone, HoistRocksEffect, SligSpawner): Sie starben in der zweiten Zelle bei
+  jedem Bildwechsel und wurden danach frisch gebaut [gemessen]. FootSwitch, MotionDetector und SecurityOrb
+  kamen in keinem Lauf vor (nur [Code]). Für "B steht in seiner Zelle, A wechselt das Bild" heißt das:
+  Bs Rätsel wird zurückgesetzt. Task 3 braucht deshalb eine **Zellzuordnung je Objekt** und ein
+  `VScreenChanged` nur für Objekte entladener Zellen; dazu die Lücken unten (Objekte ohne Zelle,
+  Objekte, die `VScreenChanged` gar nicht abräumt).
 - **Beim Bauen zählt die aktuelle Kamera.** Mehrere Factories und Konstruktoren suchen relativ zur
-  aktuellen Kamera (Slig-Grenzen, Lift-Punkte, Honig, Vogelportal) [Code]. Beim Bauen der Nachbarzelle
-  entstand so ein Slig aus der übernächsten Zelle [gemessen].
+  aktuellen Kamera (Slig-Grenzen, Lift-Punkte, Honig, Vogelportal) [Code]. Ein Fehlbau ist damit **nicht**
+  gemessen: Der Slig bei x 4376 (Zelle 4), der beim Bauen von Zelle 3 entstand, wird auch im Original
+  gefunden, wenn Zelle 3 die aktuelle ist (Suchfenster −2…+2 um die Kamera).
 
 ## Was gebaut wurde (Branch `spike/zwei-zellen`)
 
@@ -49,8 +60,13 @@ Kennzeichnung: **[gemessen]** = aus Läufen dieses Tests, **[Code]** = aus dem Q
 ## Messungen [gemessen]
 
 Alle Läufe: `Scripts\netplay_localhost.ps1 -Frames 3600`, Bots `-netbot=H` / `-netbot=G`, Debug-Build,
-`NETPLAY_COOP=ON`. Alle Läufe außer dem letzten endeten mit Exit 0: Host und Gast gleich, 120 gemeinsame
-Prüfsummen ohne Abweichung.
+`NETPLAY_COOP=ON`. Die 12 Läufe mit Heap ≥ 5,12 MB endeten mit Exit 0: Host und Gast gleich, 120 gemeinsame
+Prüfsummen ohne Abweichung. Der 13. (Heap 4.000.000) hing.
+
+"Spitze im Spiel" ist eine Stichprobe (alle 10 Frames; mit Spike zusätzlich mitten im Laden, wenn alte und neue
+Kameras gleichzeitig geladen sind). Läufe ohne Spike haben diese Ladestichprobe nicht; der Vergleich aus/an ist
+also nicht ganz gleichwertig. Der Hochwasserstand des Allokators (`mgrPeak`) lag im 6-Zellen-Lauf 7/8 bei
+4.483.692.
 
 | Lauf | Zellen extra | Seeds | Spitze im Spiel (Bytes) | Blöcke (von 375) | max. gebaute Zellen / Spike-Kameras |
 |---|---|---|---|---|---|
@@ -74,8 +90,10 @@ Prüfsummen ohne Abweichung.
   Im Spiel liegt sie bei rund 2,1 MB.
 - Mit Heap 4.000.000 waren 490.812 Bytes frei, der größte freie Block aber nur 277.056 Bytes. Eine Kamera
   (311.296 Bytes) passte nicht mehr. `LoadingFile` versucht es dann endlos (`ladefail` 39.371 Mal), und das
-  Spiel hängt ohne Absturz und ohne Meldung. **Gesperrte Blöcke verhindern, dass `Reclaim_Memory` den Heap
-  zusammenschiebt; deshalb braucht es Puffer über die Summe hinaus.**
+  Spiel hängt ohne Absturz und ohne Meldung. Gezeigt ist das nur für das Laden von Dateien; andere Aufrufer
+  von `Alloc_New_Resource_Impl` bekommen `nullptr` [Code]. Schluss daraus [Code, nicht gemessen]:
+  `Reclaim_Memory_455660` überspringt gesperrte Blöcke, schiebt den Heap also nicht ganz zusammen; deshalb
+  braucht es Puffer über die Summe hinaus.
 - Ein größerer Heap ändert nichts am Ablauf (32 MiB: dieselbe Spitze, dieselben Ereignisse).
 - Abstürze: keine in 12 Läufen mit Heap ≥ 5,12 MB. Kein `ALIVE_FATAL` ("Resource not loaded", "leaked").
 - Der Spike verändert die Simulation (zum Beispiel 16 statt 18 Bildwechsel bei Seeds 7/8). Das ist erwartet,
@@ -85,7 +103,7 @@ Prüfsummen ohne Abweichung.
 
 | Klasse | bei `VScreenChanged` (gleicher Pfad) | im Update |
 |---|---|---|
-| Door, DoorLight, LCDScreen, InvisibleSwitch, SligSpawner, Lever, TimerTrigger, ShadowZone, HoistRocksEffect, Mudokon | **stirbt immer** (z. B. DoorLight 230×, Door 54×, Lever 6×, Mudokon 6× in einem Lauf) | läuft (`upd 1`); DoorLight, Lever und Mudokon verändern sich |
+| Door, DoorLight, LCDScreen, InvisibleSwitch, SligSpawner, Lever, TimerTrigger, ShadowZone, HoistRocksEffect, Mudokon | **stirbt immer** (z. B. DoorLight 230×, Door 54×, Lever 6×, Mudokon 6× in einem Lauf). Mudokon nur, weil diese kein Persist-Flag haben [Code] | läuft (`upd 1`); DoorLight, Lever und Mudokon verändern sich |
 | Slig | überlebt | **löscht sich selbst**, sobald er und keiner seiner Patrouillenpunkte im aktuellen Bild ist (`Slig::ShouldStilBeAlive_46C0D0`) |
 | MeatSaw, Mine, MusicTrigger | überlebt meist | läuft; MusicTrigger löscht sich teils selbst |
 | ElectricWall | teils (abhängig von `GetDirection`) | läuft |
@@ -114,20 +132,40 @@ Die Liste enthält nur, was in Pfad 15 vorkam. Die vollständige Einordnung blei
 ## Aus dem Code [Code]
 
 1. **`VScreenChanged` an alle.** `Map::ScreenChange_4444D0` ruft es bei jedem Bildwechsel für jedes Objekt auf.
-   Von 98 Implementierungen löschen sich 37 ohne Bedingung: AbilityRing, BackgroundAnimation,
-   BackgroundGlukkon, Bat, BellHammer, Blood, BoomMachine, Door, DoorLight, FG1, FlintLockFire, FootSwitch,
-   GasCountDown, GasEmitter, HintFly, HoistRocksEffect, Honey, LCDScreen, LCDStatusBoard, Leaf, Lever,
-   LightEffect, Meat (eine der beiden), MotionDetector, OneShotSwitchIdSetter, RockSack, SecurityDoor,
-   SecurityOrb, ShadowZone, SligSpawner, SlingMudokon, SnoozeParticle, Spark, Sparks, ThrowableTotalIndicator,
-   Well, ZzzSpawner. Hinzu kommen solche mit Nebenwirkung (RollingBallStopper setzt einen Schalter,
-   SlogSpawner setzt die TLV zurück, GasCountDown setzt `sGasTimer`) und zustandsabhängige (Mudokon ohne
-   Persist, InvisibleSwitch, TimedMine, TimerTrigger, Mine). Der Rest stirbt nur bei Pfad- oder Levelwechsel.
-   Das Original baut also jede Zelle bei jedem Bild neu; ihr Zustand lebt nur in `SwitchStates` und TLV-Flags.
+   Ohne jede Bedingung löschen sich 39 Klassen: AbilityRing, BackgroundAnimation, BackgroundGlukkon, Bat,
+   BellHammer, Blood, BoomMachine, ChimeLock (nach `VUnPosses`), Door, DoorLight, FG1, FlintLockFire,
+   FootSwitch, GasCountDown (setzt bei Pfadwechsel zusätzlich `sGasTimer` zurück), GasEmitter, HintFly,
+   HoistRocksEffect, Honey, LCDScreen, LCDStatusBoard, Leaf, Lever, LightEffect, Meat (eine der beiden),
+   MotionDetector, OneShotSwitchIdSetter, RockSack, SecurityClaw, SecurityDoor, SecurityOrb, ShadowZone,
+   SligSpawner, SlingMudokon, SnoozeParticle, Spark, Sparks, ThrowableTotalIndicator, Well, ZzzSpawner.
+   Ebenfalls ohne Bedingung, aber mit Nebenwirkung: RollingBallStopper (setzt einen Schalter), SlogSpawner
+   (setzt die TLV zurück).
+   **Die übrigen sterben keineswegs nur bei Pfad- oder Levelwechsel.** Viele hängen von Zustand, Position oder
+   vom gesteuerten Charakter ab, zum Beispiel:
+   - MeatSaw: stirbt, wenn `sControlledCharacter_50767C` fehlt oder mehr als 1024 in x entfernt ist;
+   - Slig: überlebt einen Pfadwechsel, wenn er der gesteuerte Charakter ist;
+   - DeathGas: stirbt ohne `sActiveHero_507678`;
+   - Abe: Pfad/Level folgen dem Bildwechsel je nach `CoopHeroFollowsScreenChange`;
+   - Mudokon (Persist-Flag), MovingBomb (`persist_offscreen`), FallingItem (nur im Fallen), PullRingRope
+     (ohne Zieher), ElectricWall (`GetDirection` ungültig), Mine, InvisibleSwitch, TimedMine, TimerTrigger,
+     BirdPortal (Zustand), Elum (levelabhängig bei Pfadwechsel).
+   Gar nicht abgeräumt werden zum Beispiel CameraSwapper, ScreenManager, GameSpeak, Movie, MusicController (setzt nur ein
+   Flag), ThrowableArray, PauseMenu (nur in den Credits), Electrocute (stoppt nur).
+   Das Original baut also jede Zelle bei jedem Bild weitgehend neu; ihr Zustand lebt in `SwitchStates` und
+   TLV-Flags. Viele Klassen überleben aber einen Bildwechsel im selben Pfad und laufen außerhalb des Bildes
+   weiter, bis sie sich im Update selbst löschen (Slig) oder bis zum Pfadwechsel (z. B. Mine, LiftPoint,
+   TrapDoor, Scrab, Paramite, Slog).
+   Abhängigkeiten vom gesteuerten Charakter findet die Suche nach Kamera-Abfragen nicht; Task 5 muss sie
+   eigens suchen (`sControlledCharacter_50767C`, `sActiveHero_507678`).
 2. **Bauen relativ zur aktuellen Kamera.** `Factory_SligLeftBound` (Factory.cpp:1587) und die Lift-Factory
    (Factory.cpp:340) durchsuchen Zellen relativ zu `Map::field_20/22_camX/Y_idx`, ebenso `Slig`-Konstruktor
    (Patrouillenpunkte, Slig.cpp:649–653, merkt sich `field_4_current_camera`), `LiftPoint.cpp:758`,
    `HoneySack.cpp:81` und `BirdPortal.cpp:1064` (`TLV_First_Of_Type_In_Camera_4464A0`). Beim Bauen einer
-   Nachbarzelle sehen sie das falsche Raster.
+   anderen als der aktuellen Zelle verschiebt sich ihr Suchfenster bzw. sie suchen in der falschen Zelle.
+   Für eine direkte Nachbarzelle fiel das im Test nicht auf (siehe Kurzfassung); bei weiter entfernten
+   aktiven Zellen fallen Grenzen aus dem Fenster [Code, nicht gemessen].
+   Ein zweiter Baupfad: `LiftMover.cpp:104` ruft zur Laufzeit `Loader_446590(x, y, ConstructObject_0,
+   LiftPoint_8)` für **alle** Zellen des Pfades auf, wenn sein Liftpunkt fehlt.
 3. **Objekte ohne Position.** LCDScreen, InvisibleSwitch, SligSpawner, TimerTrigger, MusicTrigger u. a. haben
    keine Weltposition (im Log `x -1`). Eine Zelle aus der Position abzuleiten reicht also nicht; sie muss aus
    der TLV bzw. beim Bauen festgehalten werden.
@@ -142,8 +180,10 @@ Die Liste enthält nur, was in Pfad 15 vorkam. Die vollständige Einordnung blei
 
 - Vier aktive Zellen (`kMaxActiveCells = 4`), schlimmster Fall ohne gemeinsame Nachbarn: 4 × 5 = 20 Kameras ×
   307 KB ≈ 6,1 MB, dazu Animationen 1,5–2 MB (gemessen bis 1,4 MB in Pfad 15; andere Level haben mehr
-  Gegnerarten) und Kleinkram ≈ 0,3 MB, zusammen **≈ 8,5 MB**. Dazu Puffer für Zerstückelung (mindestens eine
-  Kamera am Stück, gemessen hängt es sonst), also **`kResHeapSize` = 12 MB** (12.582.912).
+  Gegnerarten) und Kleinkram ≈ 0,3 MB, zusammen **≈ 8,5 MB**. Beim Zellwechsel kommt kurz eine neue Zelle
+  samt Nachbarn hinzu, bevor die alte entladen ist (bis 5 Kameras, ≈ +1,5 MB), also ≈ 10 MB. Dazu Puffer für
+  Zerstückelung (mindestens eine Kamera am Stück, gemessen hängt es sonst), also **`kResHeapSize` = 12 MB**
+  (12.582.912).
 - Blockliste: 205 Einträge bei 10 Kameras; bei 20 Kameras plus mehr Gegnerarten grob 350–400, also über 375.
   **`kLinkedListArraySize` = 1024.**
 - Dazu im Spiel einen Wächter: bei `ladefail`/`allocfail` laut loggen statt still zu hängen.
@@ -151,23 +191,41 @@ Die Liste enthält nur, was in Pfad 15 vorkam. Die vollständige Einordnung blei
 
 ## Folgen für den Plan
 
-Tasks 3–6 bleiben in der Reihenfolge, **Task 3 muss aber erweitert bzw. geteilt werden**:
+**Das Tor aus Task 1 Step 4 greift: vor Task 3 anhalten und neu planen.** Tasks 3–6 bleiben in der
+Reihenfolge, **Task 3 muss aber erweitert bzw. geteilt werden**. Vorschlag:
 
 - **Task 3 (Zellen laden/entladen):**
-  - *Heimatzelle je Objekt:* beim Bauen über `Loader_446590` festhalten (Zelle der TLV); für zur Laufzeit
-    erzeugte Objekte (Kugeln, Fleisch, gespawnte Sligs) die Position beim Entladen. Eine Seitentabelle
-    neben `gBaseGameObject_list` reicht; die 98 `VScreenChanged` bleiben unverändert.
-  - *`ScreenChange_4444D0` im Netzwerkspiel:* `VScreenChanged` nur an Objekte, deren Heimatzelle entladen wird.
+  - *Zelle je Objekt:* Für Objekte mit Position zählt die **aktuelle Position** (Slig, ungerittener Elum,
+    besessene Körper, fallende und geworfene Dinge wandern zwischen Zellen). Nur für Objekte ohne Position (LCDScreen,
+    InvisibleSwitch, SligSpawner, TimerTrigger, MusicTrigger …) die beim Bauen festgehaltene TLV-Zelle aus
+    `Loader_446590`. Das gilt für beide Baupfade, auch `LiftMover.cpp:104`. Eine Seitentabelle neben
+    `gBaseGameObject_list` reicht; die `VScreenChanged`-Implementierungen bleiben unverändert.
+  - *Objekte ohne Zelle* (Abe, Elum als Reittier, MusicController, ThrowableArray, PauseMenu, ScreenManager,
+    CameraSwapper, GameSpeak, BackgroundMusic …) sind Spieler- oder Weltobjekte. Sie bekommen beim
+    Entladen einer Zelle **kein** `VScreenChanged`, nur bei Pfad- oder Levelwechsel wie heute. Für jede
+    dieser Klassen ist zu prüfen, ob sie heute auf einen Bildwechsel im selben Pfad reagiert (z. B.
+    MusicController setzt ein Flag, Abe übernimmt Pfad/Level) und was davon Anzeige ist (Task 4).
+  - *`ScreenChange_4444D0` im Netzwerkspiel:* `VScreenChanged` nur an Objekte, deren Zelle entladen wird.
     Pfad- und Levelwechsel bleiben wie heute (alle). Der Bildwechsel des lokalen Spielers löst gar kein
     `VScreenChanged` mehr aus (gehört zu Task 4).
+  - *Was `VScreenChanged` nicht abräumt:* Viele Klassen überleben es im selben Pfad (siehe Code-Punkt 1:
+    Slig, Scrab, Paramite, Slog, Mine, LiftPoint, TrapDoor, Mudokon mit Persist, MeatSaw nahe am gesteuerten
+    Charakter …). Sie laufen in einer entladenen Zelle weiter wie im Original, bis sie sich selbst löschen
+    oder der Pfad wechselt. Der Plansatz "Objekte räumen sich nur ab, wenn ihre Zelle in keiner aktiven liegt"
+    wird so nicht erreicht. Entweder das ausdrücklich so hinnehmen (Verhalten wie Original) oder ein eigenes
+    Abräumen für diese Klassen planen.
   - *Baukontext:* beim Bauen einer Zelle `field_20/22_camX/Y_idx`, `field_4_current_camera` und
-    `field_2C_camera_offset` vorübergehend auf diese Zelle setzen (oder die sechs Fundstellen aus Punkt 2
-    umstellen). Sonst entstehen Gegner aus fremden Zellen oder mit falschen Patrouillengrenzen.
+    `field_2C_camera_offset` vorübergehend auf diese Zelle setzen (oder die Fundstellen aus Code-Punkt 2
+    umstellen). Sonst suchen Factories und Konstruktoren relativ zur falschen Zelle [Code; im Test nicht als
+    Fehler beobachtet].
   - *Laden:* vor dem Bauen blockierend laden (deterministisch, im Test ohne Fehler). Eine neue Zelle, die kein
     Nachbar einer aktiven ist (Speicherpunkt, Task 6), kostet einen spürbaren Ladehänger.
   - *Heap:* 12 MB / 1024 Einträge, Ladefehler loggen.
-- **Task 5** ist richtig geschnitten. Die gemessene Liste oben ist ein Startpunkt. Wichtigste Regel-Fundstellen:
-  Slig sieht/sucht (Brains), Slig-Selbstlöschung, Mudokon-GameSpeak, Besessenheit (`FindObjectToPossess`).
+- **Task 5** muss erweitert werden: Neben den Kamera-Abfragen braucht es die Abhängigkeiten vom gesteuerten
+  Charakter bzw. Helden (`sControlledCharacter_50767C`, `sActiveHero_507678`, z. B. MeatSaw::VScreenChanged,
+  DeathGas). Die sucht keine Kamera-Grep-Liste. Die gemessene Liste oben ist ein Startpunkt. Wichtigste
+  Regel-Fundstellen: Slig sieht/sucht (Brains), Slig-Selbstlöschung, Mudokon-GameSpeak, Besessenheit
+  (`FindObjectToPossess`).
 - **Task 4/6:** keine neuen Erkenntnisse aus dem Spike (CameraSwapper-Zähler nicht untersucht).
 
 ## Nicht getestet – braucht einen Menschen
@@ -178,8 +236,9 @@ Tasks 3–6 bleiben in der Reihenfolge, **Task 3 muss aber erweitert bzw. geteil
   selbe Bild. Die zweite Zelle war also immer leer. Wie ein Slig dort auf einen Abe reagiert, ist nicht gemessen.
 - **Bild und Ton:** Fenster liefen minimiert. Ob etwas falsch gezeichnet wird oder Töne aus der Nachbarzelle
   zu hören sind (MeatSaw, ElectricWall, Slig fragen die Richtung ab), ist nicht gesehen.
-- **Hebel/Tür in der Nachbarzelle bedienen** und dann das Bild wechseln: Laut Code und Messung wird das Objekt
-  neu gebaut, der Schalterzustand (`SwitchStates`) bleibt. Laufende Animationen und Bewegungsmelder starten neu.
+- **Hebel/Tür in der Nachbarzelle bedienen** und dann das Bild wechseln: Hebel und Tür werden neu gebaut (gemessen,
+  ohne Bedienung), der Schalterzustand (`SwitchStates`) bleibt [Code]. Laufende Animationen und Bewegungsmelder
+  starten neu [Code].
 - Handtest-Vorschlag: `set COOPSPIKE_ZELLEN=1`, Spike-Build starten, RuptureFarms Pfad 15/16 über die
   Levelauswahl, an einer Zellgrenze hin und her laufen, auf Schalter, Slig und Mudokons der Nachbarzelle achten.
   Im Log nach `COOPSPIKE` suchen.
