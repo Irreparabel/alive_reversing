@@ -1,4 +1,5 @@
 #include "stdafx_ao.h"
+#include "CoopCamera.hpp" // COOP: Task 8 (docs/KAMERA-ABFRAGEN.md)
 #include "CameraSwapper.hpp"
 #include "Events.hpp"
 #include "PsxDisplay.hpp"
@@ -389,8 +390,10 @@ void LCDScreen::VUpdate_4341B0()
     }
     sFontDrawScreenSpace_508BF4 = 1;
 
-    auto screenLeft = field_2BC_tlv.field_10_top_left.field_0_x - FP_GetExponent(pScreenManager_4FF7C8->field_10_pCamPos->field_0_x);
-    auto screenRight = field_2BC_tlv.field_14_bottom_right.field_0_x - FP_GetExponent(pScreenManager_4FF7C8->field_10_pCamPos->field_0_x);
+    // COOP: Task 8, relativ zum Bild der Zelle des Schirms (CoopCameraOffsetOf; ohne freien Modus die Kamera).
+    const FP_Point coopCamPos = CoopCameraOffsetOf(FP_FromInteger(field_2BC_tlv.field_10_top_left.field_0_x), FP_FromInteger(field_2BC_tlv.field_10_top_left.field_2_y));
+    auto screenLeft = field_2BC_tlv.field_10_top_left.field_0_x - FP_GetExponent(coopCamPos.field_0_x);
+    auto screenRight = field_2BC_tlv.field_14_bottom_right.field_0_x - FP_GetExponent(coopCamPos.field_0_x);
 
     const char_type* slicedText = field_60_font.SliceText_41C6C0(
         field_A0_message,

@@ -1,4 +1,5 @@
 #include "stdafx_ao.h"
+#include "CoopCamera.hpp" // COOP: Task 8 (docs/KAMERA-ABFRAGEN.md)
 #include "Function.hpp"
 #include "HoistRocksEffect.hpp"
 #include "ResourceManager.hpp"
@@ -56,7 +57,7 @@ void HoistParticle::VUpdate_431BD0()
 {
     if (field_B8_vely >= (field_BC_sprite_scale * FP_FromInteger(10)))
     {
-        if (!gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+        if (!CoopInActiveCamera(
                 field_B2_lvl_number,
                 field_B0_path_number,
                 field_A8_xpos,

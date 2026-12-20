@@ -541,6 +541,20 @@ bool CoopRectInActiveCamera(PSX_RECT* pRect, s16 width)
     return RectInActiveCamera(*pRect, width);
 }
 
+FP_Point CoopCameraOffsetOf(FP xpos, FP ypos)
+{
+    const auto* pPath = gMap_507BA8.field_D4_pPathData;
+    if (!CoopFreeRoam() || !pPath)
+    {
+        return *pScreenManager_4FF7C8->field_10_pCamPos;
+    }
+    const CameraCell cell = CameraCellOf(FP_GetExponent(xpos), FP_GetExponent(ypos), pPath->field_C_grid_width, pPath->field_E_grid_height);
+    FP_Point offset = {};
+    offset.field_0_x = FP_FromInteger(cell.mX * pPath->field_C_grid_width + 440);
+    offset.field_4_y = FP_FromInteger(cell.mY * pPath->field_E_grid_height + 240);
+    return offset;
+}
+
 bool CoopObjInCameraOf(FP obsX, FP obsY, BaseAnimatedWithPhysicsGameObject& obj)
 {
     if (!CoopFreeRoam() || sActive.mCount == 0)

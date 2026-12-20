@@ -2,6 +2,7 @@
 
 #include "Map.hpp"
 #include "BaseAnimatedWithPhysicsGameObject.hpp"
+#include "ScreenManager.hpp"
 
 // COOP: "Im Bild?" in der Simulation ("frei im Abschnitt", Task 8; Fundstellen und Einordnung: docs/KAMERA-ABFRAGEN.md).
 // Upstream gibt es nur ein Bild, also meint "im aktuellen Bild" zugleich "hier wird gespielt" und "das Bild, in dem
@@ -36,6 +37,11 @@ bool CoopObjInCameraOf(FP obsX, FP obsY, BaseAnimatedWithPhysicsGameObject& obj)
 // liegt das Rechteck im Bild einer aktiven Zelle.
 bool CoopRectInActiveCamera(PSX_RECT* pRect, s16 width);
 
+// COOP: Relativ zur Zelle des Objekts fuer Bildschirmrechnungen der Simulation (*pScreenManager_4FF7C8->field_10_pCamPos,
+// also Map::field_2C_camera_offset): im freien Modus der Kameraursprung der Zelle, in der der Punkt liegt
+// (Zelle * Raster + 440/240 wie Map::GoTo_Camera_445050), sonst der Wert der Kamera.
+FP_Point CoopCameraOffsetOf(FP xpos, FP ypos);
+
 #else
 
 inline s16 CoopInActiveCamera(s32 level, s32 path, FP xpos, FP ypos, s16 width)
@@ -61,6 +67,11 @@ inline bool CoopObjInCameraOf(FP, FP, BaseAnimatedWithPhysicsGameObject& obj)
 inline bool CoopRectInActiveCamera(PSX_RECT* pRect, s16 width)
 {
     return gMap_507BA8.Rect_Location_Relative_To_Active_Camera_4448C0(pRect, width) == CameraPos::eCamCurrent_0;
+}
+
+inline FP_Point CoopCameraOffsetOf(FP, FP)
+{
+    return *pScreenManager_4FF7C8->field_10_pCamPos;
 }
 
 #endif

@@ -3374,7 +3374,8 @@ void Abe::VOn_Tlv_Collision_421130(Path_TLV* pTlv)
                 }
 #endif
 
-                const FP camXPos = FP_NoFractional(pScreenManager_4FF7C8->field_10_pCamPos->field_0_x - FP_FromInteger(pScreenManager_4FF7C8->field_14_xpos));
+                // COOP: Task 8, Bildmitte der Zelle des Abe (CoopCameraOffsetOf; ohne freien Modus die Kamera).
+                const FP camXPos = FP_NoFractional(CoopCameraOffsetOf(field_A8_xpos, field_AC_ypos).field_0_x - FP_FromInteger(pScreenManager_4FF7C8->field_14_xpos));
 
                 FP indicator_xpos = {};
                 if (field_A8_xpos - camXPos >= FP_FromInteger(384 / 2)) // mid screen x
@@ -7489,8 +7490,10 @@ void Abe::Motion_61_Respawn_42CD20()
         {
             if (static_cast<s32>(gnFrameCount_507670) > field_118_timer)
             {
-                auto xDiff = pScreenManager_4FF7C8->field_10_pCamPos->field_0_x - FP_FromInteger(pScreenManager_4FF7C8->field_14_xpos);
-                auto yDiff = pScreenManager_4FF7C8->field_10_pCamPos->field_4_y - FP_FromInteger(pScreenManager_4FF7C8->field_16_ypos);
+                // COOP: Task 8, Bildrand der Zelle des Abe (CoopCameraOffsetOf; ohne freien Modus die Kamera).
+                const FP_Point coopCamPos = CoopCameraOffsetOf(field_A8_xpos, field_AC_ypos);
+                auto xDiff = coopCamPos.field_0_x - FP_FromInteger(pScreenManager_4FF7C8->field_14_xpos);
+                auto yDiff = coopCamPos.field_4_y - FP_FromInteger(pScreenManager_4FF7C8->field_16_ypos);
 
                 for (s32 i = 0; i < 8; i++)
                 {

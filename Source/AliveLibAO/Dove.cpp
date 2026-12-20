@@ -1,4 +1,8 @@
 #include "stdafx_ao.h"
+#if NETPLAY_COOP
+#include "CoopState.hpp" // COOP: Task 8
+#endif
+#include "CoopCamera.hpp" // COOP: Task 8 (docs/KAMERA-ABFRAGEN.md)
 #include "Function.hpp"
 #include "Dove.hpp"
 #include "DynamicArray.hpp"
@@ -13,6 +17,27 @@
 #include "Abe.hpp"
 
 namespace AO {
+
+#if NETPLAY_COOP
+// COOP: Task 8, upstream prueft nur sControlledCharacter_50767C (ausserhalb eines Kontexts Slot 0); im freien Modus
+// zaehlt der gesteuerte Koerper jedes Slots. Ohne freien Modus genau die Originalpruefung.
+static bool CoopAnyBodyNearX(FP xpos, s32 dist)
+{
+    if (FP_GetExponent(FP_Abs(xpos - sControlledCharacter_50767C->field_A8_xpos)) < dist)
+    {
+        return true;
+    }
+    for (u32 slot = 0; CoopFreeRoam() && slot < kMaxCoopPlayers; slot++)
+    {
+        const BaseAliveGameObject* pBody = CoopControlled(slot);
+        if (pBody && Coop().mPlayers.HeroAt(slot) && FP_GetExponent(FP_Abs(xpos - pBody->field_A8_xpos)) < dist)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+#endif
 
 ALIVE_VAR(1, 0x4FF94C, s16, bTheOneControllingTheMusic_4FF94C, 0);
 
@@ -336,7 +361,12 @@ void Dove::VUpdate_40F430()
                 }
             }
 
+#if NETPLAY_COOP
+            // COOP: Task 8, im freien Modus scheucht jeder gesteuerte Koerper die Tauben auf (CoopAnyBodyNearX).
+            if (CoopAnyBodyNearX(field_A8_xpos, 100))
+#else
             if (FP_GetExponent(FP_Abs(field_A8_xpos - sControlledCharacter_50767C->field_A8_xpos)) < 100)
+#endif
             {
                 if (Event_Get_417250(kEventNoise_0))
                 {
@@ -442,6 +472,17 @@ void Dove::VUpdate_40F430()
             break;
     }
 
+#if NETPLAY_COOP
+    // COOP: Task 8, Regel: im freien Modus fliegt die Taube weg, sobald sie im Bild keiner aktiven Zelle mehr ist.
+    if (CoopFreeRoam())
+    {
+        if (!CoopInActiveCamera(field_B2_lvl_number, field_B0_path_number, field_A8_xpos, field_AC_ypos, 0))
+        {
+            field_6_flags.Set(BaseGameObject::eDead_Bit3);
+        }
+        return;
+    }
+#endif
     const s32 doveScreenYPos = FP_GetExponent(FP_Abs(field_AC_ypos - pScreenManager_4FF7C8->field_10_pCamPos->field_4_y));
     if (doveScreenYPos > pScreenManager_4FF7C8->field_16_ypos)
     {
