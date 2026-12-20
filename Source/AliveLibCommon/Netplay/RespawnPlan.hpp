@@ -42,6 +42,27 @@ constexpr bool OwnCheckpointReachable(bool snapshotValid, bool snapshotOnActiveP
     return snapshotValid && snapshotOnActivePath;
 }
 
+// COOP: Anker der Ankunft nach einem Pfad-/Levelwechsel. activeMask: lebende Slots; recordedSlot: Ausloeser des
+// Wechsels (nur Bildschirmrand, sonst -1); inCameraCellMask: Slots, deren (gefahrener) Koerper im aktiven Pfad in der
+// neuen Kamerazelle steht. Bevorzugt den Ausloeser, sonst den ersten lebenden Slot im neuen Bild. -1: niemand dort,
+// die Ankunft bleibt vorgemerkt (ein Slot ausserhalb steht noch auf Koordinaten des alten Pfades).
+constexpr int SelectArrivalAnchor(unsigned int activeMask, int recordedSlot, unsigned int inCameraCellMask)
+{
+    const unsigned int candidates = activeMask & inCameraCellMask;
+    if (recordedSlot >= 0 && recordedSlot < 32 && (candidates & (1u << recordedSlot)))
+    {
+        return recordedSlot;
+    }
+    for (int slot = 0; slot < 32; slot++)
+    {
+        if (candidates & (1u << slot))
+        {
+            return slot;
+        }
+    }
+    return -1;
+}
+
 // COOP: Nach einem Pfad- oder Levelwechsel im freien Modus bekommen beide Slots den Ankunftspunkt als Speicherpunkt
 // (CoopSetCheckpointsOnArrival). Geschrieben wird erst, wenn der Ankommende (Anker) lebt, im neuen Pfad steht, auf
 // einer Linie steht (nicht mehr faellt, die Tuer hat ihn abgesetzt) und kein Kamerawechsel mehr laeuft.

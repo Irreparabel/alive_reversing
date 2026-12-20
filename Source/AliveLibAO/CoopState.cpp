@@ -177,8 +177,11 @@ void CoopCameraFallback()
             continue;
         }
         const s16 motion = pHero->field_FC_current_motion;
+        // COOP: Task 9, im freien Modus haelt ein Held im Respawn die Kamera nicht fest, ausser er ist ihr Eigner
+        // (beide tot): stirbt der Kameraeigner, zieht der Rueckfall die Kamera zum ersten lebenden Slot.
+        const bool respawnBlocks = motion == eAbeMotions::Motion_61_Respawn_42CD20 && (!CoopFreeRoam() || slot == CoopCameraOwnerSlot());
         if (motion == eAbeMotions::Motion_88_HandstoneBegin_430590 || motion == eAbeMotions::Motion_89_HandstoneEnd_430E80
-            || motion == eAbeMotions::Motion_61_Respawn_42CD20 || CoopIsStranger(CoopControlled(slot)))
+            || respawnBlocks || CoopIsStranger(CoopControlled(slot)))
         {
             blocked = true;
         }
@@ -827,21 +830,39 @@ void CoopNoteArrival(const BaseAliveGameObject* pTrigger)
         return;
     }
     Coop().mArrivalPending = true;
-    Coop().mArrivalSlot = CoopSlotDriving(pTrigger);
+    // Nur der Bildschirmrand (SetActiveCameraDelayed_444CA0) setzt field_18_pAliveObj; Tueren, Brunnen, Portale und
+    // der Respawn (SetActiveCam_444660) lassen dort einen alten, evtl. laengst geloeschten Zeiger stehen.
+    const bool sliceCam = gMap_507BA8.field_6_state == Map::CamChangeStates::eSliceCam_1;
+    Coop().mArrivalSlot = sliceCam ? CoopSlotDriving(pTrigger) : -1;
     LOG_INFO("COOPDIAG ArrivalNoted slot " << Coop().mArrivalSlot << " frame " << gnFrameCount_507670);
 }
 
-// Anker der Ankunft: der Ausloeser, wenn er lebt, sonst der Kameraeigner; nullptr, wenn niemand lebt.
-static Abe* CoopArrivalAnchor()
+// Koerper, mit dem ein Slot unterwegs ist: der gerittene Elum, sonst der Held (wie CoopCameraFallback).
+static const BaseAliveGameObject* CoopArrivalBody(u32 slot)
 {
-    const u32 activeMask = CoopActiveSlotMask();
-    if (activeMask == 0)
+    const Abe* pHero = Coop().mPlayers.HeroAt(slot);
+    if (pHero && gElum_507680 && CoopControlled(slot) == static_cast<BaseAliveGameObject*>(gElum_507680))
     {
-        return nullptr;
+        return gElum_507680;
     }
-    const s32 recorded = Coop().mArrivalSlot;
-    const u32 slot = (recorded >= 0 && (activeMask & (1u << recorded))) ? static_cast<u32>(recorded) : CoopCameraOwnerSlot();
-    return Coop().mPlayers.HeroAt(slot);
+    return pHero;
+}
+
+// Anker der Ankunft (SelectArrivalAnchor): der lebende Slot, der im aktiven Pfad in der neuen Kamerazelle steht,
+// bevorzugt der Ausloeser am Bildschirmrand. -1: niemand dort.
+static s32 CoopArrivalAnchorSlot()
+{
+    const CameraCell camera = CoopCurrentCameraCell();
+    u32 inCameraMask = 0;
+    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    {
+        const BaseAliveGameObject* pBody = CoopArrivalBody(slot);
+        if (pBody && CoopOnActivePath(*pBody) && SameCameraCell(CoopCellOf(*pBody), camera))
+        {
+            inCameraMask |= (1u << slot);
+        }
+    }
+    return SelectArrivalAnchor(CoopActiveSlotMask(), Coop().mArrivalSlot, inCameraMask);
 }
 
 void CoopSettleArrival()
@@ -855,21 +876,64 @@ void CoopSettleArrival()
         Coop().mArrivalPending = false;
         return;
     }
-    const Abe* pAnchor = CoopArrivalAnchor();
-    if (ArrivalCheckpointReady(true, pAnchor != nullptr, pAnchor && CoopOnActivePath(*pAnchor), pAnchor && pAnchor->field_F4_pLine != nullptr,
+    const s32 anchorSlot = CoopArrivalAnchorSlot();
+    const BaseAliveGameObject* pBody = anchorSlot >= 0 ? CoopArrivalBody(static_cast<u32>(anchorSlot)) : nullptr;
+    if (ArrivalCheckpointReady(true, pBody != nullptr, pBody && CoopOnActivePath(*pBody), pBody && pBody->field_F4_pLine != nullptr,
                                gMap_507BA8.field_6_state == Map::CamChangeStates::eInactive_0))
     {
         CoopSetCheckpointsOnArrival();
     }
 }
 
+// Ein Held mitten im Respawn hat Ziel (Schritt 0) bzw. Ort (Schritt 1) schon aus dem alten Speicherpunkt; der
+// Pfadwechsel hat ihm danach den neuen Pfad gegeben (vScreenChanged_422640). Auf den Ankunftspunkt umsetzen, wie
+// Motion_61_Respawn_42CD20 es aus dem Schnappschuss taete.
+static void CoopReplaceRespawningHero(Abe& hero, const HeroSnapshot& s)
+{
+    if (hero.field_FC_current_motion != eAbeMotions::Motion_61_Respawn_42CD20 || hero.field_114_gnFrame < 1)
+    {
+        return; // vor Schritt 0: der liest den neuen Schnappschuss selbst
+    }
+    hero.field_138_zone_top_left.field_0_x = s.mZoneTopLeftX;
+    hero.field_138_zone_top_left.field_2_y = s.mZoneTopLeftY;
+    hero.field_13C_zone_bottom_right.field_0_x = s.mZoneBottomRightX;
+    hero.field_13C_zone_bottom_right.field_2_y = s.mZoneBottomRightY;
+    hero.field_140_saved_camera = s.mSavedCamera;
+    hero.field_142_saved_path = s.mSavedPath;
+    hero.field_144_saved_level = static_cast<LevelIds>(s.mSavedLevel);
+    hero.field_BC_sprite_scale = FP_FromRaw(s.mSpriteScale);
+    if (hero.field_114_gnFrame >= 2)
+    {
+        // Schritt 1 ist schon gelaufen: dessen Platzierung wiederholen.
+        hero.field_B2_lvl_number = hero.field_144_saved_level;
+        hero.field_B0_path_number = hero.field_142_saved_path;
+        hero.field_A8_xpos = FP_FromInteger(hero.field_138_zone_top_left.field_0_x);
+        hero.field_AC_ypos = FP_FromInteger(hero.field_138_zone_top_left.field_2_y) + hero.field_BC_sprite_scale * FP_FromInteger(30);
+        hero.field_E8_LastLineYPos = hero.field_AC_ypos;
+        if (hero.field_BC_sprite_scale == FP_FromDouble(0.5))
+        {
+            hero.field_10_anim.field_C_layer = Layer::eLayer_AbeMenu_Half_13;
+            hero.field_C6_scale = 0;
+        }
+        else
+        {
+            hero.field_10_anim.field_C_layer = Layer::eLayer_AbeMenu_32;
+            hero.field_C6_scale = 1;
+        }
+    }
+    LOG_INFO("COOPDIAG ArrivalReplacesRespawn slot " << Coop().mPlayers.SlotOf(&hero) << " schritt " << hero.field_114_gnFrame
+             << " x " << s.mZoneTopLeftX << " y " << s.mZoneTopLeftY);
+}
+
 void CoopSetCheckpointsOnArrival()
 {
     Coop().mArrivalPending = false;
-    const Abe* pAnchor = CoopArrivalAnchor();
+    const s32 anchorSlot = CoopArrivalAnchorSlot();
     Coop().mArrivalSlot = -1;
+    const BaseAliveGameObject* pAnchor = anchorSlot >= 0 ? CoopArrivalBody(static_cast<u32>(anchorSlot)) : nullptr;
     if (!pAnchor)
     {
+        LOG_INFO("COOPDIAG CheckpointsOnArrival kein Anker frame " << gnFrameCount_507670);
         return;
     }
 
@@ -882,7 +946,7 @@ void CoopSetCheckpointsOnArrival()
 
     for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
     {
-        const Abe* pHero = Coop().mPlayers.HeroAt(slot);
+        Abe* pHero = Coop().mPlayers.HeroAt(slot);
         if (!pHero)
         {
             continue;
@@ -903,8 +967,9 @@ void CoopSetCheckpointsOnArrival()
         s.mSavedPath = gMap_507BA8.field_2_current_path;
         s.mSavedLevel = static_cast<s16>(gMap_507BA8.field_0_current_level);
         s.mValid = true;
+        CoopReplaceRespawningHero(*pHero, s);
     }
-    LOG_INFO("COOPDIAG CheckpointsOnArrival anker " << Coop().mPlayers.SlotOf(const_cast<Abe*>(pAnchor)) << " x " << zoneX << " y " << zoneY
+    LOG_INFO("COOPDIAG CheckpointsOnArrival anker " << anchorSlot << " x " << zoneX << " y " << zoneY
              << " kamera " << camera << " pfad " << gMap_507BA8.field_2_current_path << " level " << static_cast<s32>(gMap_507BA8.field_0_current_level)
              << " frame " << gnFrameCount_507670);
 }

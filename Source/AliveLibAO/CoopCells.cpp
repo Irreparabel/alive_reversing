@@ -168,7 +168,9 @@ ActiveCells CollectActiveCells(CameraCell camera, const BaseAliveGameObject* pMo
         {
             // COOP: Task 9, ein Held im Respawn steht nach Schritt 1 an seinem Speicherpunkt (eOwnCheckpoint): diese
             // Zelle wird schon jetzt aktiv, damit sie gebaut ist, wenn er erscheint.
-            if (CoopRespawnPlaced(*pHero) && CoopOnActivePath(*pHero))
+            // Waehrend eine Ankunft offen ist, stehen seine Koordinaten evtl. noch im alten Pfad (CoopSetCheckpointsOnArrival
+            // setzt ihn um).
+            if (CoopRespawnPlaced(*pHero) && CoopOnActivePath(*pHero) && !Coop().mArrivalPending)
             {
                 AddIfCamera(cells, cellOf(*pHero));
             }

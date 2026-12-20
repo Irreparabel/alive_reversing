@@ -7425,7 +7425,19 @@ void Abe::Motion_61_Respawn_42CD20()
 #endif
                 if (field_19C_throwable_count)
                 {
+#if NETPLAY_COOP
+                    // COOP: Task 9, der Held kann aus seinem Schnappschuss in einem anderen Level/Pfad als gSaveBuffer kommen.
+                    if (CoopFreeRoam())
+                    {
+                        LoadRockTypes_454370(field_144_saved_level, field_142_saved_path);
+                    }
+                    else
+                    {
+                        LoadRockTypes_454370(gSaveBuffer_505668.field_234_current_level, gSaveBuffer_505668.field_236_current_path);
+                    }
+#else
                     LoadRockTypes_454370(gSaveBuffer_505668.field_234_current_level, gSaveBuffer_505668.field_236_current_path);
+#endif
                     if (!gpThrowableArray_50E26C)
                     {
                         auto pThrowableArray = ao_new<ThrowableArray>();
@@ -7445,10 +7457,9 @@ void Abe::Motion_61_Respawn_42CD20()
         case 1:
         {
 #if NETPLAY_COOP
-            // COOP: Task 9, reitet ein anderer Slot den Elum, gehoert er ihm: Groesse und Ebene nicht auf diesen
-            // Held umstellen (am eigenen Speicherpunkt kann die Groesse eine andere sein).
-            const s32 coopElumRider = CoopRiderSlot(gElum_507680);
-            Elum* const pRespawnElum = (CoopFreeRoam() && coopElumRider >= 0 && coopElumRider != Coop().mPlayers.SlotOf(this)) ? nullptr : gElum_507680;
+            // COOP: Task 9, frei im Abschnitt und ein anderer Held lebt: der Elum steht bei ihm (geritten oder nicht),
+            // Groesse und Ebene nicht auf diesen Held umstellen (am eigenen Speicherpunkt kann die Groesse eine andere sein).
+            Elum* const pRespawnElum = (CoopFreeRoam() && CoopActiveSlotMask() != 0) ? nullptr : gElum_507680;
 #else
             Elum* const pRespawnElum = gElum_507680;
 #endif

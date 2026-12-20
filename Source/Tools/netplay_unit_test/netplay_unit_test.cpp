@@ -639,6 +639,20 @@ TEST(RespawnPlan, EigenerSpeicherpunktNurMitSchnappschussImAktivenPfad) {
     EXPECT_FALSE(OwnCheckpointReachable(true, false)); // Pruefpunkt in anderem Pfad: Held waere gestrandet
 }
 
+TEST(ArrivalCheckpoint, AnkerIstDerLebendeInDerNeuenKamerazelle) {
+    // Bildschirmrand: der vorgemerkte Ausloeser, wenn er lebt und im Bild steht.
+    EXPECT_EQ(1, SelectArrivalAnchor(0b11, 1, 0b11));
+    // Tuer/Brunnen/Portal (kein Ausloeser vorgemerkt): der erste lebende Slot im neuen Bild, nicht Slot 0.
+    EXPECT_EQ(1, SelectArrivalAnchor(0b11, -1, 0b10));
+    // Vorgemerkter Slot steht nicht im neuen Bild (veralteter Ausloeser): abgelehnt.
+    EXPECT_EQ(0, SelectArrivalAnchor(0b11, 1, 0b01));
+    // Ausloeser tot: nicht er, auch wenn seine Zelle passt.
+    EXPECT_EQ(0, SelectArrivalAnchor(0b01, 1, 0b11));
+    // Niemand Lebendes im neuen Bild: kein Anker, die Ankunft bleibt vorgemerkt.
+    EXPECT_EQ(-1, SelectArrivalAnchor(0b11, -1, 0b00));
+    EXPECT_EQ(-1, SelectArrivalAnchor(0b00, 0, 0b11));
+}
+
 TEST(ArrivalCheckpoint, ErstWennDerAnkommendeSteht) {
     EXPECT_TRUE(ArrivalCheckpointReady(true, true, true, true, true));
     EXPECT_FALSE(ArrivalCheckpointReady(false, true, true, true, true)); // kein Wechsel offen
