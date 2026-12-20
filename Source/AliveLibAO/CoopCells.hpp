@@ -15,6 +15,7 @@
 namespace AO {
 
 class Map;
+class Camera;
 
 // Aktive Zellen seit dem letzten CoopUpdateActiveCells; leer ohne freien Modus.
 const ActiveCells& CoopActiveCells();
@@ -27,6 +28,14 @@ bool CoopCellActive(FP xpos, FP ypos);
 
 // Gibt alle Zusatzzellen frei (Pfad-/Levelwechsel, Spielstand zurueckgeschrieben, Map::Shutdown).
 void CoopCellsFreeAll();
+
+// COOP: Ressourcen-Kamera einer gebauten Zusatzzelle oder eines ihrer Nachbarn (mit .CAM), sonst nullptr. Nur lesen.
+Camera* CoopCellResourceCamera(CameraCell cell);
+
+// COOP: FG1 (Vordergrund) einer Zelle aus ihrer Kamera bauen, falls fuer diese Zelle noch keins lebt. Die FG1 tragen
+// die Zelle als Bauzelle (field_E_padding), bleiben also beim Bildwechsel, solange die Zelle aktiv ist, und werden nur
+// gezeichnet, wenn ihre Zelle angezeigt wird. Auf beiden PCs gleich (Simulation); implementiert in Map.cpp.
+void CoopCreateCellFG1s(Camera* pCamera, CameraCell cell);
 
 // COOP: Vor der VScreenChanged-Schleife in Map::ScreenChange_4444D0. true nur im freien Modus bei einem Wechsel im
 // selben Level und Pfad ohne zurueckgeschriebenen Spielstand; dann ist CoopScreenChangeAfter() die aktive Menge nach

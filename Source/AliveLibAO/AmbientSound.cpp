@@ -14,6 +14,10 @@ ALIVE_VAR(1, 0x9F11D0, Sound_Ambiance_Array, sTopBottomAmbiance_9F11D0, {});
 ALIVE_VAR(1, 0x9F1228, Sound_Ambiance_Array, sRightAmbiance_9F1228, {});
 ALIVE_VAR(1, 0x9F1280, Sound_Ambiance_Array, sLeftAmbiance_9F1280, {});
 
+#if NETPLAY_COOP
+bool gCoopAmbienceDisplayOnly = false;
+#endif
+
 EXPORT void CC SND_Reset_Ambiance_4765E0()
 {
     for (auto& amb : sTopBottomAmbiance_9F11D0.mArray)
@@ -165,7 +169,12 @@ EXPORT void CC Start_Sounds_for_TLV_476640(CameraPos direction, Path_TLV* pTlv)
                 break;
         }
 
+#if NETPLAY_COOP
+        // COOP: Der Umgebungston der angezeigten Zelle (CoopView) ist reine Anzeige und baut keinen MusicTrigger.
+        if (bDangerMusic && !gCoopAmbienceDisplayOnly)
+#else
         if (bDangerMusic)
+#endif
         {
             auto pMusicTrigger = ao_new<MusicTrigger>();
             if (pMusicTrigger)

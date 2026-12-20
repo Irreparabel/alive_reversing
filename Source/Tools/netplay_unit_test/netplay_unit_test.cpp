@@ -42,6 +42,7 @@
 #include "Netplay/ScopedSlotValue.hpp"
 #include "Netplay/ScreenChangeFollow.hpp"
 #include "Netplay/StateHash.hpp"
+#include "Netplay/ViewSlot.hpp"
 
 TEST(CoopPlayers, LeereTabelleKenntKeineHelden) {
     CoopPlayers<int*> t;
@@ -2267,4 +2268,26 @@ TEST(ClipRect, GanzAusserhalbWirdNieLeerOderNegativ) {
         EXPECT_GT(e.mRight - e.mLeft, 0);
         EXPECT_GT(e.mBottom - e.mTop, 0);
     }
+}
+
+TEST(ViewSlot, FreiFolgtDemLokalenSpieler) {
+    EXPECT_EQ(1u, ViewSlot(true, 1, 0));
+    EXPECT_EQ(0u, ViewSlot(true, 0, 1));
+}
+TEST(ViewSlot, OhneFreiFolgtDemKameraeigner) {
+    EXPECT_EQ(0u, ViewSlot(false, 1, 0));
+    EXPECT_EQ(1u, ViewSlot(false, 0, 1));
+}
+TEST(ViewSlot, ZelleDesKoerpersWennBereit) {
+    const CameraCell c = ChooseViewCell(true, CameraCell{3, 1}, true, CameraCell{2, 1}, CameraCell{1, 1});
+    EXPECT_TRUE(SameCameraCell(c, CameraCell{3, 1}));
+}
+TEST(ViewSlot, NichtBereitBleibtBeimBisherigenBild) {
+    // Der Koerper hat die Zelle gerade erst betreten; sie ist noch nicht geladen.
+    const CameraCell c = ChooseViewCell(false, CameraCell{3, 1}, true, CameraCell{2, 1}, CameraCell{1, 1});
+    EXPECT_TRUE(SameCameraCell(c, CameraCell{2, 1}));
+}
+TEST(ViewSlot, SonstSimulationskamera) {
+    const CameraCell c = ChooseViewCell(false, CameraCell{3, 1}, false, CameraCell{2, 1}, CameraCell{1, 1});
+    EXPECT_TRUE(SameCameraCell(c, CameraCell{1, 1}));
 }

@@ -24,6 +24,9 @@ bool CoopNetplayInSession();
 // Sitzung laeuft und der Host hat -coop_free gesetzt (StartSession). Aufrufer nehmen CoopFreeRoam() aus CoopState.hpp.
 bool CoopNetplayFreeRoam();
 
+// COOP: Slot des lokalen Spielers: Host 0, Gast 1; ohne Netzwerkrolle 0.
+u32 CoopNetplayLocalSlot();
+
 // -netbatch ohne -netfmv: FMVs ueberspringen.
 bool CoopNetplaySkipFmv();
 

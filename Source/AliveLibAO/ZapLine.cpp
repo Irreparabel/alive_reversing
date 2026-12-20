@@ -1,6 +1,9 @@
 #include "stdafx_ao.h"
 #include "Function.hpp"
 #include "ZapLine.hpp"
+#if NETPLAY_COOP
+    #include "CoopView.hpp"
+#endif
 #include "stdlib.hpp"
 #include "ResourceManager.hpp"
 #include "Map.hpp"
@@ -32,6 +35,9 @@ BaseGameObject* ZapLine::dtor_478E90()
 ZapLine* ZapLine::ctor_4789A0(FP x1, FP y1, FP x2, FP y2, s16 aliveTime, ZapLineType type, Layer layer)
 {
     ctor_417C10();
+#if NETPLAY_COOP
+    CoopViewStampAnchor(*this); // COOP: Linienpunkte liegen in Bildschirmkoordinaten dieser Kamera
+#endif
     SetVTable(this, 0x4BCDE8);
 
     field_4_typeId = Types::eZapLine_94;
@@ -181,6 +187,12 @@ void ZapLine::VRender(PrimHeader** ppOt)
 
 void ZapLine::VRender_479840(PrimHeader** ppOt)
 {
+#if NETPLAY_COOP
+    if (CoopViewHidesAnchored(*this)) // COOP: im Bild einer anderen Zelle stuende sie an der falschen Stelle
+    {
+        return;
+    }
+#endif
     if (gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
             field_B2_lvl_number,
             field_B0_path_number,

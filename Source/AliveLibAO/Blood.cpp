@@ -1,6 +1,9 @@
 #include "stdafx_ao.h"
 #include "Function.hpp"
 #include "Blood.hpp"
+#if NETPLAY_COOP
+    #include "CoopView.hpp"
+#endif
 #include "ResourceManager.hpp"
 #include "ScreenManager.hpp"
 #include "Game.hpp"
@@ -22,6 +25,9 @@ void Blood_ForceLink()
 Blood* Blood::ctor_4072B0(FP xpos, FP ypos, FP xOff, FP yOff, FP scale, s16 count)
 {
     ctor_417C10();
+#if NETPLAY_COOP
+    CoopViewStampAnchor(*this); // COOP: Teilchen liegen in Bildschirmkoordinaten dieser Kamera
+#endif
 
     SetVTable(this, 0x4BA248);
 
@@ -237,6 +243,11 @@ void Blood::VRender_407810(PrimHeader** ppOt)
     {
         PSX_Point xy = {32767, 32767};
         PSX_Point wh = {-32767, -32767};
+        s32 coopDx = 0;
+        s32 coopDy = 0;
+#if NETPLAY_COOP
+        CoopViewAnchorShift(*this, coopDx, coopDy); // COOP: Teilchen aus der Kamera des Baus ins angezeigte Bild
+#endif
 
         for (s32 i = 0; i < field_112_to_render_count; i++)
         {
@@ -261,8 +272,8 @@ void Blood::VRender_407810(PrimHeader** ppOt)
             pSprt->field_14_w = pFrameHeader->field_4_width - 1;
             pSprt->field_16_h = pFrameHeader->field_5_height - 1;
 
-            const s16 x0 = PsxToPCX(FP_GetExponent(pParticle->field_0_x));
-            const s16 y0 = FP_GetExponent(pParticle->field_4_y);
+            const s16 x0 = static_cast<s16>(PsxToPCX(FP_GetExponent(pParticle->field_0_x) + coopDx));
+            const s16 y0 = static_cast<s16>(FP_GetExponent(pParticle->field_4_y) + coopDy);
 
             SetXY0(pSprt, x0, y0);
 

@@ -31,6 +31,7 @@
 #include "../AliveLibCommon/Netplay/ObjectCell.hpp"
 #if NETPLAY_COOP
 #include "CoopCells.hpp"
+#include "CoopView.hpp"
 #endif
 #include "PlatformBase.hpp"
 
@@ -1101,6 +1102,9 @@ void Map::Start_Sounds_For_Objects_In_Camera_4466A0(CameraPos direction, s16 cam
 
 void Map::Start_Sounds_For_Objects_In_Near_Cameras_4467D0()
 {
+#if NETPLAY_COOP
+    CoopViewNoteSimAmbience(); // COOP: Simulationston; CoopUpdateView stellt den Ton der angezeigten Zelle wieder her
+#endif
     SND_Reset_Ambiance_4765E0();
 
     if (Get_Camera_World_Rect_444C30(CameraPos::eCamLeft_3, nullptr))
@@ -1681,6 +1685,16 @@ void Map::Create_FG1s_4447D0()
 {
     pScreenManager_4FF7C8->UnsetDirtyBits_FG1_406EF0();
 
+#if NETPLAY_COOP
+    // COOP: Im freien Modus gehoert jedes FG1 zu einer Zelle (Bauzelle); ist die Kamerazelle schon gebaut (sie war
+    // Zusatzzelle), lebt ihr FG1 bereits.
+    if (CoopFreeRoam() && field_D4_pPathData)
+    {
+        CoopCreateCellFG1s(field_34_camera_array[0], CameraCell{field_20_camX_idx, field_22_camY_idx});
+        return;
+    }
+#endif
+
     Camera* pCamera = field_34_camera_array[0];
     for (s32 i = 0; i < pCamera->field_0_array.Size(); i++)
     {
@@ -1701,6 +1715,44 @@ void Map::Create_FG1s_4447D0()
         }
     }
 }
+
+#if NETPLAY_COOP
+void CoopCreateCellFG1s(Camera* pCamera, CameraCell cell)
+{
+    if (!pCamera || !CoopFreeRoam() || !gMap_507BA8.field_D4_pPathData)
+    {
+        return;
+    }
+    const s16 home = PackHomeCell(cell.mX, cell.mY, gMap_507BA8.field_24_max_cams_x);
+    for (s32 i = 0; i < gBaseGameObject_list_9F2DF0->Size(); i++)
+    {
+        BaseGameObject* pObj = gBaseGameObject_list_9F2DF0->ItemAt(i);
+        if (!pObj)
+        {
+            break;
+        }
+        if (pObj->field_4_typeId == Types::eFG1_67 && !pObj->field_6_flags.Get(BaseGameObject::eDead_Bit3) && pObj->field_E_padding == home)
+        {
+            return; // die Zelle hat ihr FG1 schon (behalten beim Bildwechsel)
+        }
+    }
+
+    for (s32 i = 0; i < pCamera->field_0_array.Size(); i++)
+    {
+        u8** ppRes = pCamera->field_0_array.ItemAt(i);
+        if (!ppRes)
+        {
+            break;
+        }
+        if (*ppRes && ResourceManager::Get_Header_455620(ppRes)->field_8_type == ResourceManager::Resource_FG1)
+        {
+            FG1* pFG1 = ao_new<FG1>();
+            pFG1->ctor_4539C0(ppRes);
+            pFG1->field_E_padding = home;
+        }
+    }
+}
+#endif
 
 // OG only allows for 30 paths, given the editor allows for the full 99 we have to use a bigger array in a non ABI breaking way
 // Note that currently there is only ever 1 Map object instance thus this global workaround is OK for now.

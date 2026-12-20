@@ -80,6 +80,13 @@ public:
 
     EXPORT void DecompressCameraToVRam_407110(u16** ppBits);
 
+#if NETPLAY_COOP
+    // COOP: Wie DecompressCameraToVRam_407110, aber ohne den VLC-Block im Ressourcen-Heap (er wird auf dem PC nie
+    // benutzt) und ohne die Schmutzbits anzufassen: reine Anzeige des lokalen Bildes (CoopView), der Heap bleibt auf
+    // beiden PCs gleich.
+    void CoopUploadCameraToVRam(u16** ppBits);
+#endif
+
     EXPORT void UnsetDirtyBits_FG1_406EF0();
 
     EXPORT void InvalidateRect_406E40(s32 x, s32 y, s32 width, s32 height, s32 idx);

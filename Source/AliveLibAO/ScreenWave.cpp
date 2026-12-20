@@ -1,6 +1,9 @@
 #include "stdafx_ao.h"
 #include "Function.hpp"
 #include "ScreenWave.hpp"
+#if NETPLAY_COOP
+    #include "CoopState.hpp"
+#endif
 #include "ResourceManager.hpp"
 #include "Game.hpp"
 #include "stdlib.hpp"
@@ -203,6 +206,18 @@ void ScreenWave::VRender_463130(PrimHeader** ppOt)
 
     ScreenWave_Data* pScreenWaveData = *field_14_ppRes;
 
+    s16 screenX = field_36_screen_xpos;
+    s16 screenY = field_38_screen_ypos;
+#if NETPLAY_COOP
+    // COOP: Die Bildschirmlage stammt aus dem Bau (Kamera der Simulation). Gezeichnet wird im angezeigten Bild
+    // (CoopView), also hier relativ zur aktuellen Kamera neu rechnen; field_36/38 bleiben Simulationszustand.
+    if (CoopFreeRoam())
+    {
+        screenX = static_cast<s16>(FP_GetExponent(field_18_xpos) - FP_GetExponent(pScreenManager_4FF7C8->field_10_pCamPos->field_0_x - FP_FromInteger(pScreenManager_4FF7C8->field_14_xpos)));
+        screenY = static_cast<s16>(FP_GetExponent(field_1C_ypos) - FP_GetExponent(pScreenManager_4FF7C8->field_10_pCamPos->field_4_y - FP_FromInteger(pScreenManager_4FF7C8->field_16_ypos)));
+    }
+#endif
+
     const PSX_Point displaySize = {
         static_cast<s16>(gPsxDisplay_504C78.field_0_width),
         static_cast<s16>(gPsxDisplay_504C78.field_2_height)};
@@ -219,17 +234,17 @@ void ScreenWave::VRender_463130(PrimHeader** ppOt)
         const s32 i_inc = i + 1;
         for (s32 j = 0; j < kMaxPolygons; j++)
         {
-            const s16 x0 = field_36_screen_xpos + FP_GetExponent(pScreenWaveData->field_500_uv2[i][j].field_0_x);
-            const s16 y0 = field_38_screen_ypos + FP_GetExponent(pScreenWaveData->field_500_uv2[i][j].field_4_y);
-            const s16 x1 = field_36_screen_xpos + FP_GetExponent(pScreenWaveData->field_500_uv2[i][j + 1].field_0_x);
-            const s16 y1 = field_38_screen_ypos + FP_GetExponent(pScreenWaveData->field_500_uv2[i][j + 1].field_4_y);
+            const s16 x0 = screenX + FP_GetExponent(pScreenWaveData->field_500_uv2[i][j].field_0_x);
+            const s16 y0 = screenY + FP_GetExponent(pScreenWaveData->field_500_uv2[i][j].field_4_y);
+            const s16 x1 = screenX + FP_GetExponent(pScreenWaveData->field_500_uv2[i][j + 1].field_0_x);
+            const s16 y1 = screenY + FP_GetExponent(pScreenWaveData->field_500_uv2[i][j + 1].field_4_y);
 
             const s32 next_i = i_inc == kMaxUVCount ? 0 : i_inc;
 
-            const s16 x2 = field_36_screen_xpos + FP_GetExponent(pScreenWaveData->field_500_uv2[next_i][j].field_0_x);
-            const s16 y2 = field_38_screen_ypos + FP_GetExponent(pScreenWaveData->field_500_uv2[next_i][j].field_4_y);
-            const s16 x3 = field_36_screen_xpos + FP_GetExponent(pScreenWaveData->field_500_uv2[next_i][j + 1].field_0_x);
-            const s16 y3 = field_38_screen_ypos + FP_GetExponent(pScreenWaveData->field_500_uv2[next_i][j + 1].field_4_y);
+            const s16 x2 = screenX + FP_GetExponent(pScreenWaveData->field_500_uv2[next_i][j].field_0_x);
+            const s16 y2 = screenY + FP_GetExponent(pScreenWaveData->field_500_uv2[next_i][j].field_4_y);
+            const s16 x3 = screenX + FP_GetExponent(pScreenWaveData->field_500_uv2[next_i][j + 1].field_0_x);
+            const s16 y3 = screenY + FP_GetExponent(pScreenWaveData->field_500_uv2[next_i][j + 1].field_4_y);
 
             const s16 minX = static_cast<s16>(std::min(
                 std::min(x0, x1),
@@ -265,17 +280,17 @@ void ScreenWave::VRender_463130(PrimHeader** ppOt)
                        static_cast<s16>(PsxToPCX(x3, 11)),
                        static_cast<s16>(y3));
 
-                s16 u0 = static_cast<s16>(PsxToPCX(field_36_screen_xpos + FP_GetExponent(pScreenWaveData->field_0_uv1[i][j].field_0_x), 11));
-                const s16 v0 = field_38_screen_ypos + FP_GetExponent(pScreenWaveData->field_0_uv1[i][j].field_4_y);
+                s16 u0 = static_cast<s16>(PsxToPCX(screenX + FP_GetExponent(pScreenWaveData->field_0_uv1[i][j].field_0_x), 11));
+                const s16 v0 = screenY + FP_GetExponent(pScreenWaveData->field_0_uv1[i][j].field_4_y);
 
-                s16 u1 = static_cast<s16>(PsxToPCX(field_36_screen_xpos + FP_GetExponent(pScreenWaveData->field_0_uv1[i][j + 1].field_0_x), 11));
-                const s16 v1 = field_38_screen_ypos + FP_GetExponent(pScreenWaveData->field_0_uv1[i][j + 1].field_4_y);
+                s16 u1 = static_cast<s16>(PsxToPCX(screenX + FP_GetExponent(pScreenWaveData->field_0_uv1[i][j + 1].field_0_x), 11));
+                const s16 v1 = screenY + FP_GetExponent(pScreenWaveData->field_0_uv1[i][j + 1].field_4_y);
 
-                s16 u2 = static_cast<s16>(PsxToPCX(field_36_screen_xpos + FP_GetExponent(pScreenWaveData->field_0_uv1[next_i][j].field_0_x), 11));
-                const s16 v2 = field_38_screen_ypos + FP_GetExponent(pScreenWaveData->field_0_uv1[next_i][j].field_4_y);
+                s16 u2 = static_cast<s16>(PsxToPCX(screenX + FP_GetExponent(pScreenWaveData->field_0_uv1[next_i][j].field_0_x), 11));
+                const s16 v2 = screenY + FP_GetExponent(pScreenWaveData->field_0_uv1[next_i][j].field_4_y);
 
-                s16 u3 = static_cast<s16>(PsxToPCX(field_36_screen_xpos + FP_GetExponent(pScreenWaveData->field_0_uv1[next_i][j + 1].field_0_x), 11));
-                const s16 v3 = field_38_screen_ypos + FP_GetExponent(pScreenWaveData->field_0_uv1[next_i][j + 1].field_4_y);
+                s16 u3 = static_cast<s16>(PsxToPCX(screenX + FP_GetExponent(pScreenWaveData->field_0_uv1[next_i][j + 1].field_0_x), 11));
+                const s16 v3 = screenY + FP_GetExponent(pScreenWaveData->field_0_uv1[next_i][j + 1].field_4_y);
 
                 const s16 minU = std::min(
                     std::min(u1, u0),

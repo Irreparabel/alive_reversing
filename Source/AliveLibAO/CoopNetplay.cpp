@@ -958,6 +958,11 @@ bool CoopNetplayFreeRoam()
     return CoopNetplayInSession() && sDriver->FreeRoam();
 }
 
+u32 CoopNetplayLocalSlot()
+{
+    return (sDriver && sDriver->Args().role == 2) ? 1u : 0u;
+}
+
 bool CoopNetplaySkipFmv()
 {
     return sDriver && sDriver->Args().batch && !sDriver->Args().showFmv;

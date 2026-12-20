@@ -11,6 +11,12 @@ EXPORT void CC SND_Reset_Ambiance_4765E0();
 
 EXPORT void CC Start_Sounds_for_TLV_476640(CameraPos direction, Path_TLV* pTlv);
 
+#if NETPLAY_COOP
+// COOP: true, solange CoopView den Umgebungston der angezeigten Zelle setzt: Start_Sounds_for_TLV_476640 baut dann
+// keinen MusicTrigger (Spielobjekt), nur die ScopedSeq-Toene.
+extern bool gCoopAmbienceDisplayOnly;
+#endif
+
 EXPORT void CC SND_Init_Ambiance_4765C0();
 
 EXPORT void CC Start_Slig_sounds_476960(CameraPos direction, s8 kZero);

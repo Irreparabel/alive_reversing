@@ -14,10 +14,30 @@
 #include "Sfx.hpp"
 #include "Sys_common.hpp"
 #include "BaseGameAutoPlayer.hpp"
+#if NETPLAY_COOP
+    #include <algorithm>
+    #include <vector>
+    #include "CoopState.hpp"
+    #include "CoopView.hpp"
+#endif
 
 namespace AO {
 
 ALIVE_VAR(1, 0x507668, s16, sNumCamSwappers_507668, 0);
+
+#if NETPLAY_COOP
+// COOP: Im freien Modus ist ein Bildwechsel ohne FMV reine Anzeige: er haelt keine Objekt-Updates an und zaehlt nicht
+// in sNumCamSwappers_507668. Er entsteht trotzdem auf beiden PCs (Map::GoTo_Camera_445050 ist Simulation), daher
+// zaehlt dieser eigene Zaehler die Regel "nur einer zur Zeit" auf beiden gleich. sCoopDisplaySwappers merkt sich, wer
+// ihn erhoeht hat (der Dtor muss denselben Zaehler senken, auch wenn der freie Modus inzwischen vorbei ist).
+static s16 sCoopNumDisplaySwappers = 0;
+static std::vector<const CameraSwapper*> sCoopDisplaySwappers;
+
+static bool CoopIsFmvEffect(CameraSwapEffects effect)
+{
+    return effect == CameraSwapEffects::ePlay1FMV_5 || effect == CameraSwapEffects::ePlay2FMVs_9 || effect == CameraSwapEffects::ePlay3FMVs_10;
+}
+#endif
 
 CameraSwapper* CameraSwapper::ctor_48C540(u8** ppBits, s32 movieId, s32 movieFlag, s8 movieFlags, s16 flags, s16 volume)
 {
@@ -133,7 +153,21 @@ BaseGameObject* CameraSwapper::dtor_48CE00()
 {
     SetVTable(this, 0x4BD7C8);
 
+#if NETPLAY_COOP
+    auto coopIt = std::find(sCoopDisplaySwappers.begin(), sCoopDisplaySwappers.end(), this);
+    if (coopIt != sCoopDisplaySwappers.end())
+    {
+        sCoopDisplaySwappers.erase(coopIt);
+        sCoopNumDisplaySwappers--;
+        CoopViewSwapperEnded(this);
+    }
+    else
+    {
+        sNumCamSwappers_507668--;
+    }
+#else
     sNumCamSwappers_507668--;
+#endif
 
     if (field_24_pSubObject)
     {
@@ -166,18 +200,40 @@ void CameraSwapper::Init_48C830(u8** ppCamRes, CameraSwapEffects changeEffect)
 
     field_24_pSubObject = nullptr;
 
+#if NETPLAY_COOP
+    // COOP: reine Anzeige (freier Modus, kein FMV): das Bild der neuen Kamera laedt CoopUpdateView, und nur auf dem PC,
+    // der diese Zelle anzeigt.
+    const bool coopDisplayOnly = CoopFreeRoam() && !CoopIsFmvEffect(changeEffect);
+#else
+    const bool coopDisplayOnly = false;
+#endif
+
     if (changeEffect == CameraSwapEffects::ePlay1FMV_5 || changeEffect == CameraSwapEffects::ePlay2FMVs_9 || changeEffect == CameraSwapEffects::ePlay3FMVs_10)
     {
         field_20_ppCamRes = ppCamRes;
     }
-    else
+    else if (!coopDisplayOnly)
     {
         pScreenManager_4FF7C8->DecompressCameraToVRam_407110(reinterpret_cast<u16**>(ppCamRes));
     }
 
+#if NETPLAY_COOP
+    s16 coopCount = 0;
+    if (coopDisplayOnly)
+    {
+        sCoopDisplaySwappers.push_back(this);
+        coopCount = ++sCoopNumDisplaySwappers;
+    }
+    else
+    {
+        coopCount = ++sNumCamSwappers_507668;
+    }
+    if (coopCount != 1)
+#else
     sNumCamSwappers_507668++;
 
     if (sNumCamSwappers_507668 != 1)
+#endif
     {
         field_6_flags.Clear(BaseGameObject::eUpdatable_Bit2);
         field_6_flags.Set(BaseGameObject::eListAddFailed_Bit1);
@@ -186,6 +242,13 @@ void CameraSwapper::Init_48C830(u8** ppCamRes, CameraSwapEffects changeEffect)
         // There can only be 1 active at a time
         return;
     }
+
+#if NETPLAY_COOP
+    if (coopDisplayOnly)
+    {
+        CoopViewSwapperStarted(this, CoopCurrentCameraCell()); // GoTo_Camera_445050 hat die neue Kamerazelle gesetzt
+    }
+#endif
 
     field_28_changeEffect = changeEffect;
 

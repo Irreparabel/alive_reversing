@@ -42,6 +42,7 @@
 #include "../AliveLibCommon/Netplay/CoopPadSplit.hpp"
 #include "CoopNetplay.hpp"
 #include "CoopCells.hpp"
+#include "CoopView.hpp"
 #endif
 
 namespace AO {
@@ -573,6 +574,14 @@ EXPORT void CC Game_Loop_437630()
         // Render objects
         PrimHeader** ppOt = gPsxDisplay_504C78.field_C_drawEnv[gPsxDisplay_504C78.field_A_buffer_index].field_70_ot_buffer;
 
+#if NETPLAY_COOP
+        // COOP: Im freien Modus zeigt jeder PC das Bild seines eigenen Spielers (CoopView.hpp). Nur Anzeige: Kamera der
+        // Map und Zufallsindizes stehen nach dem Zeichnen wieder wie vorher.
+        CoopUpdateView();
+        {
+        CoopViewRenderScope coopView;
+#endif
+
         GetGameAutoPlayer().SyncPoint(SyncPoints::DrawAllStart);
         for (s32 i = 0; i < gObjList_drawables_504618->Size(); i++)
         {
@@ -597,6 +606,9 @@ EXPORT void CC Game_Loop_437630()
         DebugFont_Flush_487F50();
         PSX_DrawSync_496750(0);
         pScreenManager_4FF7C8->VRender(ppOt);
+#if NETPLAY_COOP
+        }
+#endif
         SYS_EventsPump_44FF90();
 
         GetGameAutoPlayer().SyncPoint(SyncPoints::RenderOT);

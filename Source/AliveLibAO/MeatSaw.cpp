@@ -1,6 +1,9 @@
 #include "stdafx_ao.h"
 #include "Function.hpp"
 #include "MeatSaw.hpp"
+#if NETPLAY_COOP
+    #include "CoopState.hpp"
+#endif
 #include "ResourceManager.hpp"
 #include "SwitchStates.hpp"
 #include "stdlib.hpp"
@@ -214,6 +217,15 @@ void MeatSaw::VUpdate()
 
 void MeatSaw::VUpdate_4399D0()
 {
+#if NETPLAY_COOP
+    // COOP: VRender_439F50 setzt den Hoehenversatz der Saege nur, wenn sie im Bild ist, und GrindUpObjects_439CD0 liest
+    // ihn fuer das Toeten. Im freien Modus haengt "im Bild" am lokalen Bild (CoopView); hier fuer alle Saegen auf
+    // beiden PCs gleich setzen, mit demselben Wert, den das Zeichnen im letzten Frame gesetzt haette.
+    if (CoopFreeRoam())
+    {
+        field_C8_yOffset = field_F4;
+    }
+#endif
     if (Event_Get_417250(kEventDeathReset_4))
     {
         field_6_flags.Set(BaseGameObject::eDead_Bit3);

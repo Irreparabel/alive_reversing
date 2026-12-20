@@ -1,5 +1,9 @@
 #include "stdafx_ao.h"
 #include "GasCountDown.hpp"
+#if NETPLAY_COOP
+    #include "CoopState.hpp"
+    #include "CoopView.hpp"
+#endif
 #include "Function.hpp"
 #include "Map.hpp"
 #include "Game.hpp"
@@ -211,6 +215,13 @@ void GasCountDown::VRender(PrimHeader** ppOt)
 
 void GasCountDown::VRender_40C2F0(PrimHeader** ppOt)
 {
+#if NETPLAY_COOP
+    // COOP: Die Anzeige steht in Bildschirmkoordinaten ihrer Bauzelle; in einem anderen Bild nicht zeichnen.
+    if (CoopViewHidesCell(CoopObjectCell(*this)))
+    {
+        return;
+    }
+#endif
     char_type text[128] = {};
     sprintf(text, "%02d:%02d", field_62_time_left / 60, field_62_time_left % 60);
     const auto textWidth = field_20_font.MeasureWidth_41C2B0(text);

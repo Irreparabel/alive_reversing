@@ -14,6 +14,10 @@
 #include "Compression.hpp"
 #include "../AliveLibAE/Renderer/IRenderer.hpp"
 #include "FG1Reader.hpp"
+#if NETPLAY_COOP
+    #include "CoopView.hpp"
+    #include "../AliveLibCommon/Netplay/ObjectCell.hpp"
+#endif
 
 namespace AO {
 
@@ -299,6 +303,13 @@ void FG1::VRender(PrimHeader** ppOt)
 
 void FG1::VRender_453D50(PrimHeader** ppOt)
 {
+#if NETPLAY_COOP
+    // COOP: Im freien Modus gibt es ein FG1 je aktiver Zelle; gezeichnet wird nur das der angezeigten (CoopView).
+    if (CoopViewHidesCell(UnpackHomeCell(field_E_padding, gMap_507BA8.field_24_max_cams_x)))
+    {
+        return;
+    }
+#endif
     for (s32 i = 0; i < field_18_render_block_count; i++)
     {
         Fg1Block* pBlock = &field_20_chnk_res[i];

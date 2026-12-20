@@ -5,6 +5,9 @@
 #include "VRam.hpp"
 #include "stdlib.hpp"
 #include "../AliveLibAE/Renderer/IRenderer.hpp"
+#if NETPLAY_COOP
+    #include "CoopView.hpp"
+#endif
 
 #undef min
 #undef max
@@ -58,33 +61,48 @@ void ScreenManager::MoveImage_406C40()
     PSX_MoveImage_4961A0(&rect, 0, 0);
 }
 
-void ScreenManager::DecompressCameraToVRam_407110(u16** ppBits)
+static void UploadCameraSlices(u16** ppBits, s16 upos, s16 vpos)
 {
     PSX_RECT rect = {0, 0, 16, 240};
+    u16* pIter = *ppBits;
+    for (s16 xpos = 0; xpos < 640; xpos += 16)
+    {
+        const u16 slice_len = *pIter;
+        pIter++; // Skip len
+
+        // already in correct format - no need to convert
+        // rgb_conv_44FFE0(pIter, tmpBuffer, sizeof(tmpBuffer));
+
+        rect.x = upos + xpos;
+        rect.y = vpos;
+
+        // TODO: Actually 16bit but must be uploaded as 8bit ??
+        IRenderer::GetRenderer()->Upload(IRenderer::BitDepth::e8Bit, rect, reinterpret_cast<u8*>(pIter));
+
+        // To next slice
+        pIter += (slice_len / sizeof(s16));
+    }
+}
+
+#if NETPLAY_COOP
+void ScreenManager::CoopUploadCameraToVRam(u16** ppBits)
+{
+    UploadCameraSlices(ppBits, field_20_upos, field_22_vpos);
+}
+#endif
+
+void ScreenManager::DecompressCameraToVRam_407110(u16** ppBits)
+{
+#if NETPLAY_COOP
+    CoopViewNoteVramWritten(); // COOP: die Simulation hat das Bild ersetzt; CoopUpdateView stellt das lokale wieder her
+#endif
     u8** pRes = ResourceManager::Alloc_New_Resource_454F20(ResourceManager::Resource_VLC, 0, 0x7E00); // 4 KB
     if (pRes)
     {
         // Doesn't do anything since the images are not MDEC compressed in PC
         // PSX_MDEC_rest_498C30(0);
 
-        u16* pIter = *ppBits;
-        for (s16 xpos = 0; xpos < 640; xpos += 16)
-        {
-            const u16 slice_len = *pIter;
-            pIter++; // Skip len
-
-            // already in correct format - no need to convert
-            // rgb_conv_44FFE0(pIter, tmpBuffer, sizeof(tmpBuffer));
-
-            rect.x = field_20_upos + xpos;
-            rect.y = field_22_vpos;
-
-            // TODO: Actually 16bit but must be uploaded as 8bit ??
-            IRenderer::GetRenderer()->Upload(IRenderer::BitDepth::e8Bit, rect, reinterpret_cast<u8*>(pIter));
-
-            // To next slice
-            pIter += (slice_len / sizeof(s16));
-        }
+        UploadCameraSlices(ppBits, field_20_upos, field_22_vpos);
 
         ResourceManager::FreeResource_455550(pRes);
 

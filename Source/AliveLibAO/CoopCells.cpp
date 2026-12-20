@@ -439,6 +439,18 @@ bool CoopCellActive(FP xpos, FP ypos)
     return sActive.Contains(CameraCellOf(FP_GetExponent(xpos), FP_GetExponent(ypos), gMap_507BA8.field_D4_pPathData->field_C_grid_width, gMap_507BA8.field_D4_pPathData->field_E_grid_height));
 }
 
+Camera* CoopCellResourceCamera(CameraCell cell)
+{
+    for (const ResourceCamera& rc : sResCams)
+    {
+        if (rc.mCamera && SameCameraCell(rc.mCell, cell))
+        {
+            return rc.mCamera;
+        }
+    }
+    return nullptr;
+}
+
 void CoopCellsFreeAll()
 {
     for (u32 i = 0; i < sBuilt.mCount; i++)
@@ -544,6 +556,7 @@ void CoopUpdateActiveCells()
         const CameraCell c = diff.mLoad.mCells[i];
         LOG_INFO("COOPCELL load " << c.mX << " " << c.mY << " " << gnFrameCount_507670);
         gMap_507BA8.Loader_446590(static_cast<s16>(c.mX), static_cast<s16>(c.mY), LoadMode::ConstructObject_0, TlvTypes::None_m1);
+        CoopCreateCellFG1s(CoopCellResourceCamera(c), c); // COOP: Vordergrund der Zelle (gezeichnet nur, wenn sie angezeigt wird)
     }
     loading_ticks_5076A4 = 0; // COOP: wie am Ende von GoTo_Camera_445050, sonst zeigt der naechste Wechsel sofort das Ladesymbol
 }

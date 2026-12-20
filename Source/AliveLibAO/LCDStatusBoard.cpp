@@ -1,6 +1,10 @@
 #include "stdafx_ao.h"
 #include "Function.hpp"
 #include "LCDStatusBoard.hpp"
+#if NETPLAY_COOP
+    #include "CoopState.hpp"
+    #include "CoopView.hpp"
+#endif
 #include "stdlib.hpp"
 #include "Events.hpp"
 #include "ScreenManager.hpp"
@@ -119,6 +123,13 @@ void LCDStatusBoard::VRender(PrimHeader** ppOt)
 
 void LCDStatusBoard::VRender_441AB0(PrimHeader** ppOt)
 {
+#if NETPLAY_COOP
+    // COOP: Die Tafel steht in Bildschirmkoordinaten ihrer Bauzelle; in einem anderen Bild nicht zeichnen.
+    if (CoopViewHidesCell(CoopObjectCell(*this)))
+    {
+        return;
+    }
+#endif
     char_type text[12] = {};
     sprintf(text, "%02d", Path_GetTotalMuds(gMap_507BA8.field_0_current_level, gMap_507BA8.field_2_current_path) - sRescuedMudokons_5076C0 - sKilledMudokons_5076BC);
 
