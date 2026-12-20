@@ -41,7 +41,13 @@ bool CoopPathExitAt(const BaseAliveGameObject& body, TravelExit& exit);
 // Tuer, Brunnen und Portal warten sie unsichtbar, bis der Reisende abgesetzt ist (CoopTravelArrived), denn bis dahin hat
 // er noch Koordinaten des alten Pfades. Ohne Abfrage (oben/unten, in der Luft, Respawn, Handstein) werden Wartende aus
 // Tuer, Brunnen und Portal geholt; ueber einen Rand reisen alle gemeinsam.
-void CoopTravelOnScreenChange(bool pathChanged, bool sliceCam);
+// Eine laufende Reise gilt nur, wenn der Wechsel in ihr Ziel fuehrt (am Rand: vom Reisenden ausgeloest); sonst wird
+// sie abgebrochen. Herausgeholte ohne Ausloeser warten unsichtbar, bis die Kamera nach oldLevel/oldPath zurueckkehrt.
+void CoopTravelOnScreenChange(bool pathChanged, bool sliceCam, s16 oldLevel, s16 oldPath);
+
+// COOP: Direkt vor Map::ScreenChange_4444D0 (nach allen Updates): eine Zustimmung am Rand loest den Wechsel aus, wenn
+// der Anfragende noch auf demselben Feld steht (task-11-rereview N3).
+void CoopTravelBeforeScreenChange();
 
 // COOP: Der Reisende ist im neuen Pfad abgesetzt (Tuer, Brunnen, Portal): die anderen lebenden Abes landen neben ihm.
 // false, wenn keine Reise dieses Helden ansteht.

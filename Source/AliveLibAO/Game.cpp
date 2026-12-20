@@ -675,6 +675,9 @@ EXPORT void CC Game_Loop_437630()
 
         bPauseMenuObjectFound = false;
 
+#if NETPLAY_COOP
+        CoopTravelBeforeScreenChange(); // COOP: Task 11, Zustimmung am Rand nach allen Updates ausloesen
+#endif
         gMap_507BA8.ScreenChange_4444D0();
         Input().Update(GetGameAutoPlayer());
 

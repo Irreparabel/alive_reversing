@@ -47,7 +47,14 @@ struct TravelState final
     s32 mPendingSlot = -1;
     TravelExitKind mPendingKind = TravelExitKind::eNone;
     u32 mPendingFrame = 0;
+    TravelExit mPendingExit = {};
     u32 mParkedMask = 0;
+    // Ohne Ausloeser Herausgeholte warten auf die Rueckkehr in den Pfad des Ankers (Handstein-Vorschau).
+    bool mHomeValid = false;
+    s16 mHomeLevel = 0;
+    s16 mHomePath = 0;
+    s32 mHomeAnchor = -1;
+    u32 mHomeFrame = 0;
     // Letzter Frame, in dem CoopStepTravelPrompts gerechnet hat.
     bool mStepped = false;
     u32 mLastStepFrame = 0;
@@ -263,7 +270,8 @@ void UnparkAll(const char* why)
     for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
     {
         Abe* pHero = Coop().mPlayers.HeroAt(slot);
-        if (pHero && (sTravel.mParkedMask & (1u << slot)))
+        // Nur Lebende: wer beim Warten starb, behaelt seine Todes- bzw. Respawn-Bewegung (task-11-rereview N5).
+        if (pHero && (sTravel.mParkedMask & (1u << slot)) && (CoopActiveSlotMask() & (1u << slot)))
         {
             ReleaseFromExit(*pHero);
             LOG_INFO("COOPPROMPT Freigegeben slot " << slot << " grund " << why << " frame " << gnFrameCount_507670);
@@ -348,13 +356,20 @@ TravelExit HeldExit(u32 slot)
     return TravelExit{};
 }
 
-// Zustimmung am Rand: der Anfragende reist sofort, auch wenn er gerade nicht laeuft ("beide wechseln sofort").
+// Zustimmung am Rand: der Anfragende reist noch in diesem Frame, auch wenn er gerade nicht laeuft ("beide wechseln
+// sofort"). Ausgeloest erst direkt vor Map::ScreenChange_4444D0 (CoopTravelBeforeScreenChange), nach allen Updates, und
+// nur wenn er dann noch auf demselben Feld steht (task-11-rereview N3).
 void TravelAtEdgeNow(u32 slot)
 {
     BaseAliveGameObject* pBody = SlotBody(slot);
-    if (!pBody || gMap_507BA8.field_6_state != Map::CamChangeStates::eInactive_0)
+    if (!pBody || !sTravel.mGrant[slot] || gMap_507BA8.field_6_state != Map::CamChangeStates::eInactive_0)
     {
         return; // dann reist er beim naechsten Schritt ueber den Rand (MapFollowMe_401D30)
+    }
+    TravelExit here;
+    if (!CoopPathExitAt(*pBody, here) || !SameTravelExit(here, sTravel.mGrantExit[slot]))
+    {
+        return; // hat das Feld verlassen: die Zustimmung verfaellt im naechsten Schritt
     }
     const s32 localX = abs(FP_GetExponent(pBody->field_A8_xpos)) % 1024;
     const Map::MapDirections dir = localX < 512 ? Map::MapDirections::eMapLeft_0 : Map::MapDirections::eMapRight_1;
@@ -432,6 +447,7 @@ CoopGate CoopTravelGate(const BaseAliveGameObject& body, const TravelExit& exit)
         sTravel.mSlots[slot] = TravelSlotState{};
         sTravel.mPendingSlot = slot;
         sTravel.mPendingKind = exit.mKind;
+        sTravel.mPendingExit = exit;
         sTravel.mPendingFrame = gnFrameCount_507670;
         LOG_INFO("COOPPROMPT Reise slot " << slot << " art " << KindName(exit.mKind) << " level " << exit.mLevel << " pfad " << exit.mPath
                  << " kamera " << exit.mCamera << " frame " << gnFrameCount_507670);
@@ -477,6 +493,12 @@ void CoopStepTravelPrompts()
         UnparkAll("reiseVerwaist");
         sTravel.mPendingSlot = -1;
         sTravel.mPendingKind = TravelExitKind::eNone;
+    }
+    // Die Kamera kehrt nicht in den Pfad des Ankers zurueck: nicht ewig unsichtbar warten.
+    if (sTravel.mHomeValid && sTravel.mPendingSlot < 0 && gnFrameCount_507670 - sTravel.mHomeFrame > kPendingTimeoutFrames)
+    {
+        sTravel.mHomeValid = false;
+        UnparkAll("keineRueckkehr");
     }
 
     TravelSlotIn in[kTravelSlots] = {};
@@ -555,36 +577,67 @@ void CoopStepTravelPrompts()
             sTravel.mGrantFrame[slot] = gnFrameCount_507670;
             LOG_INFO("COOPPROMPT Zustimmung slot " << slot << " art " << KindName(e.mKind) << " anderer lebt " << static_cast<s32>(in[1 - slot].mAlive)
                      << " frame " << gnFrameCount_507670);
-            if (e.mKind == TravelExitKind::eEdge)
-            {
-                TravelAtEdgeNow(slot);
-            }
         }
     }
 }
 
-void CoopTravelOnScreenChange(bool pathChanged, bool sliceCam)
+void CoopTravelBeforeScreenChange()
+{
+    if (!CoopFreeRoam() || sTravel.mPendingSlot >= 0)
+    {
+        return;
+    }
+    for (u32 slot = 0; slot < kTravelSlots; slot++)
+    {
+        if (sTravel.mGrant[slot] && sTravel.mGrantExit[slot].mKind == TravelExitKind::eEdge)
+        {
+            TravelAtEdgeNow(slot);
+            return;
+        }
+    }
+}
+
+void CoopTravelOnScreenChange(bool pathChanged, bool sliceCam, s16 oldLevel, s16 oldPath)
 {
     if (!CoopFreeRoam() || !pathChanged)
     {
         return;
     }
     ClearPrompts();
+    const s16 newLevel = static_cast<s16>(gMap_507BA8.field_0_current_level);
+    const s16 newPath = gMap_507BA8.field_2_current_path;
     const s32 slot = sTravel.mPendingSlot;
+    const bool pendingInExit = slot >= 0 && sTravel.mPendingKind != TravelExitKind::eEdge;
     if (slot >= 0)
     {
-        if (sTravel.mPendingKind == TravelExitKind::eEdge)
+        // Nur der Wechsel ins Ziel der Reise ist die Reise; am Rand muss ausserdem der Reisende ausgeloest haben. Jeder
+        // andere Pfadwechsel (z. B. waehrend des Sprungs ins Portal) bricht die Reise ab (task-11-rereview N1).
+        const TravelExit& dest = sTravel.mPendingExit;
+        const bool isTrip = dest.mLevel == newLevel && dest.mPath == newPath
+                         && (sTravel.mPendingKind != TravelExitKind::eEdge || (sliceCam && SlotOfBody(gMap_507BA8.field_18_pAliveObj) == slot));
+        if (isTrip)
         {
-            PlacePartnersBeside(static_cast<u32>(slot), OthersMask(static_cast<u32>(slot))); // der Ausloeser steht schon (VOnPathTransition)
-            sTravel.mPendingSlot = -1;
-            sTravel.mPendingKind = TravelExitKind::eNone;
+            if (sTravel.mPendingKind == TravelExitKind::eEdge)
+            {
+                PlacePartnersBeside(static_cast<u32>(slot), OthersMask(static_cast<u32>(slot))); // der Ausloeser steht schon (VOnPathTransition)
+                sTravel.mPendingSlot = -1;
+                sTravel.mPendingKind = TravelExitKind::eNone;
+            }
+            else
+            {
+                ParkPartners(static_cast<u32>(slot));
+            }
+            return;
         }
-        else
-        {
-            ParkPartners(static_cast<u32>(slot));
-        }
-        return;
+        LOG_INFO("COOPPROMPT ReiseAbgebrochen slot " << slot << " ziel " << dest.mLevel << "/" << dest.mPath << " wechsel " << newLevel << "/" << newPath
+                 << " frame " << gnFrameCount_507670);
+        UnparkAll("reiseAbgebrochen");
+        sTravel.mPendingSlot = -1;
+        sTravel.mPendingKind = TravelExitKind::eNone;
+        // weiter wie ohne Reise: der Reisende steckt noch in Portal, Tuer oder Brunnen (oder hat dort schon die Kamera
+        // gesetzt, Tuer-Zustand 5 bzw. Portal-Zustand 4/2) und wird unten auf jeden Fall herausgeholt
     }
+    const u32 abortedTraveller = pendingInExit ? (1u << slot) : 0u;
 
     // Pfadwechsel ohne Abfrage (oben/unten, in der Luft ueber den Rand, Respawn, Handstein, besessener Gegner). Wer in
     // Tuer, Brunnen oder Portal wartet, verliert dabei TLV bzw. Portal: herausholen (task-11-review C1).
@@ -592,7 +645,7 @@ void CoopTravelOnScreenChange(bool pathChanged, bool sliceCam)
     for (u32 s = 0; s < kMaxCoopPlayers; s++)
     {
         Abe* pHero = Coop().mPlayers.HeroAt(s);
-        if (pHero && SelfControlled(s) && WaitingInExit(*pHero))
+        if (pHero && SelfControlled(s) && (WaitingInExit(*pHero) || (abortedTraveller & (1u << s))))
         {
             ReleaseFromExit(*pHero);
             released |= (1u << s);
@@ -605,22 +658,55 @@ void CoopTravelOnScreenChange(bool pathChanged, bool sliceCam)
     const s32 trigger = sliceCam ? SlotOfBody(gMap_507BA8.field_18_pAliveObj) : -1;
     if (trigger >= 0)
     {
-        LOG_INFO("COOPPROMPT ReiseOhneFrage slot " << trigger << " pfad " << gMap_507BA8.field_2_current_path << " frame " << gnFrameCount_507670);
+        LOG_INFO("COOPPROMPT ReiseOhneFrage slot " << trigger << " pfad " << newPath << " frame " << gnFrameCount_507670);
         PlacePartnersBeside(static_cast<u32>(trigger), OthersMask(static_cast<u32>(trigger)));
+        sTravel.mHomeValid = false;
         return;
     }
-    if (released == 0)
+
+    // Ohne Ausloeser (Handstein, Respawn, Neuladen) steht niemand sicher im neuen Pfad: die Herausgeholten warten
+    // unsichtbar und kommen neben den Anker, sobald die Kamera in dessen Pfad zurueckkehrt (task-11-rereview N4).
+    if (released != 0)
     {
-        return;
-    }
-    // Sonst neben einen, der nicht gewartet hat (z. B. den Handstein-Benutzer); ohne ihn fallen sie, wo sie sind.
-    for (u32 s = 0; s < kMaxCoopPlayers; s++)
-    {
-        if (!(released & (1u << s)) && SelfControlled(s))
+        s32 anchor = -1;
+        for (u32 s = 0; s < kMaxCoopPlayers && anchor < 0; s++)
         {
-            PlacePartnersBeside(s, released);
-            return;
+            if (!(released & (1u << s)) && SelfControlled(s))
+            {
+                anchor = static_cast<s32>(s);
+            }
         }
+        for (u32 s = 0; s < kMaxCoopPlayers; s++)
+        {
+            Abe* pHero = Coop().mPlayers.HeroAt(s);
+            if (pHero && (released & (1u << s)))
+            {
+                pHero->field_FC_current_motion = eAbeMotions::Motion_15_Null_42A210;
+                sTravel.mParkedMask |= (1u << s);
+            }
+        }
+        if (anchor >= 0 && !sTravel.mHomeValid)
+        {
+            sTravel.mHomeValid = true;
+            sTravel.mHomeLevel = oldLevel;
+            sTravel.mHomePath = oldPath;
+            sTravel.mHomeAnchor = anchor;
+            sTravel.mHomeFrame = gnFrameCount_507670;
+        }
+        LOG_INFO("COOPPROMPT WartetAufRueckkehr maske " << released << " anker " << anchor << " pfad " << oldLevel << "/" << oldPath << " frame " << gnFrameCount_507670);
+        return;
+    }
+
+    if (sTravel.mHomeValid && newLevel == sTravel.mHomeLevel && newPath == sTravel.mHomePath)
+    {
+        const u32 anchor = static_cast<u32>(sTravel.mHomeAnchor);
+        sTravel.mHomeValid = false;
+        LOG_INFO("COOPPROMPT Rueckkehr anker " << anchor << " frame " << gnFrameCount_507670);
+        if (SelfControlled(anchor))
+        {
+            PlacePartnersBeside(anchor, sTravel.mParkedMask);
+        }
+        UnparkAll("rueckkehr");
     }
 }
 
@@ -633,6 +719,7 @@ bool CoopTravelArrived(const Abe& hero)
     }
     PlacePartnersBeside(static_cast<u32>(slot), OthersMask(static_cast<u32>(slot)));
     UnparkAll("reisenderAngekommen"); // wer nicht neben ihn passte (reitet, besitzt etwas), wird wenigstens sichtbar
+    sTravel.mHomeValid = false;
     sTravel.mPendingSlot = -1;
     sTravel.mPendingKind = TravelExitKind::eNone;
     return true;
@@ -640,7 +727,7 @@ bool CoopTravelArrived(const Abe& hero)
 
 bool CoopTravelPending()
 {
-    return sTravel.mPendingSlot >= 0;
+    return sTravel.mPendingSlot >= 0 || sTravel.mHomeValid; // auch: Herausgeholte warten auf die Rueckkehr
 }
 
 bool CoopTravelPromptAsks(u32 slot)

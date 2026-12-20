@@ -377,7 +377,9 @@ Nur mit `-coop_free` (`CoopFreeRoam()`), nur im Coop-Build. Jeder Weg eines Spie
 Ablauf: `CoopStepTravelPrompts` (Game.cpp:447, Anfang jedes Frames) liest Ausgang und Antworten beider Slots
 (`CoopNetplayAnswer`, Bits `kCoopYes`/`kCoopNo` aus dem Lockstep-Frame, in Takten ohne Simulationsframe gemerkt) und
 erteilt die Zustimmung (verfaellt nach 120 Frames); der Ausgang laesst den Spieler im naechsten Durchlauf durch
-(`CoopTravelGate` = eGo). Nach dem Wechsel (`CoopTravelOnScreenChange`, Map.cpp:827) landen die anderen lebenden Abes am Rand
+(`CoopTravelGate` = eGo); am Rand loest `CoopTravelBeforeScreenChange` (Game.cpp:679, nach allen Updates) den Wechsel aus,
+wenn er noch auf dem Feld steht. Nach dem Wechsel (`CoopTravelOnScreenChange`, Map.cpp:833; gilt nur als Reise, wenn er
+ins gemerkte Ziel fuehrt, sonst wird sie abgebrochen) landen die anderen lebenden Abes am Rand
 sofort neben dem Ausloeser; bei Tuer, Brunnen und Portal warten sie unsichtbar, bis der Reisende abgesetzt ist
 (`CoopTravelArrived`: Abe.cpp:10441 Tuer, 8561 Brunnen, 5802 Portal). Solange setzt `CoopSettleArrival` keine
 Speicherpunkte (CoopState.cpp:885, task-9-rereview Minor 2). Ein PathTransition-Feld allein oeffnet keine Frage.
@@ -385,7 +387,8 @@ Speicherpunkte (CoopState.cpp:885, task-9-rereview Minor 2). Ein PathTransition-
 Nicht gefragt: Hochziehen und Fallen ueber eine PathTransition oben/unten sowie ein Rand im Sprung oder Flug (laesst sich
 nicht anhalten) - die anderen reisen ohne Frage mit (`ReiseOhneFrage`). Respawn/Neustart (Abe.cpp:7420),
 Handstein-Vorschau (8777/8901/8911), Spielstand laden, Pfadwechsel besessener Gegner: unveraendert. Bei jedem Pfadwechsel
-ohne Abfrage wird geholt, wer in Tuer, Brunnen oder Portal wartet (task-11-review C1).
+ohne Abfrage wird geholt, wer in Tuer, Brunnen oder Portal wartet (task-11-review C1); ohne Ausloeser am Rand wartet er
+unsichtbar, bis die Kamera in den Pfad des Ankers zurueckkehrt (hoechstens 600 Frames).
 
 ## Suche (b): `sControlledCharacter_50767C` / `sActiveHero_507678` in Regeln nach Naehe oder Vorhandensein eines Helden
 

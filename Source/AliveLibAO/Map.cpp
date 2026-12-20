@@ -508,8 +508,12 @@ void Map::Handle_PathTransition_444DD0()
         Abe* pScaledHero = sActiveHero_507678;
 #if NETPLAY_COOP
         // COOP: den Helden skalieren, der den Rand ueberquert (bzw. den Reiter des Elum), nicht immer Abe 1
-        // (task-11-review I4). Besessene Gegner: wie bisher Abe 1.
-        if (field_18_pAliveObj->field_4_typeId == Types::eAbe_43)
+        // (task-11-review I4). Besessene Gegner: wie bisher Abe 1. Nur frei im Abschnitt (task-11-rereview N2).
+        if (!CoopFreeRoam())
+        {
+            // unveraendert
+        }
+        else if (field_18_pAliveObj->field_4_typeId == Types::eAbe_43)
         {
             pScaledHero = static_cast<Abe*>(field_18_pAliveObj);
         }
@@ -803,6 +807,8 @@ void Map::ScreenChange_Common()
 #if NETPLAY_COOP
     const bool coopPathChange = field_6_state != CamChangeStates::eInactive_0 && (field_2_current_path != field_C_path || field_0_current_level != field_A_level);
     const bool coopSliceCam = field_6_state == CamChangeStates::eSliceCam_1;
+    const s16 coopOldLevel = static_cast<s16>(field_0_current_level);
+    const s16 coopOldPath = field_2_current_path;
 #endif
     if (field_6_state == CamChangeStates::eSliceCam_1)
     {
@@ -824,7 +830,7 @@ void Map::ScreenChange_Common()
     }
     // COOP: Task 11, gemeinsamer Abschnittswechsel: Mitreisende neben den Ausloeser (Rand) bzw. warten lassen, bis der
     // Reisende durch Tuer, Brunnen oder Portal abgesetzt ist.
-    CoopTravelOnScreenChange(coopPathChange, coopSliceCam);
+    CoopTravelOnScreenChange(coopPathChange, coopSliceCam, coopOldLevel, coopOldPath);
 #endif
 
     field_6_state = CamChangeStates::eInactive_0;
