@@ -16,6 +16,7 @@
 #include "Sys.hpp"
 #include "PathData.hpp"
 #include "CoopState.hpp"
+#include "CoopTravel.hpp"
 #include "GameAutoPlayer.hpp"
 #include "BaseGameObject.hpp"
 #include "BaseAliveGameObject.hpp"
@@ -300,6 +301,18 @@ public:
         if (mBot)
         {
             localPad = BotPad(mLockstep->Current() + mDelay);
+        }
+        if (mArgs.botAnswer != 0)
+        {
+            // COOP: -netbot_answer (Task 11): Antwort 60 Takte nach Erscheinen der Frage, gelesen aus dem
+            // Simulationszustand; geht wie jede Eingabe durch den Lockstep.
+            mBotAskedTicks = CoopTravelPromptAsks(CoopNetplayLocalSlot()) ? mBotAskedTicks + 1 : 0;
+            const u32 answer = BotAnswerBits(mBotAskedTicks, mArgs.botAnswer);
+            if (answer != 0)
+            {
+                LOG_INFO("NETPLAY-BOT-ANSWER " << (answer == kCoopYes ? "yes" : "no") << " tick=" << mTicks);
+            }
+            localPad |= answer;
         }
         const u32 frame = mLockstep->ScheduleLocal(localPad);
         mNet->Send(Netplay::InputMsg{frame, localPad, 0});
@@ -873,6 +886,7 @@ private:
     Netplay::StateHasher mInputHash;
     bool mSummaryWritten = false;
     bool mLoadBlockedSeen = false; // Ladeschutz hat einmal gegriffen (-netbot_menu_load)
+    u32 mBotAskedTicks = 0;        // -netbot_answer: Takte, die die Frage an den lokalen Slot offen ist
     std::string mTitleNote;
     std::string mLastTitle;
 };
@@ -961,6 +975,20 @@ bool CoopNetplayFreeRoam()
 u32 CoopNetplayLocalSlot()
 {
     return (sDriver && sDriver->Args().role == 2) ? 1u : 0u;
+}
+
+void CoopNetplayAnswer(u32 slot, bool& yes, bool& no)
+{
+    yes = false;
+    no = false;
+    if (!CoopNetplayInSession() || slot > 1)
+    {
+        return;
+    }
+    // Im Netzwerkspiel ist Pad s der Slot s (Host 0, Gast 1); field_C_held = in diesem Takt neu gedrueckt.
+    const u32 pressedNow = ::Input().field_0_pads[slot].field_C_held;
+    yes = (pressedNow & kCoopYes) != 0;
+    no = (pressedNow & kCoopNo) != 0;
 }
 
 bool CoopNetplaySkipFmv()

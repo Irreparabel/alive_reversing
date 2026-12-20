@@ -27,6 +27,10 @@ bool CoopNetplayFreeRoam();
 // COOP: Slot des lokalen Spielers: Host 0, Gast 1; ohne Netzwerkrolle 0.
 u32 CoopNetplayLocalSlot();
 
+// COOP: Antwort des Slots auf die Abfrage beim Abschnittswechsel (Task 11): kCoopYes bzw. kCoopNo in diesem Takt NEU
+// gedrueckt, aus dem Lockstep-Frame (AE-Pad des Slots, field_C_held). Ausserhalb einer Sitzung beide false.
+void CoopNetplayAnswer(u32 slot, bool& yes, bool& no);
+
 // -netbatch ohne -netfmv: FMVs ueberspringen.
 bool CoopNetplaySkipFmv();
 

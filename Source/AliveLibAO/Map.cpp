@@ -32,6 +32,7 @@
 #if NETPLAY_COOP
 #include "CoopCells.hpp"
 #include "CoopView.hpp"
+#include "CoopTravel.hpp"
 #endif
 #include "PlatformBase.hpp"
 
@@ -781,6 +782,9 @@ void Map::RemoveObjectsWithPurpleLight_4440D0(s16 bMakeInvisible)
 
 void Map::ScreenChange_Common()
 {
+#if NETPLAY_COOP
+    const bool coopPathChange = field_6_state != CamChangeStates::eInactive_0 && (field_2_current_path != field_C_path || field_0_current_level != field_A_level);
+#endif
     if (field_6_state == CamChangeStates::eSliceCam_1)
     {
         ResourceManager::Reclaim_Memory_455660(0);
@@ -799,6 +803,9 @@ void Map::ScreenChange_Common()
     {
         CoopPullHeroesAlong();
     }
+    // COOP: Task 11, gemeinsamer Abschnittswechsel: Mitreisende neben den Ausloeser (Rand) bzw. warten lassen, bis der
+    // Reisende durch Tuer, Brunnen oder Portal abgesetzt ist.
+    CoopTravelOnScreenChange(coopPathChange);
 #endif
 
     field_6_state = CamChangeStates::eInactive_0;
@@ -1147,6 +1154,26 @@ s16 Map::SetActiveCameraDelayed_444CA0(MapDirections direction, BaseAliveGameObj
             FP_GetExponent(pObj->field_AC_ypos),
             TlvTypes::PathTransition_1));
     }
+
+#if NETPLAY_COOP
+    // COOP: Task 11, frei im Abschnitt - ein Rand in einen anderen Pfad oder ein anderes Level fragt den anderen Spieler.
+    // Ohne Zustimmung kein Wechsel (0); MapFollowMe_401D30 haelt den Spieler dann am Rand. Nur links/rechts: wer
+    // nach oben zieht oder nach unten faellt, laesst sich nicht anhalten (wechselt wie bisher ohne Abfrage).
+    if (pObj && pPathChangeTLV && CoopFreeRoam() && (direction == MapDirections::eMapLeft_0 || direction == MapDirections::eMapRight_1))
+    {
+        TravelExit coopExit;
+        coopExit.mKind = TravelExitKind::eEdge;
+        coopExit.mLevel = static_cast<s16>(pPathChangeTLV->field_18_level);
+        coopExit.mPath = pPathChangeTLV->field_1A_path;
+        coopExit.mCamera = pPathChangeTLV->field_1C_camera;
+        coopExit.mSrcX = pPathChangeTLV->field_10_top_left.field_0_x;
+        coopExit.mSrcY = pPathChangeTLV->field_10_top_left.field_2_y;
+        if (CoopTravelGate(*pObj, coopExit) != CoopGate::eGo)
+        {
+            return 0;
+        }
+    }
+#endif
 
     if (pObj && pPathChangeTLV)
     {

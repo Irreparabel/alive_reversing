@@ -1261,6 +1261,43 @@ static bool IsChanting(s8 input_command_c_pressed, s8 input_command_delete_press
 }
 #endif
 
+#if NETPLAY_COOP
+// COOP: Task 11, Antwort auf die Abfrage beim Abschnittswechsel: Ja = J bzw. linker Stick gedrueckt (L3),
+// Nein = N bzw. rechter Stick gedrueckt (R3). Eigene Bits ueber Bit 15 (TravelPrompts.hpp), von keiner Belegung
+// benutzt; gehalten gemeldet, "neu gedrueckt" bildet InputObject::Update (field_C_held).
+static u32 CoopAnswerBits(bool bKeyboard, bool bGamepad)
+{
+    constexpr u32 kYes = 1u << 25; // = kCoopYes
+    constexpr u32 kNo = 1u << 26;  // = kCoopNo
+    u32 bits = 0;
+    if (bKeyboard)
+    {
+        if (Input_GetKeyState_4EDD20('J'))
+        {
+            bits |= kYes;
+        }
+        if (Input_GetKeyState_4EDD20('N'))
+        {
+            bits |= kNo;
+        }
+    }
+    #if USE_SDL3
+    if (bGamepad && sJoystickEnabled_5C9F70 && pSDLController)
+    {
+        if (SDL_GetGamepadButton(pSDLController, SDL_GAMEPAD_BUTTON_LEFT_STICK))
+        {
+            bits |= kYes;
+        }
+        if (SDL_GetGamepadButton(pSDLController, SDL_GAMEPAD_BUTTON_RIGHT_STICK))
+        {
+            bits |= kNo;
+        }
+    }
+    #endif
+    return bits;
+}
+#endif
+
 // Temp Hax. Todo: fix up
 // COOP: parametrisiert, damit Tastatur und Gamepad getrennte Quellen sein koennen.
 EXPORT s32 Input_Convert_KeyboardGamePadInput_To_Internal_Format_492150(bool bKeyboard, bool bGamepad)
@@ -1528,6 +1565,9 @@ exit_func:
     {
         sPrevious_down_keyboard_keys_5C9F74 = pressed_keyboard_keys;
     }
+#if NETPLAY_COOP
+    converted_input |= static_cast<s32>(CoopAnswerBits(bKeyboard, bGamepad)); // COOP: Task 11, Ja/Nein
+#endif
     return converted_input;
 }
 

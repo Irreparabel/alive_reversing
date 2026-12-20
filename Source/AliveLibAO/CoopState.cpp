@@ -14,6 +14,7 @@
 #include "Map.hpp" // Kartenzustand: Spawn-Diagnose und Pfadwechsel
 #include "CoopCamera.hpp" // Task 8
 #include "CoopNetplay.hpp"
+#include "CoopTravel.hpp" // Task 11
 #endif
 #include "stdlib.hpp"
 
@@ -312,6 +313,9 @@ void CoopResetState()
     sSpeechCount = 0;
     sPortalHeroSlot = -1;
     sShrykullHeroSlots.clear();
+#if NETPLAY_COOP
+    CoopResetTravel(); // COOP: Task 11
+#endif
 }
 
 void CoopSetUpHeroes(Abe* pFirstHero, FP xpos, FP ypos)
@@ -874,6 +878,12 @@ void CoopSettleArrival()
     if (!CoopFreeRoam())
     {
         Coop().mArrivalPending = false;
+        return;
+    }
+    // COOP: Task 11 - solange der Reisende durch Tuer, Brunnen oder Portal noch nicht abgesetzt ist, stehen er und die
+    // wartenden Mitreisenden auf Koordinaten des alten Pfades; kein Anker (task-9-rereview, Minor 2).
+    if (CoopTravelPending())
+    {
         return;
     }
     const s32 anchorSlot = CoopArrivalAnchorSlot();

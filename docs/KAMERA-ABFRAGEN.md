@@ -290,14 +290,14 @@ nimmt im freien Modus ebenso zuerst den Abe in der Zelle des Gegners.
 | Datei:Zeile | Funktion | Suchwort | Einordnung | Umsetzung | Gruppe |
 |---|---|---|---|---|---|
 | Abe.cpp:5142 | `Abe::Motion_17_HoistIdle_4269E0` | `SetActiveCameraDelayed_444CA0` | Kamera-Steuerung | unveraendert: Hochziehen in die Zelle darueber zieht die Simulationskamera (auch beim Nicht-Eigner); CoopCameraFallback holt sie zum Eigner zurueck |  |
-| Abe.cpp:5781 | `Abe::IntoPortalStates_4262A0` | `SetActiveCam_444660` | Kamera-Steuerung | unveraendert: Vogelportal - Abschnittswechsel, Abfrage folgt in Task 10/11 |  |
+| Abe.cpp:5781 | `Abe::IntoPortalStates_4262A0` | `SetActiveCam_444660` | Kamera-Steuerung | Task 11: Vogelportal fragt vorher (`CoopTravelGate`, Abschnitt "Abfrage beim Abschnittswechsel") |  |
 | Abe.cpp:7401 | `Abe::Motion_61_Respawn_42CD20` | `SetActiveCam_444660` | Kamera-Steuerung | unveraendert: Respawn am Speicherpunkt (Task 9) |  |
-| Abe.cpp:8397 | `Abe::Motion_81_InsideWellExpress_431320` | `SetActiveCam_444660` | Kamera-Steuerung | unveraendert: Brunnen-Express zieht die Simulationskamera zum Benutzer; Rueckfall holt sie zum Eigner |  |
-| Abe.cpp:8401 | `Abe::Motion_81_InsideWellExpress_431320` | `SetActiveCam_444660` | Kamera-Steuerung | unveraendert: Brunnen-Express zieht die Simulationskamera zum Benutzer; Rueckfall holt sie zum Eigner |  |
+| Abe.cpp:8397 | `Abe::Motion_81_InsideWellExpress_431320` | `SetActiveCam_444660` | Kamera-Steuerung | Brunnen-Express zieht die Simulationskamera zum Benutzer; Rueckfall holt sie zum Eigner. Task 11: in einen anderen Pfad/Level nur nach Abfrage |  |
+| Abe.cpp:8401 | `Abe::Motion_81_InsideWellExpress_431320` | `SetActiveCam_444660` | Kamera-Steuerung | Brunnen-Express zieht die Simulationskamera zum Benutzer; Rueckfall holt sie zum Eigner. Task 11: in einen anderen Pfad/Level nur nach Abfrage |  |
 | Abe.cpp:8688 | `Abe::Motion_88_HandstoneBegin_430590` | `SetActiveCam_444660` | Kamera-Steuerung | unveraendert: Handstein-Vorschau bewegt die Simulationskamera. Bekannte Abweichung: das lokale Bild folgt dem Koerper (CoopView), die Vorschau ist im freien Modus nicht zu sehen |  |
 | Abe.cpp:8812 | `Abe::Motion_88_HandstoneBegin_430590` | `SetActiveCam_444660` | Kamera-Steuerung | unveraendert: Handstein-Vorschau bewegt die Simulationskamera. Bekannte Abweichung: das lokale Bild folgt dem Koerper (CoopView), die Vorschau ist im freien Modus nicht zu sehen |  |
 | Abe.cpp:8822 | `Abe::Motion_88_HandstoneBegin_430590` | `SetActiveCam_444660` | Kamera-Steuerung | unveraendert: Handstein-Vorschau bewegt die Simulationskamera. Bekannte Abweichung: das lokale Bild folgt dem Koerper (CoopView), die Vorschau ist im freien Modus nicht zu sehen |  |
-| Abe.cpp:10223 | `Abe::Motion_156_DoorEnter_42D370` | `SetActiveCam_444660` | Kamera-Steuerung | unveraendert: Tuer im selben Pfad zieht die Simulationskamera zum Benutzer (Spec: nur der eine Abe geht durch); Rueckfall holt sie zum Eigner |  |
+| Abe.cpp:10223 | `Abe::Motion_156_DoorEnter_42D370` | `SetActiveCam_444660` | Kamera-Steuerung | Tuer im selben Pfad zieht die Simulationskamera zum Benutzer (Spec: nur der eine Abe geht durch); Rueckfall holt sie zum Eigner. Task 11: Tuer in einen anderen Pfad/Level nur nach Abfrage |  |
 | BaseAliveGameObject.cpp:600 | `BaseAliveGameObject::MapFollowMe_401D30` | `SetActiveCameraDelayed_444CA0` | Kamera-Steuerung | unveraendert: schon begrenzt (CoopMayTriggerCamera / CoopMayStepCamera, Task 6) |  |
 | BaseAliveGameObject.cpp:602 | `BaseAliveGameObject::MapFollowMe_401D30` | `SetActiveCameraDelayed_444CA0` | Kamera-Steuerung | unveraendert: schon begrenzt (CoopMayTriggerCamera / CoopMayStepCamera, Task 6) |  |
 | BaseAliveGameObject.cpp:631 | `BaseAliveGameObject::MapFollowMe_401D30` | `SetActiveCameraDelayed_444CA0` | Kamera-Steuerung | unveraendert: schon begrenzt (CoopMayTriggerCamera / CoopMayStepCamera, Task 6) |  |
@@ -359,6 +359,30 @@ nimmt im freien Modus ebenso zuerst den Abe in der Zelle des Gegners.
 | Slig.cpp:4690 | `Slig::Brain_Death_46C3A0` | `SetActiveCam_444660` | Kamera-Steuerung | unveraendert: Besessenheit endet, Kamera zurueck zum Besitzer; ist der Besitzer nicht Eigner, holt der Rueckfall sie zurueck |  |
 | Slig.cpp:4771 | `Slig::Brain_DeathDropDeath_46C5A0` | `SetActiveCam_444660` | Kamera-Steuerung | unveraendert: Besessenheit endet, Kamera zurueck zum Besitzer; ist der Besitzer nicht Eigner, holt der Rueckfall sie zurueck |  |
 | Slig.cpp:4794 | `Slig::Brain_ReturnControlToAbeAndDie_46C760` | `SetActiveCam_444660` | Kamera-Steuerung | unveraendert: Besessenheit endet, Kamera zurueck zum Besitzer; ist der Besitzer nicht Eigner, holt der Rueckfall sie zurueck |  |
+
+## Abfrage beim Abschnittswechsel (Task 11)
+
+Nur mit `-coop_free` (`CoopFreeRoam()`), nur im Coop-Build. Jeder Weg eines Spielers (Held oder gerittener Elum) in einen
+**anderen Pfad oder ein anderes Level** fragt den anderen Spieler; Ziele im selben Pfad fragen nie. Logik engine-frei in
+`Source/AliveLibCommon/Netplay/TravelPrompts.hpp` (StepTravelPrompts, Unit-Tests `TravelPrompts.*`), Anbindung in
+`Source/AliveLibAO/CoopTravel.cpp`. Zeilen Stand Task-11-Commit.
+
+| Weg | Datei:Zeile | Was passiert ohne Zustimmung |
+|---|---|---|
+| Bildschirmrand links/rechts (PathTransition-TLV) | Map.cpp:1171 (`SetActiveCameraDelayed_444CA0`, nur links/rechts), BaseAliveGameObject.cpp:578/635 (`CoopFreeRoamPathExit`, auch ausserhalb der Kamerazelle) | bleibt am Rand stehen (Bewegung des Frames zurueck); geht er weg, verschwindet die Frage |
+| Tuer (Door-TLV, Ziel anderer Pfad/Level) | Abe.cpp:10324 (`Motion_156_DoorEnter`, Zustand 4) | wartet unsichtbar in der Tuer; bei Nein (oder eigenem Nein) kommt er heraus |
+| Brunnen-Express (Ziel anderer Pfad/Level) | Abe.cpp:8435 (`Motion_81_InsideWellExpress`) | wartet im Brunnen; bei Nein schiesst er aus demselben Brunnen (wie der Lines-Rueckweg) |
+| Vogelportal | Abe.cpp:5798 (`IntoPortalStates_4262A0`, Zustand 1) | wartet im Portal; nach Nein fragt es nach 300 Frames erneut (kein Rueckweg) |
+
+Ablauf: `CoopStepTravelPrompts` (Game.cpp:447, Anfang jedes Frames) liest Ausgang und Antworten beider Slots
+(`CoopNetplayAnswer`, Bits `kCoopYes`/`kCoopNo` aus dem Lockstep-Frame) und erteilt die Zustimmung; der Ausgang laesst den
+Spieler im naechsten Durchlauf durch (`CoopTravelGate` = eGo). Nach dem Wechsel (`CoopTravelOnScreenChange`, Map.cpp:808)
+landen die anderen lebenden Abes am Rand sofort neben dem Ausloeser; bei Tuer, Brunnen und Portal warten sie unsichtbar,
+bis der Reisende abgesetzt ist (`CoopTravelArrived`: Abe.cpp:10425 Tuer, 8567 Brunnen, 5819 Portal). Solange setzt
+`CoopSettleArrival` keine Speicherpunkte (CoopState.cpp:885, task-9-rereview Minor 2).
+
+Nicht gefragt (unveraendert): Respawn/Neustart (Abe.cpp:7437), Handstein-Vorschau (8783/8907/8917), Spielstand laden,
+Hochziehen und Fallen ueber eine PathTransition oben/unten (laesst sich nicht anhalten), Pfadwechsel besessener Gegner.
 
 ## Suche (b): `sControlledCharacter_50767C` / `sActiveHero_507678` in Regeln nach Naehe oder Vorhandensein eines Helden
 

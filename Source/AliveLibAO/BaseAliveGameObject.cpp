@@ -15,6 +15,7 @@
 #if NETPLAY_COOP
 #include "CoopState.hpp" // COOP:
 #include "../AliveLibCommon/Netplay/CellLeash.hpp" // COOP:
+#include "CoopTravel.hpp" // COOP: Task 11
 #endif
 
 namespace AO {
@@ -568,6 +569,50 @@ static bool CoopMayTriggerCamera(BaseAliveGameObject& obj, s32 dx)
                        || sControlledCharacter_50767C == &obj;
     return upstream && CoopMayStepCamera(obj, dx, 0);
 }
+
+// COOP: Task 11, frei im Abschnitt: Rand mit PathTransition in einen anderen Pfad oder ein anderes Level. Jeder Slot
+// (Held oder gerittener Elum) darf hier fragen, auch ausserhalb der Kamerazelle; Map::SetActiveCameraDelayed_444CA0
+// laesst ihn nur mit Zustimmung des anderen durch. Ohne Zustimmung bleibt er am Rand stehen (die Bewegung dieses
+// Frames wird zurueckgenommen), statt ueber das unsichtbare Band in die Nachbarzelle zu springen. true: erledigt,
+// result ist der Rueckgabewert von MapFollowMe_401D30.
+static bool CoopFreeRoamPathExit(BaseAliveGameObject& obj, s16& result)
+{
+    if (!CoopFreeRoam() || (obj.field_4_typeId != Types::eAbe_43 && obj.field_4_typeId != Types::eElum_26) || CoopDrivingSlot(obj) < 0 || !CoopOnActivePath(obj))
+    {
+        return false;
+    }
+    const s32 x_i = abs(FP_GetExponent(obj.field_A8_xpos));
+    const s32 snappedLocalX = SnapToXGrid_41FAA0(obj.field_BC_sprite_scale, x_i % 1024);
+    Map::MapDirections dir = Map::MapDirections::eMapLeft_0;
+    if (snappedLocalX < 256 && obj.field_B4_velx < FP_FromInteger(0))
+    {
+        dir = Map::MapDirections::eMapLeft_0;
+    }
+    else if (snappedLocalX > 624 && obj.field_B4_velx > FP_FromInteger(0))
+    {
+        dir = Map::MapDirections::eMapRight_1;
+    }
+    else
+    {
+        return false;
+    }
+    TravelExit exit;
+    if (!CoopPathExitAt(obj, exit))
+    {
+        return false;
+    }
+    if (gMap_507BA8.SetActiveCameraDelayed_444CA0(dir, &obj, -1))
+    {
+        obj.field_B0_path_number = gMap_507BA8.field_2_current_path;
+        obj.field_B2_lvl_number = gMap_507BA8.field_0_current_level;
+        result = 1;
+        return true;
+    }
+    obj.field_A8_xpos -= obj.field_B4_velx;
+    obj.field_B4_velx = FP_FromInteger(0);
+    result = 0;
+    return true;
+}
 #endif
 
 s16 BaseAliveGameObject::MapFollowMe_401D30(s16 snapToGrid)
@@ -584,6 +629,12 @@ s16 BaseAliveGameObject::MapFollowMe_401D30(s16 snapToGrid)
         {
             CoopSetBorderIntent(static_cast<u32>(coopSlot), CoopComputeBorderIntent(*this, camCoords));
         }
+    }
+
+    s16 coopExitResult = 0;
+    if (CoopFreeRoamPathExit(*this, coopExitResult)) // COOP: Task 11, Rand in einen anderen Pfad nur mit Zustimmung
+    {
+        return coopExitResult;
     }
 #endif
 

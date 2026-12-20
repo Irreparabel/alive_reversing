@@ -65,6 +65,7 @@
 #include "TestAnimation.hpp"
 #if NETPLAY_COOP
 #include "CoopState.hpp" // COOP:
+#include "CoopTravel.hpp" // COOP: Task 11
 #endif
 
 namespace AO {
@@ -5782,6 +5783,24 @@ void Abe::IntoPortalStates_4262A0()
                 CameraSwapEffects screenChangeEffect = {};
                 u16 movieId = 0;
                 field_1A0_portal->VGetMapChange(&level, &path, &camera, &screenChangeEffect, &movieId);
+#if NETPLAY_COOP
+                // COOP: Task 11, frei im Abschnitt - das Portal fragt den anderen Spieler. Abe wartet im Portal (es gibt
+                // keinen Rueckweg); bei Nein fragt es nach einer Pause erneut (TravelPrompts.hpp, kReaskFrames).
+                if (CoopFreeRoam())
+                {
+                    TravelExit coopExit;
+                    coopExit.mKind = TravelExitKind::ePortal;
+                    coopExit.mLevel = static_cast<s16>(level);
+                    coopExit.mPath = static_cast<s16>(path);
+                    coopExit.mCamera = static_cast<s16>(camera);
+                    coopExit.mSrcX = FP_GetExponent(field_1A0_portal->field_18_xpos);
+                    coopExit.mSrcY = 0;
+                    if (CoopTravelGate(*this, coopExit) != CoopGate::eGo)
+                    {
+                        break;
+                    }
+                }
+#endif
                 gMap_507BA8.SetActiveCam_444660(level, path, camera, screenChangeEffect, movieId, FALSE);
                 field_19E_portal_sub_state = PortalSubStates::eSetNewAbePosition_4;
             }
@@ -5797,7 +5816,10 @@ void Abe::IntoPortalStates_4262A0()
                 field_1A0_portal->VIncreaseTimerAndKillPortalClipper();
                 field_1A0_portal = 0;
 #if NETPLAY_COOP
-                CoopBringPartnerTo(*this); // COOP: beim Bildwechsel stand der Reisende noch nicht am Ausgang
+                if (!CoopTravelArrived(*this)) // COOP: Task 11, gemeinsame Reise nach Zustimmung
+                {
+                    CoopBringPartnerTo(*this); // COOP: beim Bildwechsel stand der Reisende noch nicht am Ausgang
+                }
 #endif
             }
             break;
@@ -8392,6 +8414,41 @@ void Abe::Motion_81_InsideWellExpress_431320()
 
     field_120_x_vel_slow_by = FP_FromInteger(0);
 
+#if NETPLAY_COOP
+    // COOP: Task 11, frei im Abschnitt - ein Brunnen in einen anderen Pfad oder ein anderes Level fragt den anderen
+    // Spieler. Bis zur Antwort wartet Abe im Brunnen; bei Nein kommt er aus demselben Brunnen wieder heraus (wie der
+    // Rueckweg aus Lines, wenn Paramonia bzw. Scrabania schon erledigt sind).
+    if (CoopFreeRoam())
+    {
+        const bool linesLocalExit = gMap_507BA8.field_0_current_level == LevelIds::eLines_2
+                                 && ((field_190_level == LevelIds::eForest_3 && field_2A8_flags.Get(Flags_2A8::e2A8_Bit12_bParamoniaDone))
+                                     || (field_190_level == LevelIds::eDesert_8 && field_2A8_flags.Get(Flags_2A8::e2A8_eBit13_bScrabaniaDone)));
+        if (!linesLocalExit)
+        {
+            TravelExit coopExit;
+            coopExit.mKind = TravelExitKind::eWell;
+            coopExit.mLevel = static_cast<s16>(field_190_level);
+            coopExit.mPath = field_192_path;
+            coopExit.mCamera = field_194_camera;
+            coopExit.mSrcX = pExpressWell->field_10_top_left.field_0_x;
+            coopExit.mSrcY = pExpressWell->field_10_top_left.field_2_y;
+            const CoopGate coopGate = CoopTravelGate(*this, coopExit);
+            if (coopGate == CoopGate::eWait)
+            {
+                return;
+            }
+            if (coopGate == CoopGate::eBack)
+            {
+                field_2A8_flags.Set(Flags_2A8::e2A8_Bit3_WalkToRun);
+                field_114_gnFrame = 0;
+                field_FC_current_motion = eAbeMotions::Motion_78_InsideWellLocal_4310A0;
+                Motion_78_InsideWellLocal_4310A0();
+                return;
+            }
+        }
+    }
+#endif
+
     if (gMap_507BA8.field_0_current_level == LevelIds::eLines_2)
     {
         if (field_190_level == LevelIds::eForest_3)
@@ -8506,6 +8563,9 @@ void Abe::Motion_82_WellExpressShotOut_4315A0()
         field_B4_velx = (field_BC_sprite_scale * -FP_FromDouble(2.7));
         field_B8_vely = (field_BC_sprite_scale * -FP_FromInteger(15));
     }
+#if NETPLAY_COOP
+    CoopTravelArrived(*this); // COOP: Task 11, Mitreisende landen neben ihm (erst jetzt, mit neuen Koordinaten)
+#endif
 }
 
 void Abe::Motion_83_ToWellBegin_430F00()
@@ -10249,6 +10309,31 @@ void Abe::Motion_156_DoorEnter_42D370()
                 FP_GetExponent(field_AC_ypos),
                 TlvTypes::Door_6));
             field_F0_pTlv = pDoorTlv;
+#if NETPLAY_COOP
+            // COOP: Task 11, frei im Abschnitt - eine Tuer in einen anderen Pfad oder ein anderes Level fragt den
+            // anderen Spieler. Bis zur Antwort wartet Abe unsichtbar in der Tuer; bei Nein kommt er wieder heraus.
+            if (CoopFreeRoam())
+            {
+                TravelExit coopExit;
+                coopExit.mKind = TravelExitKind::eDoor;
+                coopExit.mLevel = static_cast<s16>(pDoorTlv->field_18_level);
+                coopExit.mPath = pDoorTlv->field_1A_path;
+                coopExit.mCamera = pDoorTlv->field_1C_camera;
+                coopExit.mSrcX = pDoorTlv->field_10_top_left.field_0_x;
+                coopExit.mSrcY = pDoorTlv->field_10_top_left.field_2_y;
+                const CoopGate coopGate = CoopTravelGate(*this, coopExit);
+                if (coopGate == CoopGate::eWait)
+                {
+                    return;
+                }
+                if (coopGate == CoopGate::eBack)
+                {
+                    field_110_state.door = AbeDoorStates::eAbeComesOut_6;
+                    field_118_timer = gnFrameCount_507670 + 3;
+                    return;
+                }
+            }
+#endif
             gMap_507BA8.field_1E_door = 1;
             const auto changeEffect = kPathChangeEffectToInternalScreenChangeEffect_4CDC78[pDoorTlv->field_3A_wipe_effect];
             s16 flag = 0;
@@ -10336,6 +10421,9 @@ void Abe::Motion_156_DoorEnter_42D370()
 
             field_110_state.door = AbeDoorStates::eAbeComesOut_6;
             field_118_timer = gnFrameCount_507670 + 30;
+#if NETPLAY_COOP
+            CoopTravelArrived(*this); // COOP: Task 11, Mitreisende landen neben ihm (erst jetzt, mit neuen Koordinaten)
+#endif
             return;
         }
         case AbeDoorStates::eAbeComesOut_6:

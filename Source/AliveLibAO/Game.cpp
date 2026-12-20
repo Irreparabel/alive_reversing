@@ -43,6 +43,7 @@
 #include "CoopNetplay.hpp"
 #include "CoopCells.hpp"
 #include "CoopView.hpp"
+#include "CoopTravel.hpp"
 #endif
 
 namespace AO {
@@ -443,6 +444,7 @@ EXPORT void CC Game_Loop_437630()
         Events_Reset_Active_417320();
 
 #if NETPLAY_COOP
+        CoopStepTravelPrompts(); // COOP: Task 11, Abfrage beim Abschnittswechsel (Antworten aus dem Lockstep-Frame)
         CoopSettleArrival(); // COOP: Task 9, Speicherpunkte nach einem Pfad-/Levelwechsel, sobald der Ankommende steht
         CoopUpdateActiveCells(); // COOP: Zusatzzellen des freien Modus laden/freigeben, vor den Objekt-Updates
 #endif
@@ -632,6 +634,9 @@ EXPORT void CC Game_Loop_437630()
         }
         GetGameAutoPlayer().SyncPoint(SyncPoints::DrawAllEnd);
 
+#if NETPLAY_COOP
+        CoopDrawTravelPrompt(ppOt); // COOP: Task 11, Text der Abfrage fuer den lokalen Slot (nur Anzeige)
+#endif
         DebugFont_Flush_487F50();
         PSX_DrawSync_496750(0);
         pScreenManager_4FF7C8->VRender(ppOt);

@@ -44,6 +44,7 @@
 #include "Netplay/ScreenChangeFollow.hpp"
 #include "Netplay/StateHash.hpp"
 #include "Netplay/TransitionPrompt.hpp"
+#include "Netplay/TravelPrompts.hpp"
 #include "Netplay/ViewSlot.hpp"
 
 TEST(CoopPlayers, LeereTabelleKenntKeineHelden) {
@@ -2416,3 +2417,113 @@ TEST(Prompt, TotWaehrendDerFrage) { PromptState s; StepPrompt(s, at); auto in = 
 TEST(Prompt, SitzungWegWaehrendDerFrage) { PromptState s; StepPrompt(s, at); auto in = at; in.inSession = false; EXPECT_EQ(PromptAction::eTravel, StepPrompt(s, in)); EXPECT_FALSE(s.mOpen); }
 TEST(Prompt, BesetztKannNichtAnnehmen) { PromptState s; StepPrompt(s, at); auto in = at; in.otherBusy = true; in.yesPressed = true; EXPECT_EQ(PromptAction::eNone, StepPrompt(s, in)); EXPECT_TRUE(s.mOpen); }
 TEST(Prompt, BeideDaOhneFrage) { PromptState s; auto in = at; in.otherAtSameExit = true; EXPECT_EQ(PromptAction::eTravel, StepPrompt(s, in)); }
+
+// COOP: Abfrage im Spiel fuer zwei Slots (Task 11).
+static TravelExit Door(s16 path, s16 srcX) { TravelExit e; e.mKind = TravelExitKind::eDoor; e.mLevel = 1; e.mPath = path; e.mCamera = 1; e.mSrcX = srcX; e.mSrcY = 100; return e; }
+static TravelExit Portal() { TravelExit e; e.mKind = TravelExitKind::ePortal; e.mLevel = 2; e.mPath = 1; e.mCamera = 3; return e; }
+static TravelSlotIn Slot(TravelExit exit) { TravelSlotIn s{}; s.mExit = exit; s.mAlive = true; return s; }
+
+TEST(TravelPrompts, AntwortBitsSindFrei) {
+    EXPECT_EQ(0u, (kCoopYes | kCoopNo) & ((1u << 25) - 1)); // Bits 0..24: Spiel-, Menue- und Sprachtasten
+    EXPECT_EQ(0u, (kCoopYes | kCoopNo) & 0xF0000000u);      // Bild auf/ab, Entf, Konfigurieren
+    EXPECT_NE(kCoopYes, kCoopNo);
+}
+TEST(TravelPrompts, ZweiAusgaengeKeinStillstand) {
+    TravelSlotState st[2]; TravelSlotOut out[2];
+    TravelSlotIn in[2] = {Slot(Door(16, 100)), Slot(Door(17, 900))};
+    StepTravelPrompts(st, in, true, out);
+    EXPECT_EQ(PromptAction::eAsk, out[0].mAction); EXPECT_EQ(PromptAction::eAsk, out[1].mAction);
+    EXPECT_TRUE(TravelPromptAsks(st, 0)); EXPECT_TRUE(TravelPromptAsks(st, 1));
+    in[1].mYes = true; // Slot 1 wartet selbst an einem Ausgang und sagt trotzdem Ja zu Slot 0
+    StepTravelPrompts(st, in, true, out);
+    EXPECT_TRUE(out[0].mGrant); EXPECT_FALSE(out[1].mGrant);
+    EXPECT_FALSE(st[1].mPrompt.mOpen); // die Abfrage von Slot 1 ist vergessen, er wird mitgenommen
+}
+TEST(TravelPrompts, BeideJaGleichzeitigReistNurEiner) {
+    TravelSlotState st[2]; TravelSlotOut out[2];
+    TravelSlotIn in[2] = {Slot(Door(16, 100)), Slot(Door(17, 900))};
+    StepTravelPrompts(st, in, true, out);
+    in[0].mYes = true; in[1].mYes = true;
+    StepTravelPrompts(st, in, true, out);
+    EXPECT_TRUE(out[0].mGrant); EXPECT_FALSE(out[1].mGrant);
+}
+TEST(TravelPrompts, BeideAmSelbenAusgangReistNurDerErste) {
+    TravelSlotState st[2]; TravelSlotOut out[2];
+    const TravelSlotIn in[2] = {Slot(Door(16, 100)), Slot(Door(16, 100))};
+    StepTravelPrompts(st, in, true, out);
+    EXPECT_TRUE(out[0].mGrant); EXPECT_FALSE(out[1].mGrant);
+}
+TEST(TravelPrompts, AblehnungHoltAusDerTuer) {
+    TravelSlotState st[2]; TravelSlotOut out[2];
+    TravelSlotIn in[2] = {Slot(Door(16, 100)), Slot(TravelExit{})};
+    StepTravelPrompts(st, in, true, out);
+    in[1].mNo = true;
+    StepTravelPrompts(st, in, true, out);
+    EXPECT_EQ(PromptAction::eDeclined, out[0].mAction); EXPECT_TRUE(out[0].mBackOut);
+    in[1].mNo = false;
+    StepTravelPrompts(st, in, true, out); // noch in der Tuer: nicht neu fragen
+    EXPECT_EQ(PromptAction::eNone, out[0].mAction);
+}
+TEST(TravelPrompts, EigenesNeinHoltAusDerTuerAuchWennDerAndereBesetztIst) {
+    TravelSlotState st[2]; TravelSlotOut out[2];
+    TravelSlotIn in[2] = {Slot(Door(16, 100)), Slot(TravelExit{})};
+    in[1].mBusy = true;
+    StepTravelPrompts(st, in, true, out);
+    in[1].mYes = true;
+    StepTravelPrompts(st, in, true, out);
+    EXPECT_FALSE(out[0].mGrant); // besetzt: Ja wirkt nicht
+    in[1].mYes = false; in[0].mNo = true;
+    StepTravelPrompts(st, in, true, out);
+    EXPECT_TRUE(out[0].mBackOut); EXPECT_FALSE(st[0].mPrompt.mOpen);
+}
+TEST(TravelPrompts, EigenesNeinBeantwortetZuerstDieFrageDesAnderen) {
+    TravelSlotState st[2]; TravelSlotOut out[2];
+    TravelSlotIn in[2] = {Slot(Door(16, 100)), Slot(Door(17, 900))};
+    StepTravelPrompts(st, in, true, out);
+    in[1].mNo = true; // Slot 1 wartet in einer Tuer und wird von Slot 0 gefragt: sein Nein lehnt ab
+    StepTravelPrompts(st, in, true, out);
+    EXPECT_EQ(PromptAction::eDeclined, out[0].mAction);
+    EXPECT_FALSE(out[1].mBackOut);
+}
+TEST(TravelPrompts, AmRandKeinHerauskommen) {
+    TravelSlotState st[2]; TravelSlotOut out[2];
+    TravelExit edge; edge.mKind = TravelExitKind::eEdge; edge.mPath = 16;
+    TravelSlotIn in[2] = {Slot(edge), Slot(TravelExit{})};
+    StepTravelPrompts(st, in, true, out);
+    in[1].mNo = true;
+    StepTravelPrompts(st, in, true, out);
+    EXPECT_EQ(PromptAction::eDeclined, out[0].mAction); EXPECT_FALSE(out[0].mBackOut);
+}
+TEST(TravelPrompts, PortalFragtNachPauseErneut) {
+    TravelSlotState st[2]; TravelSlotOut out[2];
+    TravelSlotIn in[2] = {Slot(Portal()), Slot(TravelExit{})};
+    StepTravelPrompts(st, in, true, out);
+    in[1].mNo = true;
+    StepTravelPrompts(st, in, true, out);
+    EXPECT_EQ(PromptAction::eDeclined, out[0].mAction); EXPECT_FALSE(out[0].mBackOut);
+    in[1].mNo = false;
+    u32 asks = 0;
+    for (u32 i = 0; i < kReaskFrames; i++) { StepTravelPrompts(st, in, true, out); asks += out[0].mAction == PromptAction::eAsk ? 1u : 0u; }
+    EXPECT_EQ(1u, asks);
+}
+TEST(TravelPrompts, TotOderOhneSitzungReistSofort) {
+    TravelSlotState st[2]; TravelSlotOut out[2];
+    TravelSlotIn in[2] = {Slot(Door(16, 100)), Slot(TravelExit{})};
+    in[1].mAlive = false;
+    StepTravelPrompts(st, in, true, out);
+    EXPECT_TRUE(out[0].mGrant);
+}
+TEST(TravelPrompts, BotAntwortetNach60Takten) {
+    EXPECT_EQ(0u, BotAnswerBits(59, 1));
+    EXPECT_EQ(kCoopYes, BotAnswerBits(60, 1));
+    EXPECT_EQ(0u, BotAnswerBits(61, 1)); // eine Flanke, dann loslassen
+    EXPECT_EQ(kCoopNo, BotAnswerBits(120, 2));
+    EXPECT_EQ(0u, BotAnswerBits(60, 0));
+}
+TEST(NetplayArgs, BotAnswer) {
+    EXPECT_EQ(0, ParseOk("-host=7777").botAnswer);
+    EXPECT_EQ(1, ParseOk("-host=7777 -netbot_answer=yes").botAnswer);
+    EXPECT_EQ(2, ParseOk("-join=127.0.0.1:7777 -code=ABCDEFGH -netbot_answer=no").botAnswer);
+    EXPECT_EQ("netbot_answer erwartet yes oder no.", ParseErr("-host=7777 -netbot_answer=ja"));
+    EXPECT_EQ("Netzwerk-Schalter ohne -host= oder -join=.", ParseErr("-netbot_answer=yes"));
+}

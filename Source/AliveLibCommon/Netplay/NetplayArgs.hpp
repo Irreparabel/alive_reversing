@@ -26,6 +26,7 @@ struct NetplayArgs
     u32 botSeed = 0;       // Task 10
     u32 botPauseAt = 0;    // Task 10
     u32 botQuitAt = 0;     // nur erste Sitzung: Quit ueber das Pausemenue (Task-10-Review Minor 1)
+    u8 botAnswer = 0;      // COOP: -netbot_answer=yes|no (frei im Abschnitt, Task 11): 0 aus, 1 Ja, 2 Nein
     u32 debugDesyncAt = 0; // Task 9
     u32 debugStallFinalSec = 0; // Test: am Sitzungsende so lange vor der Abschlusspruefsumme haengen
     std::string code;      // Gast: Sitzungscode des Hosts (Task 6b)
@@ -116,7 +117,7 @@ inline bool ParsePort(const std::string& s, u16& out)
 
 // Liest -host=PORT, -join=IP:PORT, -code=, -netdelay=, -netchecksum=, -netbatch, -netfmv,
 // -netexit_after=, -netbot=, -netbot_pause_at=, -netbot_quit_at=, -netdebug_desync_at=,
-// -netdebug_stall_final=, -netbot_menu_load, -coop_free.
+// -netdebug_stall_final=, -netbot_menu_load, -netbot_answer=, -coop_free.
 // Andere Schalter bleiben unbeachtet. false mit deutschem Text in err bei Fehlern;
 // out ist dann unbestimmt.
 inline bool ParseNetplayArgs(const char* cmdLine, NetplayArgs& out, std::string& err)
@@ -230,6 +231,23 @@ inline bool ParseNetplayArgs(const char* cmdLine, NetplayArgs& out, std::string&
             if (!Detail::ParseUnsigned(v, 0xFFFFFFFFu, out.botQuitAt))
             {
                 err = "netbot_quit_at erwartet eine Zahl.";
+                return false;
+            }
+        }
+        else if (Detail::StartsWith(arg, "-netbot_answer=", v))
+        {
+            sawNetOption = true;
+            if (v == "yes")
+            {
+                out.botAnswer = 1;
+            }
+            else if (v == "no")
+            {
+                out.botAnswer = 2;
+            }
+            else
+            {
+                err = "netbot_answer erwartet yes oder no.";
                 return false;
             }
         }
