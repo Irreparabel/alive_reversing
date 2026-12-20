@@ -532,7 +532,8 @@ public:
 
             if ((s.freeRoam != 0) != mArgs.freeRoam)
             {
-                LOG_WARNING("NETPLAY: -coop_leash weicht vom Host ab, es gilt der Host: coopFree=" << static_cast<u32>(s.freeRoam));
+                // COOP: Abschluss-Review D (Minor) - neutral: auch ohne eigenen Schalter, wenn der Host -coop_leash hat.
+                LOG_WARNING("NETPLAY: Modus (frei/-coop_leash) weicht vom Host ab, es gilt der Host: coopFree=" << static_cast<u32>(s.freeRoam));
             }
         }
 

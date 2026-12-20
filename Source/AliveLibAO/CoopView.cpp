@@ -16,6 +16,7 @@
 #include "Abe.hpp"
 #include "Game.hpp"
 #include "AmbientSound.hpp"
+#include "DeathFadeOut.hpp" // Abschluss-Review D-1
 #include "CoopState.hpp"
 #include "CoopCells.hpp"
 #include "CoopNetplay.hpp"
@@ -82,6 +83,18 @@ bool BodyCell(u32 slot, CameraCell& cell)
     return cell.mX != kNoCameraCell && cell.mY != kNoCameraCell;
 }
 
+// Abschluss-Review D-2: liest der Held des Slots gerade einen Handstein, dessen Vorschau die Simulationskamera zeigt?
+bool ReadsHandstonePreview(u32 slot)
+{
+    const Abe* pHero = Coop().mPlayers.HeroAt(slot);
+    if (!pHero || pHero->field_FC_current_motion != eAbeMotions::Motion_88_HandstoneBegin_430590 || pHero->field_170_hand_stone_type.mType != TlvTypes::HandStone_100)
+    {
+        return false;
+    }
+    const StoneStates state = pHero->field_110_state.stone;
+    return state == StoneStates::eWaitForInput_6 || state == StoneStates::eSetActiveCamToAbeOrWaitForInput_7 || state == StoneStates::eSetActiveCamToAbe_12;
+}
+
 void ResetView()
 {
     sHaveView = false;
@@ -141,9 +154,12 @@ void CoopUpdateView()
     const CameraCell sim = CoopCurrentCameraCell();
     const u32 slot = ViewSlot(true, CoopNetplayLocalSlot(), CoopCameraOwnerSlot());
 
+    // Abschluss-Review D-2: waehrend der Handstein-Vorschau des lokalen Spielers zeigt er die Vorschau (die Kamera der
+    // Map), nicht die Zelle seines Koerpers.
+    const bool preview = ReadsHandstonePreview(slot);
     CameraCell wanted = {};
-    const bool wantedReady = BodyCell(slot, wanted) && CoopViewCameraOf(wanted) != nullptr;
-    const bool previousReady = sHaveView && sViewLevel == level && sViewPath == path && CoopViewCameraOf(sView) != nullptr;
+    const bool wantedReady = !preview && BodyCell(slot, wanted) && CoopViewCameraOf(wanted) != nullptr;
+    const bool previousReady = !preview && sHaveView && sViewLevel == level && sViewPath == path && CoopViewCameraOf(sView) != nullptr;
     CameraCell view = ChooseViewCell(wantedReady, wanted, previousReady, sView, sim);
     Camera* pCam = CoopViewCameraOf(view);
     if (!pCam)
@@ -278,6 +294,24 @@ CoopViewRenderScope::~CoopViewRenderScope()
         sSlogRndSeed_9F11C4 = mRngState[3];
         sWellRndSeed_4D1488 = mRngState[4];
     }
+}
+
+bool CoopViewHidesPartnerFade(const BaseGameObject* pFade)
+{
+    if (!CoopFreeRoam() || !pFade)
+    {
+        return false;
+    }
+    const u32 local = CoopNetplayLocalSlot();
+    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    {
+        const Abe* pHero = Coop().mPlayers.HeroAt(slot);
+        if (slot != local && pHero && static_cast<const BaseGameObject*>(pHero->field_158_pDeathFadeout) == pFade)
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool CoopViewHidesCell(CameraCell cell)

@@ -2447,6 +2447,20 @@ TEST(TravelPrompts, ZweiAusgaengeKeinStillstand) {
     EXPECT_TRUE(out[0].mGrant); EXPECT_FALSE(out[1].mGrant);
     EXPECT_FALSE(st[1].mPrompt.mOpen); // die Abfrage von Slot 1 ist vergessen, er wird mitgenommen
 }
+TEST(TravelPrompts, ZweiAusgaengeSlotEinsReistVergisstSlotNull) {
+    // Abschluss-Review A-M1: dieselbe Regel in die andere Richtung - Slot 1 reist, die Abfrage von Slot 0 ist vergessen.
+    TravelSlotState st[2]; TravelSlotOut out[2];
+    TravelSlotIn in[2] = {Slot(Door(16, 100)), Slot(Door(17, 900))};
+    StepTravelPrompts(st, in, true, out);
+    EXPECT_TRUE(TravelPromptAsks(st, 0)); EXPECT_TRUE(TravelPromptAsks(st, 1));
+    in[0].mYes = true; // Slot 0 wartet selbst an einem Ausgang und sagt Ja zu Slot 1
+    StepTravelPrompts(st, in, true, out);
+    EXPECT_TRUE(out[1].mGrant); EXPECT_FALSE(out[0].mGrant);
+    EXPECT_FALSE(st[0].mPrompt.mOpen); // die Abfrage von Slot 0 ist vergessen, er wird mitgenommen
+    EXPECT_EQ(PromptAction::eNone, out[0].mAction);
+    EXPECT_FALSE(out[0].mBackOut);
+    EXPECT_FALSE(TravelPromptAsks(st, 1)); // ein Nein von Slot 1 waehrend seiner Reise beantwortet nichts mehr
+}
 TEST(TravelPrompts, BeideJaGleichzeitigReistNurEiner) {
     TravelSlotState st[2]; TravelSlotOut out[2];
     TravelSlotIn in[2] = {Slot(Door(16, 100)), Slot(Door(17, 900))};

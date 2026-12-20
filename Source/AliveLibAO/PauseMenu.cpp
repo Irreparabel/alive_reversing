@@ -20,6 +20,7 @@
 #if NETPLAY_COOP
     #include "CoopState.hpp"
     #include "CoopNetplay.hpp"
+    #include "CoopView.hpp"
     #include "../AliveLibCommon/Netplay/PauseOwner.hpp"
 #endif
 
@@ -255,6 +256,12 @@ void PauseMenu::VUpdate_44DFB0()
             sDisableFontFlicker_5080E4 = 1;
             SYS_EventsPump_44FF90();
 
+#if NETPLAY_COOP
+            {
+            // COOP: Abschluss-Review E-I2 - auch das Pausenbild zeigt die Zelle des lokalen Spielers (wie Game_Loop_437630);
+            // Kamera der Map und Zufallsindizes stehen danach wieder wie vorher.
+            CoopViewRenderScope coopView;
+#endif
             for (s32 idx = 0; idx < gObjList_drawables_504618->Size(); idx++)
             {
                 auto pObjIter = gObjList_drawables_504618->ItemAt(idx);
@@ -272,6 +279,9 @@ void PauseMenu::VUpdate_44DFB0()
             }
             pScreenManager_4FF7C8->VRender(
                 gPsxDisplay_504C78.field_C_drawEnv[gPsxDisplay_504C78.field_A_buffer_index].field_70_ot_buffer);
+#if NETPLAY_COOP
+            }
+#endif
             PSX_DrawSync_496750(0);
             ResourceManager::Reclaim_Memory_455660(500000);
             gPsxDisplay_504C78.PSX_Display_Render_OT_40DD20();

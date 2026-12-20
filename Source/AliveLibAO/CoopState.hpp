@@ -44,7 +44,8 @@ struct CoopState final
     s32 mCameraFallbackFrames = 0;
     u32 mCameraFallbackLastFrame = 0; // gnFrameCount des letzten Aufrufs (Zaehler nur ueber zusammenhaengende Frames)
     // Frei im Abschnitt: ein Pfad-/Levelwechsel wartet darauf, dass beide Slots den Ankunftspunkt als Speicherpunkt
-    // bekommen (CoopSettleArrival). mArrivalSlot: Slot des Ausloesers, -1 = unbekannt (dann der Kameraeigner).
+    // bekommen (CoopSettleArrival). mArrivalSlot: Slot des Ausloesers (nur am Bildschirmrand bekannt), sonst -1; den
+    // Anker waehlt SelectArrivalAnchor (Netplay/RespawnPlan.hpp) unter den Slots, deren Koerper im neuen Bild steht.
     bool mArrivalPending = false;
     s32 mArrivalSlot = -1;
 };
@@ -228,8 +229,9 @@ void CoopNoteArrival(const BaseAliveGameObject* pTrigger);
 // Speicherpunkte setzen.
 void CoopSettleArrival();
 // COOP: Beide Slots bekommen den Ankunftspunkt als Speicherpunkt (Schnappschuss mit Ort, Kamera, Pfad und Level des
-// Ankommenden; Steine und Bewegung bleiben die eigenen). Anker: der vorgemerkte Ausloeser, wenn er lebt, sonst der
-// Kameraeigner; lebt niemand, passiert nichts. Loescht die Vormerkung. Spec "Tod und Respawn im Netzwerkspiel".
+// Ankommenden; Steine und Bewegung bleiben die eigenen). Anker (SelectArrivalAnchor): der vorgemerkte Ausloeser, wenn
+// er lebt und im neuen Bild steht, sonst der erste lebende Slot, dessen Koerper in der neuen Kamerazelle steht; steht
+// dort niemand, bleibt die Ankunft vorgemerkt. Loescht die Vormerkung. Spec "Tod und Respawn im Netzwerkspiel".
 void CoopSetCheckpointsOnArrival();
 
 // COOP: Das Objekt, das dieser Held gerade besitzt (Possession), sonst nullptr; ohne Slot immer nullptr.

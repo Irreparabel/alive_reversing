@@ -52,6 +52,11 @@ private:
 // angezeigte Zelle). Reine Darstellung.
 bool CoopViewHidesCell(CameraCell cell);
 
+// COOP: Abschluss-Review D-1 - ist pFade die bildschirmfuellende Blende (DeathFadeOut, Abe::field_158_pDeathFadeout) des
+// Helden eines anderen Slots (Tod, Handstein)? Dann zeichnet dieser PC sie nicht; der andere spielt weiter. Nur Anzeige:
+// DeathFadeOut::VRender_419ED0 rechnet field_6E_bDone trotzdem (die Simulation liest es). Ohne freien Modus false.
+bool CoopViewHidesPartnerFade(const BaseGameObject* pFade);
+
 // COOP: Objekte, die Bildschirmkoordinaten beim Bau zwischenspeichern (Blut, Zap-Linie), merken sich die Kamerazelle
 // des Baus in field_E_padding (sie haben eine Weltposition, ObjectCell liest das Feld bei ihnen nicht) und werden in
 // einer anderen angezeigten Zelle nicht gezeichnet.

@@ -2,6 +2,9 @@
 #include "Function.hpp"
 #include "DeathFadeOut.hpp"
 #include "stdlib.hpp"
+#if NETPLAY_COOP
+#include "CoopView.hpp" // COOP: Abschluss-Review D-1
+#endif
 
 namespace AO {
 
@@ -11,6 +14,11 @@ void DeathFadeOut::VRender_419ED0(PrimHeader** ppOt)
     field_60_g = field_68_current_fade_rgb;
     field_5E_r = field_68_current_fade_rgb;
 
+#if NETPLAY_COOP
+    // COOP: Abschluss-Review D-1 - die Blende des anderen Spielers (sein Tod, sein Handstein) nicht ueber das eigene Bild
+    // legen. Nur das Zeichnen entfaellt; field_6E_bDone unten rechnet weiter wie upstream (die Simulation liest es).
+    if (!CoopViewHidesPartnerFade(this))
+#endif
     EffectBase::VRender_461690(ppOt);
 
     if ((field_68_current_fade_rgb == 255 && field_6C_direction) || (field_68_current_fade_rgb == 0 && !field_6C_direction))

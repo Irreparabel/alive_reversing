@@ -4376,10 +4376,11 @@ s16 Slig::Brain_Unknown_46B250()
         {
             if (sActiveHero_507678->field_100_health > FP_FromInteger(0))
             {
-                BaseAliveGameObject* pEvent = static_cast<BaseAliveGameObject*>(Event_Get_417250(kEventSuspiciousNoise_10));
+                // COOP: Abschluss-Review C-I1 - Geraeusch und Sprache nur aus der eigenen Zelle (frei im Abschnitt; sonst wie upstream)
+                BaseAliveGameObject* pEvent = static_cast<BaseAliveGameObject*>(CoopEventFromCellOf(kEventSuspiciousNoise_10, field_A8_xpos, field_AC_ypos));
                 if (!pEvent)
                 {
-                    pEvent = static_cast<BaseAliveGameObject*>(Event_Get_417250(kEventSpeaking_1));
+                    pEvent = static_cast<BaseAliveGameObject*>(CoopEventFromCellOf(kEventSpeaking_1, field_A8_xpos, field_AC_ypos));
                 }
 
                 if (pEvent && pEvent->field_BC_sprite_scale == field_BC_sprite_scale && pEvent != this && field_114_timer <= static_cast<s32>(gnFrameCount_507670) && !Event_Get_417250(kEventResetting_6))
@@ -4471,7 +4472,8 @@ s16 Slig::Brain_Sleeping_46B4E0()
         }
     }
 
-    if (Event_Get_417250(kEventSpeaking_1) || Event_Get_417250(kEvent_Alarm_17) || Event_Get_417250(kEvent_14))
+    // COOP: Abschluss-Review C-I1 - Sprache nur aus der eigenen Zelle; Alarm und kEvent_14 bleiben global.
+    if (CoopEventFromCellOf(kEventSpeaking_1, field_A8_xpos, field_AC_ypos) || Event_Get_417250(kEvent_Alarm_17) || Event_Get_417250(kEvent_14))
     {
         if (pEvent != this && field_114_timer <= static_cast<s32>(gnFrameCount_507670) && CoopInActiveCamera(field_B2_lvl_number, field_B0_path_number, field_A8_xpos, field_AC_ypos, 0) && !Event_Get_417250(kEventResetting_6))
         {
@@ -5065,11 +5067,12 @@ s16 Slig::Brain_Idle_46D6E0()
         ToAbeDead_466270();
         return 104;
     }
-    auto pEvent = static_cast<BaseAliveGameObject*>(Event_Get_417250(kEventSuspiciousNoise_10));
+    // COOP: Abschluss-Review C-I1 - Geraeusch und Sprache nur aus der eigenen Zelle (frei im Abschnitt; sonst wie upstream)
+    auto pEvent = static_cast<BaseAliveGameObject*>(CoopEventFromCellOf(kEventSuspiciousNoise_10, field_A8_xpos, field_AC_ypos));
 
     if (!pEvent)
     {
-        pEvent = static_cast<BaseAliveGameObject*>(Event_Get_417250(kEventSpeaking_1));
+        pEvent = static_cast<BaseAliveGameObject*>(CoopEventFromCellOf(kEventSpeaking_1, field_A8_xpos, field_AC_ypos));
     }
 
     if (!pEvent || pEvent->field_BC_sprite_scale != field_BC_sprite_scale || pEvent == this || !CoopInActiveCamera(field_B2_lvl_number, field_B0_path_number, field_A8_xpos, field_AC_ypos, 0) || Event_Get_417250(kEventResetting_6))
@@ -5295,16 +5298,17 @@ s16 Slig::Brain_Walking_46DE90()
         ToAbeDead_466270();
         return 108;
     }
-    auto pEvent = static_cast<BaseAliveGameObject*>(Event_Get_417250(kEventSuspiciousNoise_10));
+    // COOP: Abschluss-Review C-I1 - Geraeusch und Sprache nur aus der eigenen Zelle (frei im Abschnitt; sonst wie upstream)
+    auto pEvent = static_cast<BaseAliveGameObject*>(CoopEventFromCellOf(kEventSuspiciousNoise_10, field_A8_xpos, field_AC_ypos));
     if (!pEvent)
     {
-        pEvent = static_cast<BaseAliveGameObject*>(Event_Get_417250(kEventSpeaking_1));
+        pEvent = static_cast<BaseAliveGameObject*>(CoopEventFromCellOf(kEventSpeaking_1, field_A8_xpos, field_AC_ypos));
     }
     if (pEvent && pEvent->field_BC_sprite_scale == field_BC_sprite_scale && pEvent != this && CoopInActiveCamera(field_B2_lvl_number, field_B0_path_number, field_A8_xpos, field_AC_ypos, 0) && !Event_Get_417250(kEventResetting_6))
     {
         if (VIsFacingMe(sControlledCharacter_50767C))
         {
-            if (!Event_Get_417250(kEventSpeaking_1) || IsInInvisibleZone_418870(sControlledCharacter_50767C))
+            if (!CoopEventFromCellOf(kEventSpeaking_1, field_A8_xpos, field_AC_ypos) || IsInInvisibleZone_418870(sControlledCharacter_50767C))
             {
                 field_FE_next_motion = eSligMotions::Motion_0_StandIdle_467640;
                 field_258_next_gamespeak_motion = eSligMotions::Motion_30_SpeakWhat_468290;

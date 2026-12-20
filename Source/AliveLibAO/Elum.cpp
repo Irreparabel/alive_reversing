@@ -15,6 +15,7 @@
 #include "Shadow.hpp"
 #if NETPLAY_COOP
 #include "CoopState.hpp" // COOP:
+#include "CoopTravel.hpp" // COOP: Abschluss-Review B-I2
 #endif
 #include "Midi.hpp"
 #include "Events.hpp"
@@ -184,6 +185,9 @@ EXPORT BaseGameObject* Elum::dtor_410BC0()
     }
 
     gElum_507680 = nullptr;
+#if NETPLAY_COOP
+    CoopOnElumGone(this); // COOP: Abschluss-Review B-I2, kein haengender Zeiger in Coop().mControlled
+#endif
     VOnTrapDoorOpen_412700();
 
     ResourceManager::FreeResource_455550(

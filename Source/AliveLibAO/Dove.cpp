@@ -37,6 +37,13 @@ static bool CoopAnyBodyNearX(FP xpos, s32 dist)
     }
     return false;
 }
+
+// COOP: Abschluss-Review C-M1 - im freien Modus scheucht ein Ruf bzw. Geraeusch nur die Tauben seiner Zelle auf, nicht
+// alle Tauben des Pfades. Ohne freien Modus alle (upstream).
+static bool CoopDoveInSameCell(const BaseAnimatedWithPhysicsGameObject& self, const BaseAnimatedWithPhysicsGameObject& other)
+{
+    return !CoopFreeRoam() || SameCameraCell(CoopCellOf(self), CoopCellOf(other));
+}
 #endif
 
 ALIVE_VAR(1, 0x4FF94C, s16, bTheOneControllingTheMusic_4FF94C, 0);
@@ -341,7 +348,7 @@ void Dove::VUpdate_40F430()
     switch (field_EE_state)
     {
         case State::eOnGround_0:
-            if (Event_Get_417250(kEventSpeaking_1))
+            if (CoopEventFromCellOf(kEventSpeaking_1, field_A8_xpos, field_AC_ypos)) // COOP: Abschluss-Review C-M1, Ruf aus der eigenen Zelle
             {
                 for (s32 i = 0; i < gDovesArray_4FF938.Size(); i++)
                 {
@@ -350,6 +357,12 @@ void Dove::VUpdate_40F430()
                     {
                         break;
                     }
+#if NETPLAY_COOP
+                    if (!CoopDoveInSameCell(*this, *pDoveIter))
+                    {
+                        continue;
+                    }
+#endif
                     pDoveIter->FlyAway_40F8F0(0); // something is speaking, leg it
                 }
 
@@ -368,7 +381,7 @@ void Dove::VUpdate_40F430()
             if (FP_GetExponent(FP_Abs(field_A8_xpos - sControlledCharacter_50767C->field_A8_xpos)) < 100)
 #endif
             {
-                if (Event_Get_417250(kEventNoise_0))
+                if (CoopEventFromCellOf(kEventNoise_0, field_A8_xpos, field_AC_ypos)) // COOP: Abschluss-Review C-M1
                 {
                     for (s32 i = 0; i < gDovesArray_4FF938.Size(); i++)
                     {
@@ -377,6 +390,12 @@ void Dove::VUpdate_40F430()
                         {
                             break;
                         }
+#if NETPLAY_COOP
+                        if (!CoopDoveInSameCell(*this, *pDoveIter))
+                        {
+                            continue;
+                        }
+#endif
                         pDoveIter->FlyAway_40F8F0(0);
                     }
 

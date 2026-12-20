@@ -55,6 +55,17 @@ struct TravelState final
     s16 mHomePath = 0;
     s32 mHomeAnchor = -1;
     u32 mHomeFrame = 0;
+    // Abschluss-Review B-I1: Teilmenge von mParkedMask, die waehrend einer Handstein-Vorschau an ihrem eigenen Ort wartet
+    // (frei gelaufen, nicht aus einem Ausgang geholt); bei der Rueckkehr dort freigeben, nicht neben den Anker.
+    u32 mInPlaceMask = 0;
+    // Abschluss-Review B-I1: Kamera-Anforderung eines Handsteins in diesem Frame (gnFrameCount_507670) und sein Slot.
+    bool mHandstoneValid = false;
+    u32 mHandstoneFrame = 0;
+    s32 mHandstoneReader = -1;
+    // Abschluss-Review B-I3: Tuer-Anforderung dieses Frames (Nummer der Zieltuer).
+    bool mDoorReqValid = false;
+    u32 mDoorReqFrame = 0;
+    s16 mDoorReqId = -1;
     // Letzter Frame, in dem CoopStepTravelPrompts gerechnet hat.
     bool mStepped = false;
     u32 mLastStepFrame = 0;
@@ -188,8 +199,41 @@ void ReleaseFromExit(Abe& hero)
     hero.field_2A8_flags.Set(Flags_2A8::e2A8_Bit8_bLandSoft);
 }
 
+// Reitet der Slot den Elum (lebend, nicht im Sterben)?
+bool RidesLiveElum(u32 slot)
+{
+    return gElum_507680 && Coop().mPlayers.HeroAt(slot) && (CoopActiveSlotMask() & (1u << slot)) != 0
+        && CoopControlled(slot) == static_cast<BaseAliveGameObject*>(gElum_507680) && !gElum_507680->field_6_flags.Get(BaseGameObject::eDead_Bit3);
+}
+
+// Abschluss-Review B-I2: den gerittenen Elum samt Reiter neben den Anker setzen (Pfadwechsel im selben Level, den der Elum
+// uebersteht). Elum::vScreenChange_411340 hat schon field_F4_pLine geloescht und eChangedPathMounted_Bit7 gesetzt; sein
+// naechstes Update sucht damit die Linie unter sich (Elum.cpp:3664) und setzt den Reiter auf seine Position.
+void CarryElumBeside(u32 slot, const BaseAliveGameObject& anchor, u32 travellerSlot)
+{
+    Elum* pElum = gElum_507680;
+    Abe* pHero = Coop().mPlayers.HeroAt(slot);
+    pElum->field_A8_xpos = anchor.field_A8_xpos + FP_FromInteger(slot > travellerSlot ? kBesideOffsetX : -kBesideOffsetX);
+    pElum->field_AC_ypos = anchor.field_AC_ypos - FP_FromInteger(5);
+    pElum->field_E8_LastLineYPos = pElum->field_AC_ypos;
+    pElum->field_B4_velx = FP_FromInteger(0);
+    pElum->field_B8_vely = FP_FromInteger(0);
+    pElum->field_B0_path_number = gMap_507BA8.field_2_current_path;
+    pElum->field_B2_lvl_number = gMap_507BA8.field_0_current_level;
+    pElum->field_F4_pLine = nullptr;
+    pElum->field_170_flags.Clear(Elum::Flags_170::eChangedPathNotMounted_Bit5); // kein ElumPathTrans-Sprung ueber den Reiter hinweg
+    pElum->field_170_flags.Set(Elum::Flags_170::eChangedPathMounted_Bit7);
+    pHero->field_A8_xpos = pElum->field_A8_xpos;
+    pHero->field_AC_ypos = pElum->field_AC_ypos;
+    pHero->field_B0_path_number = gMap_507BA8.field_2_current_path;
+    pHero->field_B2_lvl_number = gMap_507BA8.field_0_current_level;
+    LOG_INFO("COOPPROMPT ElumMitgenommen slot " << slot << " zu slot " << travellerSlot << " x " << FP_GetExponent(pElum->field_A8_xpos) << " y "
+             << FP_GetExponent(pElum->field_AC_ypos) << " pfad " << gMap_507BA8.field_2_current_path << " frame " << gnFrameCount_507670);
+}
+
 // Die Helden aus mask (lebend, selbst gesteuert, ohne den Reisenden) neben den Koerper des Reisenden setzen. Die Groesse
-// kommt vom Reisenden (Handle_PathTransition_444DD0 skaliert im Coop-Build den Ausloeser, nicht Abe 1).
+// kommt vom Reisenden (Handle_PathTransition_444DD0 skaliert im Coop-Build den Ausloeser, nicht Abe 1). Ein Elum-Reiter
+// reist samt Elum mit (Abschluss-Review B-I2).
 void PlacePartnersBeside(u32 travellerSlot, u32 mask)
 {
     const BaseAliveGameObject* pAnchor = SlotBody(travellerSlot);
@@ -200,6 +244,11 @@ void PlacePartnersBeside(u32 travellerSlot, u32 mask)
     for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
     {
         Abe* pHero = Coop().mPlayers.HeroAt(slot);
+        if (slot != travellerSlot && (mask & (1u << slot)) && RidesLiveElum(slot) && static_cast<const BaseAliveGameObject*>(gElum_507680) != pAnchor)
+        {
+            CarryElumBeside(slot, *pAnchor, travellerSlot);
+            continue;
+        }
         if (slot == travellerSlot || !(mask & (1u << slot)) || !SelfControlled(slot))
         {
             continue;
@@ -224,6 +273,7 @@ void PlacePartnersBeside(u32 travellerSlot, u32 mask)
         pHero->field_2A8_flags.Set(Flags_2A8::e2A8_Bit8_bLandSoft);
         CoopSetBorderIntent(slot, 0);
         sTravel.mParkedMask &= ~(1u << slot);
+        sTravel.mInPlaceMask &= ~(1u << slot);
         LOG_INFO("COOPPROMPT Mitgenommen slot " << slot << " zu slot " << travellerSlot << " x " << FP_GetExponent(pHero->field_A8_xpos) << " y " << FP_GetExponent(pHero->field_AC_ypos)
                  << " pfad " << gMap_507BA8.field_2_current_path << " frame " << gnFrameCount_507670);
     }
@@ -235,8 +285,10 @@ u32 OthersMask(u32 slot)
 }
 
 // Tuer, Brunnen, Portal: bis der Reisende abgesetzt ist, warten die anderen unsichtbar und ohne Linie (die Linie des
-// alten Pfades gibt es nicht mehr) an ihrem Ort.
-void ParkPartners(u32 travellerSlot)
+// alten Pfades gibt es nicht mehr) an ihrem Ort. Sie behalten Level und Pfad ihrer Koordinaten (oldLevel/oldPath), damit
+// sie im neuen Pfad weder eine Scheinzelle bauen noch gesehen oder angegriffen werden (Abschluss-Review E-I1);
+// PlacePartnersBeside setzt sie spaeter in den neuen Pfad.
+void ParkPartners(u32 travellerSlot, s16 oldLevel, s16 oldPath)
 {
     for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
     {
@@ -245,6 +297,8 @@ void ParkPartners(u32 travellerSlot)
         {
             continue;
         }
+        pHero->field_B2_lvl_number = static_cast<LevelIds>(oldLevel);
+        pHero->field_B0_path_number = oldPath;
         CoopDropHeldThrowable(*pHero);
         if (pHero->field_1A0_portal)
         {
@@ -265,7 +319,10 @@ void ParkPartners(u32 travellerSlot)
 }
 
 // Geparkte Mitreisende ohne Reisenden freigeben (Reise verwaist, Sitzung zu Ende): sichtbar machen und fallen lassen.
-void UnparkAll(const char* why)
+// toActivePath: in den aktiven Pfad setzen (Geparkte behalten seit Abschluss-Review E-I1 den Pfad ihrer Koordinaten und
+// stuenden sonst unsichtbar und eingefroren neben dem aktiven Pfad); nicht waehrend einer Handstein-Vorschau, dort
+// parkt CoopTravelOnScreenChange sie gleich wieder an ihrem Ort.
+void UnparkAll(const char* why, bool toActivePath = true)
 {
     for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
     {
@@ -274,10 +331,54 @@ void UnparkAll(const char* why)
         if (pHero && (sTravel.mParkedMask & (1u << slot)) && (CoopActiveSlotMask() & (1u << slot)))
         {
             ReleaseFromExit(*pHero);
+            if (toActivePath)
+            {
+                pHero->field_B0_path_number = gMap_507BA8.field_2_current_path;
+                pHero->field_B2_lvl_number = gMap_507BA8.field_0_current_level;
+            }
             LOG_INFO("COOPPROMPT Freigegeben slot " << slot << " grund " << why << " frame " << gnFrameCount_507670);
         }
     }
     sTravel.mParkedMask = 0;
+    sTravel.mInPlaceMask = 0;
+}
+
+// Abschluss-Review B-I1: waehrend einer Handstein-Vorschau in einem anderen Pfad an seinem Ort warten (unsichtbar, ohne
+// Bewegung; Level und Pfad bleiben die seiner Koordinaten, CoopHeroFollowsScreenChange zieht ihn nicht mit).
+void ParkInPlace(u32 slot, bool inPlace)
+{
+    Abe* pHero = Coop().mPlayers.HeroAt(slot);
+    pHero->field_B4_velx = FP_FromInteger(0);
+    pHero->field_B8_vely = FP_FromInteger(0);
+    pHero->field_F4_pLine = nullptr;
+    pHero->field_FC_current_motion = eAbeMotions::Motion_15_Null_42A210; // zeichnet nicht, tut nichts
+    sTravel.mParkedMask |= (1u << slot);
+    if (inPlace)
+    {
+        sTravel.mInPlaceMask |= (1u << slot);
+    }
+}
+
+// Abschluss-Review B-I1: nach der Vorschau dort weiter, wo er stand (fallen bis auf die Linie darunter; die Linien sind
+// nach dem Pfadwechsel neu, GoTo_Camera_445050 hat field_F4_pLine geloescht).
+void ReleaseInPlace(u32 mask)
+{
+    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    {
+        Abe* pHero = Coop().mPlayers.HeroAt(slot);
+        if (!pHero || !(mask & (1u << slot)) || !(sTravel.mParkedMask & (1u << slot)) || !(CoopActiveSlotMask() & (1u << slot)))
+        {
+            continue;
+        }
+        ReleaseFromExit(*pHero);
+        pHero->field_B0_path_number = gMap_507BA8.field_2_current_path;
+        pHero->field_B2_lvl_number = gMap_507BA8.field_0_current_level;
+        pHero->field_E8_LastLineYPos = pHero->field_AC_ypos;
+        sTravel.mParkedMask &= ~(1u << slot);
+        sTravel.mInPlaceMask &= ~(1u << slot);
+        LOG_INFO("COOPPROMPT AmOrtFreigegeben slot " << slot << " x " << FP_GetExponent(pHero->field_A8_xpos) << " y " << FP_GetExponent(pHero->field_AC_ypos)
+                 << " frame " << gnFrameCount_507670);
+    }
 }
 
 void ClearPrompts()
@@ -626,13 +727,13 @@ void CoopTravelOnScreenChange(bool pathChanged, bool sliceCam, s16 oldLevel, s16
             }
             else
             {
-                ParkPartners(static_cast<u32>(slot));
+                ParkPartners(static_cast<u32>(slot), oldLevel, oldPath);
             }
             return;
         }
         LOG_INFO("COOPPROMPT ReiseAbgebrochen slot " << slot << " ziel " << dest.mLevel << "/" << dest.mPath << " wechsel " << newLevel << "/" << newPath
                  << " frame " << gnFrameCount_507670);
-        UnparkAll("reiseAbgebrochen");
+        UnparkAll("reiseAbgebrochen", !CoopHandstoneCamRequestThisFrame());
         sTravel.mPendingSlot = -1;
         sTravel.mPendingKind = TravelExitKind::eNone;
         // weiter wie ohne Reise: der Reisende steckt noch in Portal, Tuer oder Brunnen (oder hat dort schon die Kamera
@@ -665,10 +766,54 @@ void CoopTravelOnScreenChange(bool pathChanged, bool sliceCam, s16 oldLevel, s16
         return;
     }
 
-    // Ohne Ausloeser: Herausgeholte kommen neben einen, der nicht gewartet hat (z. B. den Respawnenden, der schon am
-    // Speicherpunkt steht). Nur waehrend einer Handstein-Vorschau steht der Anker noch im alten Pfad: dann warten sie
-    // unsichtbar, bis die Kamera dorthin zurueckkehrt (task-11-rereview N4, task-11-rereview2 R2). Ohne Anker fallen sie
-    // sichtbar, wo sie sind.
+    // Rueckkehr in den Pfad, aus dem eine Handstein-Vorschau kam (task-11-rereview N4, Abschluss-Review B-I1): wer aus
+    // einem Ausgang geholt wurde, kommt neben den Anker (sein Ausgang ist weg); wer frei lief, macht dort weiter, wo er stand.
+    if (sTravel.mHomeValid && newLevel == sTravel.mHomeLevel && newPath == sTravel.mHomePath)
+    {
+        const s32 anchor = sTravel.mHomeAnchor;
+        sTravel.mHomeValid = false;
+        LOG_INFO("COOPPROMPT Rueckkehr anker " << anchor << " amOrt " << sTravel.mInPlaceMask << " frame " << gnFrameCount_507670);
+        ReleaseInPlace(sTravel.mInPlaceMask);
+        if (anchor >= 0 && SelfControlled(static_cast<u32>(anchor)))
+        {
+            PlacePartnersBeside(static_cast<u32>(anchor), sTravel.mParkedMask);
+        }
+        UnparkAll("rueckkehr");
+        return;
+    }
+
+    // Handstein-Vorschau in einem anderen Pfad (Abschluss-Review B-I1): niemand ist mitgezogen
+    // (CoopHeroFollowsScreenChange). Jeder andere selbst gesteuerte Held wartet unsichtbar auf den Koordinaten seines
+    // Pfades, bis die Kamera zurueckkehrt; sonst liefe er durch Linien und TLVs des Vorschau-Pfades. Wer reitet oder
+    // etwas besitzt, bleibt mit seinem Koerper ebenfalls im alten Pfad stehen (Elum.cpp:3661).
+    if (CoopHandstoneCamRequestThisFrame())
+    {
+        const s32 reader = sTravel.mHandstoneReader;
+        u32 parkedNow = 0;
+        for (u32 s = 0; s < kMaxCoopPlayers; s++)
+        {
+            if (static_cast<s32>(s) == reader || !SelfControlled(s) || (sTravel.mParkedMask & (1u << s)))
+            {
+                continue;
+            }
+            ParkInPlace(s, !(released & (1u << s)));
+            parkedNow |= (1u << s);
+        }
+        if (!sTravel.mHomeValid)
+        {
+            sTravel.mHomeValid = true;
+            sTravel.mHomeLevel = oldLevel;
+            sTravel.mHomePath = oldPath;
+            sTravel.mHomeAnchor = reader;
+            sTravel.mHomeFrame = gnFrameCount_507670;
+        }
+        LOG_INFO("COOPPROMPT WartetAufRueckkehr maske " << parkedNow << " amOrt " << sTravel.mInPlaceMask << " anker " << reader << " pfad " << sTravel.mHomeLevel << "/"
+                 << sTravel.mHomePath << " frame " << gnFrameCount_507670);
+        return;
+    }
+
+    // Ohne Ausloeser (Respawn, fremdes SetActiveCam): Herausgeholte kommen neben einen, der nicht gewartet hat (z. B. den
+    // Respawnenden, der schon am Speicherpunkt steht). Ohne Anker fallen sie sichtbar, wo sie sind.
     if (released != 0)
     {
         s32 anchor = -1;
@@ -679,32 +824,7 @@ void CoopTravelOnScreenChange(bool pathChanged, bool sliceCam, s16 oldLevel, s16
                 anchor = static_cast<s32>(s);
             }
         }
-        const Abe* pAnchor = anchor >= 0 ? Coop().mPlayers.HeroAt(static_cast<u32>(anchor)) : nullptr;
-        const bool preview = pAnchor
-                          && (pAnchor->field_FC_current_motion == eAbeMotions::Motion_88_HandstoneBegin_430590
-                              || pAnchor->field_FC_current_motion == eAbeMotions::Motion_89_HandstoneEnd_430E80);
-        if (preview)
-        {
-            for (u32 s = 0; s < kMaxCoopPlayers; s++)
-            {
-                Abe* pHero = Coop().mPlayers.HeroAt(s);
-                if (pHero && (released & (1u << s)))
-                {
-                    pHero->field_FC_current_motion = eAbeMotions::Motion_15_Null_42A210;
-                    sTravel.mParkedMask |= (1u << s);
-                }
-            }
-            if (!sTravel.mHomeValid)
-            {
-                sTravel.mHomeValid = true;
-                sTravel.mHomeLevel = oldLevel;
-                sTravel.mHomePath = oldPath;
-                sTravel.mHomeAnchor = anchor;
-                sTravel.mHomeFrame = gnFrameCount_507670;
-            }
-            LOG_INFO("COOPPROMPT WartetAufRueckkehr maske " << released << " anker " << anchor << " pfad " << oldLevel << "/" << oldPath << " frame " << gnFrameCount_507670);
-        }
-        else if (anchor >= 0)
+        if (anchor >= 0)
         {
             LOG_INFO("COOPPROMPT NebenAnker maske " << released << " anker " << anchor << " frame " << gnFrameCount_507670);
             PlacePartnersBeside(static_cast<u32>(anchor), released);
@@ -713,18 +833,6 @@ void CoopTravelOnScreenChange(bool pathChanged, bool sliceCam, s16 oldLevel, s16
         {
             LOG_INFO("COOPPROMPT OhneAnker maske " << released << " frame " << gnFrameCount_507670); // fallen sichtbar (ReleaseFromExit)
         }
-    }
-
-    if (sTravel.mHomeValid && newLevel == sTravel.mHomeLevel && newPath == sTravel.mHomePath)
-    {
-        const s32 anchor = sTravel.mHomeAnchor;
-        sTravel.mHomeValid = false;
-        LOG_INFO("COOPPROMPT Rueckkehr anker " << anchor << " frame " << gnFrameCount_507670);
-        if (anchor >= 0 && SelfControlled(static_cast<u32>(anchor)))
-        {
-            PlacePartnersBeside(static_cast<u32>(anchor), sTravel.mParkedMask);
-        }
-        UnparkAll("rueckkehr");
     }
 }
 
@@ -751,6 +859,98 @@ bool CoopTravelPending()
 bool CoopTravelPromptAsks(u32 slot)
 {
     return CoopFreeRoam() && slot < kTravelSlots && TravelPromptAsks(sTravel.mSlots, slot);
+}
+
+bool CoopCamRequestPending()
+{
+    return CoopFreeRoam() && gMap_507BA8.field_6_state != Map::CamChangeStates::eInactive_0;
+}
+
+void CoopNoteHandstoneCamRequest(const Abe& reader)
+{
+    if (!CoopFreeRoam())
+    {
+        return;
+    }
+    sTravel.mHandstoneValid = true;
+    sTravel.mHandstoneFrame = gnFrameCount_507670;
+    sTravel.mHandstoneReader = Coop().mPlayers.SlotOf(const_cast<Abe*>(&reader));
+}
+
+bool CoopHandstoneCamRequestThisFrame()
+{
+    return CoopFreeRoam() && sTravel.mHandstoneValid && sTravel.mHandstoneFrame == gnFrameCount_507670 && sTravel.mHandstoneReader >= 0;
+}
+
+void CoopNoteDoorCamRequest(s16 doorId)
+{
+    if (!CoopFreeRoam())
+    {
+        return;
+    }
+    sTravel.mDoorReqValid = true;
+    sTravel.mDoorReqFrame = gnFrameCount_507670;
+    sTravel.mDoorReqId = doorId;
+}
+
+s16 CoopDoorCamRequestId()
+{
+    return (CoopFreeRoam() && sTravel.mDoorReqValid && sTravel.mDoorReqFrame == gnFrameCount_507670) ? sTravel.mDoorReqId : static_cast<s16>(-1);
+}
+
+bool CoopForcedTripBlocked(const BaseAliveGameObject& trigger, s16 level, s16 path)
+{
+    const s16 curLevel = static_cast<s16>(gMap_507BA8.field_0_current_level);
+    const s16 curPath = gMap_507BA8.field_2_current_path;
+    if (!CoopFreeRoam() || (level == curLevel && CoopNormalizePath(path) == curPath))
+    {
+        return false;
+    }
+    const s32 triggerSlot = SlotOfBody(&trigger);
+    if (triggerSlot < 0)
+    {
+        return false; // besessener Gegner: wie bisher (CoopStrangerChangesPath)
+    }
+    // Wie Elum::vScreenChange_411340: diese Wechsel ueberlebt der Elum nicht.
+    const bool elumDies = level != curLevel || static_cast<LevelIds>(curLevel) == LevelIds::eLines_2
+                       || (static_cast<LevelIds>(curLevel) == LevelIds::eDesert_8 && CoopNormalizePath(path) == 9);
+    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    {
+        Abe* pHero = Coop().mPlayers.HeroAt(slot);
+        if (static_cast<s32>(slot) == triggerSlot || !pHero || !(CoopActiveSlotMask() & (1u << slot)))
+        {
+            continue;
+        }
+        BaseAliveGameObject* pControlled = CoopControlled(slot);
+        if (!pControlled || pControlled == static_cast<BaseAliveGameObject*>(pHero))
+        {
+            continue;
+        }
+        const bool ridesElum = gElum_507680 && pControlled == static_cast<BaseAliveGameObject*>(gElum_507680);
+        if (!ridesElum || elumDies)
+        {
+            LOG_INFO("COOPPROMPT ReiseOhneFrageGesperrt slot " << triggerSlot << " anderer " << slot << (ridesElum ? " reitet" : " besitzt") << " ziel " << level << "/" << path
+                     << " frame " << gnFrameCount_507670);
+            return true;
+        }
+    }
+    return false;
+}
+
+void CoopOnElumGone(const BaseAliveGameObject* pElum)
+{
+    if (!CoopFreeRoam() || !pElum)
+    {
+        return;
+    }
+    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    {
+        if (Coop().mPlayers.HeroAt(slot) && CoopControlled(slot) == pElum)
+        {
+            LOG_INFO("COOPPROMPT ElumWeg slot " << slot << " frame " << gnFrameCount_507670);
+            CoopOnHeroGone(slot); // Sperren frei, der Slot steuert wieder seinen Abe
+        }
+    }
 }
 
 // ---- Anzeige (lokal, nie Simulation) ----

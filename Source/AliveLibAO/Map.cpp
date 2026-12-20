@@ -38,6 +38,24 @@
 
 namespace AO {
 
+#if NETPLAY_COOP
+namespace {
+// COOP: Abschluss-Review E-C1 - eine einmalige Kamera-Anforderung, die im freien Modus hinter einer frueheren desselben
+// Frames zurueckstand (Simulationszustand, auf beiden PCs gleich).
+struct CoopDeferredCam final
+{
+    bool mValid = false;
+    LevelIds mLevel = LevelIds::eNone;
+    s16 mPath = 0;
+    s16 mCam = 0;
+    CameraSwapEffects mEffect = CameraSwapEffects::eInstantChange_0;
+    s16 mFmv = 0;
+    s16 mForce = 0;
+};
+CoopDeferredCam sCoopDeferredCam;
+} // namespace
+#endif
+
 class BaseGameObject;
 
 void Map_ForceLink()
@@ -370,6 +388,11 @@ void Map::Init_443EE0(LevelIds level, s16 path, s16 camera, CameraSwapEffects sc
     field_2_current_path = -1;
     field_0_current_level = LevelIds::eNone;
 
+#if NETPLAY_COOP
+    // COOP: Abschluss-Review E-C1 - die Erst-Kamera nie zurueckstellen (CoopFreeRoam waehrend einer Sitzung).
+    field_6_state = CamChangeStates::eInactive_0;
+    sCoopDeferredCam = CoopDeferredCam{};
+#endif
     SetActiveCam_444660(level, path, camera, screenChangeEffect, fmvBaseId, forceChange);
     GoTo_Camera_445050();
 
@@ -417,12 +440,41 @@ void Map::Reset()
     field_E0_save_data = 0;
 }
 
+#if NETPLAY_COOP
+void CoopReplayDeferredCam()
+{
+    if (!sCoopDeferredCam.mValid || gMap_507BA8.field_6_state != Map::CamChangeStates::eInactive_0)
+    {
+        return;
+    }
+    const CoopDeferredCam d = sCoopDeferredCam;
+    sCoopDeferredCam = CoopDeferredCam{};
+    LOG_INFO("COOPDIAG SetActiveCam nachgeholt level " << static_cast<s32>(d.mLevel) << " path " << d.mPath << " cam " << d.mCam << " frame " << gnFrameCount_507670);
+    gMap_507BA8.SetActiveCam_444660(d.mLevel, d.mPath, d.mCam, d.mEffect, d.mFmv, d.mForce);
+}
+#endif
+
 s16 Map::SetActiveCam_444660(LevelIds level, s16 path, s16 cam, CameraSwapEffects screenChangeEffect, s16 fmvBaseId, s16 forceChange)
 {
     if (!forceChange && cam == field_4_current_camera && level == field_0_current_level && path == field_2_current_path)
     {
         return 0;
     }
+
+#if NETPLAY_COOP
+    // COOP: Abschluss-Review E-C1/B-I3 - im freien Modus gewinnt die erste Kamera-Anforderung eines Frames. Upstream
+    // ueberschrieb die letzte die frueheren; eine Tuer, ein Brunnen oder ein Portal suchte dann sein Ziel in der falschen
+    // Kamera (Absturz auf beiden PCs). Tuer, Brunnen, Portal und Handstein fragen CoopCamRequestPending() vorher selbst
+    // und warten einen Frame. Alle anderen (Respawn, Ende einer Besessenheit, Spielende, Rueckfall) sind einmalig: ihre
+    // Anforderung wird zurueckgestellt und am Anfang des naechsten Frames gestellt (CoopReplayDeferredCam).
+    if (CoopFreeRoam() && field_6_state != CamChangeStates::eInactive_0)
+    {
+        sCoopDeferredCam = CoopDeferredCam{true, level, path, cam, screenChangeEffect, fmvBaseId, forceChange};
+        LOG_INFO("COOPDIAG SetActiveCam zurueckgestellt level " << static_cast<s32>(level) << " path " << path << " cam " << cam
+                 << " frame " << gnFrameCount_507670);
+        return 0;
+    }
+#endif
 
     // COOPDIAG: Diagnose fuer das Determinismus-Gate. Dieser Zweig ist der
     // programmatische Kamera-/Pfadwechsel (Tueren, Lifte, Skript, FMV) und ruft
@@ -863,6 +915,13 @@ void Map::ScreenChange_4444D0()
             if (Abe* pHero = Coop().mPlayers.HeroAt(slot))
             {
                 CoopDropHeldThrowable(*pHero);
+                // COOP: Abschluss-Review B-I1 - wer auf einem Lift des alten Pfades steht (der andere hat den Wechsel
+                // ausgeloest), steigt ab: der Lift stirbt mit dem Pfad, und ein Held, der ihn noch haelt, liesse ihn
+                // nicht frei (GoTo_Camera_445050: "Platforms leaked"). Danach parkt bzw. setzt CoopTravelOnScreenChange ihn.
+                if (CoopFreeRoam() && pHero->field_F8_pLiftPoint)
+                {
+                    pHero->VOnTrapDoorOpen();
+                }
             }
         }
     }
@@ -1168,6 +1227,14 @@ Camera* Map::GetCamera(CameraPos pos)
 
 s16 Map::SetActiveCameraDelayed_444CA0(MapDirections direction, BaseAliveGameObject* pObj, s16 swapEffect)
 {
+#if NETPLAY_COOP
+    // COOP: Abschluss-Review E-C1/B-I3 - erste Anforderung gewinnt, und zwar bevor die Reiseabfrage unten ein Ja
+    // verbraucht. Der Rand wird im naechsten Frame erneut versucht (MapFollowMe_401D30 haelt bzw. springt wie ohne Wechsel).
+    if (CoopFreeRoam() && field_6_state != CamChangeStates::eInactive_0)
+    {
+        return 0;
+    }
+#endif
     Path_Change* pPathChangeTLV = nullptr;
     CameraSwapEffects convertedSwapEffect = CameraSwapEffects::eInstantChange_0;
     if (pObj)
@@ -1198,6 +1265,13 @@ s16 Map::SetActiveCameraDelayed_444CA0(MapDirections direction, BaseAliveGameObj
         {
             return 0;
         }
+    }
+    // COOP: Abschluss-Review B-I2 - ohne Abfrage (oben/unten, in der Luft) kein Wechsel in einen anderen Pfad, solange
+    // der andere Spieler etwas besitzt oder einen Elum reitet, der den Wechsel nicht uebersteht. Er bliebe sonst
+    // unsichtbar und eingefroren zurueck (bzw. Elum stirbt unter ihm).
+    if (pObj && pPathChangeTLV && CoopForcedTripBlocked(*pObj, static_cast<s16>(pPathChangeTLV->field_18_level), pPathChangeTLV->field_1A_path))
+    {
+        return 0;
     }
 #endif
 
@@ -2188,14 +2262,30 @@ void Map::GoTo_Camera_445050()
         {
             Path_Door* pTlvIter = static_cast<Path_Door*>(TLV_First_Of_Type_In_Camera_4464A0(TlvTypes::Door_6, 0));
 #if NETPLAY_COOP
-            const s16 doorId = CoopDoorHero()->field_196_door_id; // COOP: die Tuer, durch die der Held gerade geht
+            // COOP: die Tuer, durch die der Held gerade geht. Im freien Modus die Tuer, die diese Anforderung gestellt hat
+            // (Abschluss-Review B-I3), nicht der erste Held in irgendeiner Tuer.
+            const s16 coopDoorReq = CoopDoorCamRequestId();
+            const s16 doorId = coopDoorReq >= 0 ? coopDoorReq : CoopDoorHero()->field_196_door_id;
+            while (pTlvIter && pTlvIter->field_20_door_number != doorId)
 #else
             const s16 doorId = sActiveHero_507678->field_196_door_id;
-#endif
             while (pTlvIter->field_20_door_number != doorId)
+#endif
             {
                 pTlvIter = static_cast<Path_Door*>(Path_TLV::TLV_Next_Of_Type_446500(pTlvIter, TlvTypes::Door_6));
             }
+#if NETPLAY_COOP
+            if (!pTlvIter && CoopFreeRoam())
+            {
+                // COOP: keine Zieltuer im Bild - Bildwechsel ohne Tuer-Mittelpunkt statt Nullzeiger.
+                LOG_ERROR("COOPDIAG GoTo_Camera Tuer " << doorId << " nicht in Kamera " << field_4_current_camera);
+                auto pCoopSwapper = ao_new<CameraSwapper>();
+                pCoopSwapper->ctor_48C7A0(field_34_camera_array[0]->field_C_ppBits, field_10_screenChangeEffect, 184, 120);
+                bHideLoadingIcon_5076A0 = 0;
+                loading_ticks_5076A4 = 0;
+                return;
+            }
+#endif
 
             const auto pCamPos = pScreenManager_4FF7C8->field_10_pCamPos;
             const auto xpos = pScreenManager_4FF7C8->field_14_xpos + ((pTlvIter->field_10_top_left.field_0_x + pTlvIter->field_14_bottom_right.field_0_x) / 2) - FP_GetExponent(pCamPos->field_0_x);

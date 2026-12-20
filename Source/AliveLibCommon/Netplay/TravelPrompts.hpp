@@ -78,7 +78,8 @@ struct TravelSlotOut
 
 // COOP: Ein Takt fuer beide Slots. Slot r fragt, der andere Slot o antwortet mit seinen Tasten.
 // - Hoechstens eine Reise je Takt (Slot-Reihenfolge): sagen beide gleichzeitig Ja zum anderen, oder stehen beide am
-//   selben Ausgang, reist nur der erste; die Abfrage des anderen wird vergessen (er wird mitgenommen).
+//   selben Ausgang, reist nur der erste; die Abfrage des anderen wird vergessen (er wird mitgenommen). Das gilt in beide
+//   Richtungen: reist Slot 1, wird auch eine Abfrage von Slot 0 aus demselben Takt vergessen (Abschluss-Review A-M1).
 // - Wer in Tuer oder Brunnen wartet und selbst Nein drueckt, kommt wieder heraus - aber nur, wenn ihn der andere nicht
 //   gerade fragt (dann ist das Nein dessen Antwort). So haengt der Wartende nie fest, auch wenn der andere besetzt ist.
 // - Lehnt der andere ab, kommt der Wartende aus Tuer bzw. Brunnen heraus; im Portal wird nach kReaskFrames erneut gefragt.
@@ -144,6 +145,22 @@ inline void StepTravelPrompts(TravelSlotState st[kTravelSlots], const TravelSlot
         {
             st[r].mRefusedFrames = 0;
             out[r].mBackOut = TravelExitCanBackOut(kind);
+        }
+    }
+    // Abschluss-Review A-M1: ein spaeterer Slot reist - die Abfrage eines frueheren Slots an einem Ausgang ist vergessen.
+    for (u32 g = 0; g < kTravelSlots; g++)
+    {
+        if (!out[g].mGrant)
+        {
+            continue;
+        }
+        for (u32 r = 0; r < g; r++)
+        {
+            if (in[r].mExit.mKind != TravelExitKind::eNone)
+            {
+                st[r] = TravelSlotState{};
+                out[r] = TravelSlotOut{};
+            }
         }
     }
 }

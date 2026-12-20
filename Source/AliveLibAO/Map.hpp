@@ -330,4 +330,10 @@ ALIVE_VAR_EXTERN(Camera*, sCameraBeingLoaded_507C98);
 
 EXPORT s32 CC MaxGridBlocks_41FA10(FP scale);
 
+#if NETPLAY_COOP
+// COOP: Abschluss-Review E-C1 - eine im freien Modus zurueckgestellte einmalige Kamera-Anforderung stellen (am Anfang
+// jedes Frames aus Game_Loop_437630, Simulation). Ohne zurueckgestellte Anforderung ohne Wirkung.
+void CoopReplayDeferredCam();
+#endif
+
 } // namespace AO

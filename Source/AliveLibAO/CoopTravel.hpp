@@ -22,6 +22,12 @@ enum class CoopGate
     eBack, // aus Tuer bzw. Brunnen wieder herauskommen (abgelehnt oder selbst abgebrochen)
 };
 
+// COOP: Pfadnummer 0 bedeutet Pfad 1 (Map::GoTo_Camera_445050).
+inline s16 CoopNormalizePath(s16 path)
+{
+    return path ? path : 1;
+}
+
 // COOP: Raeumt Abfragen, Zustimmungen und eine laufende Reise (CoopResetState: neues Spiel, Spielstand).
 void CoopResetTravel();
 
@@ -59,6 +65,31 @@ bool CoopTravelPending();
 
 // COOP: Wird der Slot gerade gefragt? (Bot -netbot_answer)
 bool CoopTravelPromptAsks(u32 slot);
+
+// COOP: Abschluss-Review E-C1/B-I3 - im freien Modus gewinnt die erste Kamera-Anforderung eines Frames. true, wenn in
+// diesem Frame schon ein Kamerawechsel ansteht: Tuer, Brunnen, Portal und Handstein warten dann einen Frame (sie fragen
+// das vor ihrer Anforderung und vor einer Reiseabfrage, damit kein Ja verbraucht wird). Ohne freien Modus false.
+bool CoopCamRequestPending();
+
+// COOP: Abschluss-Review B-I1 - der Handstein von reader hat in diesem Frame die Kamera angefordert (Vorschau oder
+// Rueckkehr). Beim folgenden Wechsel in einen anderen Pfad zieht kein Held mit (CoopHeroFollowsScreenChange); die anderen
+// warten unsichtbar an ihrem Ort, bis die Kamera zurueckkehrt (CoopTravelOnScreenChange).
+void CoopNoteHandstoneCamRequest(const Abe& reader);
+bool CoopHandstoneCamRequestThisFrame();
+
+// COOP: Abschluss-Review B-I3 - Tuer-Nummer der Tuer-Anforderung dieses Frames fuer den Tuerzweig von GoTo_Camera_445050
+// (-1: keine). Ersetzt dort im freien Modus die Suche nach "irgendeinem Helden in einer Tuer".
+void CoopNoteDoorCamRequest(s16 doorId);
+s16 CoopDoorCamRequestId();
+
+// COOP: Abschluss-Review B-I2 - darf trigger (Held oder gerittener Elum) ohne Abfrage nach level/path wechseln? Nein,
+// solange ein anderer lebender Slot einen Gegner besitzt oder einen Elum reitet, der den Wechsel nicht uebersteht
+// (Levelwechsel, Lines, Desert Pfad 9, Elum.cpp vScreenChange_411340). Einen anderen Elum-Reiter nimmt die Reise mit.
+bool CoopForcedTripBlocked(const BaseAliveGameObject& trigger, s16 level, s16 path);
+
+// COOP: Abschluss-Review B-I2 - Elum wird zerstoert: wer ihn noch steuert, steuert wieder seinen Abe (kein haengender
+// Zeiger in Coop().mControlled). Nur im freien Modus.
+void CoopOnElumGone(const BaseAliveGameObject* pElum);
 
 // COOP: Text der Abfrage fuer den lokalen Slot zeichnen. Nur Anzeige: liest den Simulationszustand, schreibt keinen.
 // Aufruf innerhalb CoopViewRenderScope (Zufallsindizes werden danach zurueckgesetzt).

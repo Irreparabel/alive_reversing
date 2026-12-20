@@ -3352,9 +3352,28 @@ void Abe::VOn_Tlv_Collision_421130(Path_TLV* pTlv)
 
                 field_144_saved_level = gMap_507BA8.field_0_current_level;
                 field_142_saved_path = gMap_507BA8.field_2_current_path;
+#if NETPLAY_COOP
+                // COOP: Abschluss-Review E-I3 - im freien Modus die Kamera der Zelle dieses Abe, nicht die Simulationskamera
+                // (die kann beim anderen Spieler stehen). Ohne freien Modus wie upstream.
+                s16 coopSavedCamera = gMap_507BA8.field_4_current_camera;
+                if (CoopFreeRoam())
+                {
+                    const s32 coopCellCamera = CoopCameraNumberAt(CoopCellOf(*this));
+                    if (coopCellCamera >= 0)
+                    {
+                        coopSavedCamera = static_cast<s16>(coopCellCamera);
+                    }
+                }
+                field_140_saved_camera = coopSavedCamera;
+#else
                 field_140_saved_camera = gMap_507BA8.field_4_current_camera;
+#endif
 
+#if NETPLAY_COOP
+                if (gRestartRuptureFarmsSavedMuds_5076C8 == 0 && gMap_507BA8.field_0_current_level == LevelIds::eRuptureFarmsReturn_13 && gMap_507BA8.field_2_current_path == 19 && coopSavedCamera == 3)
+#else
                 if (gRestartRuptureFarmsSavedMuds_5076C8 == 0 && gMap_507BA8.field_0_current_level == LevelIds::eRuptureFarmsReturn_13 && gMap_507BA8.field_2_current_path == 19 && gMap_507BA8.field_4_current_camera == 3)
+#endif
                 {
                     gRestartRuptureFarmsKilledMuds_5076C4 = sKilledMudokons_5076BC;
                     gRestartRuptureFarmsSavedMuds_5076C8 = sRescuedMudokons_5076C0;
@@ -3364,6 +3383,7 @@ void Abe::VOn_Tlv_Collision_421130(Path_TLV* pTlv)
 
                 SaveGame::SaveToMemory_459490(&gSaveBuffer_505668);
 #if NETPLAY_COOP
+                gSaveBuffer_505668.field_238_current_camera = coopSavedCamera; // COOP: Abschluss-Review E-I3, s. o.
                 // COOP: Weltzustand bleibt in gSaveBuffer; zusaetzlich der eigene Schnappschuss dieses Helden.
                 // Slot -1 (nicht registriert): nichts tun.
                 {
@@ -5775,6 +5795,12 @@ void Abe::IntoPortalStates_4262A0()
         }
         case PortalSubStates::eSetNewActiveCamera_1:
         {
+#if NETPLAY_COOP
+            if (CoopCamRequestPending())
+            {
+                break; // COOP: Abschluss-Review E-C1 - erste Kamera-Anforderung des Frames gewinnt; einen Frame warten
+            }
+#endif
             if (field_1A0_portal->VStateIs16())
             {
                 LevelIds level = {};
@@ -5799,7 +5825,9 @@ void Abe::IntoPortalStates_4262A0()
                 field_1A0_portal->VIncreaseTimerAndKillPortalClipper();
                 field_1A0_portal = 0;
 #if NETPLAY_COOP
-                if (!CoopTravelArrived(*this)) // COOP: Task 11, gemeinsame Reise nach Zustimmung
+                // COOP: Task 11, gemeinsame Reise nach Zustimmung. Ohne Reise (Portal im selben Pfad) zieht nur der Leinen-Modus
+                // den Partner heran; frei im Abschnitt bleibt jeder, wo er ist (Abschluss-Review B-M3/E-M6).
+                if (!CoopTravelArrived(*this) && !CoopFreeRoam())
                 {
                     CoopBringPartnerTo(*this); // COOP: beim Bildwechsel stand der Reisende noch nicht am Ausgang
                 }
@@ -8409,6 +8437,10 @@ void Abe::Motion_81_InsideWellExpress_431320()
     field_120_x_vel_slow_by = FP_FromInteger(0);
 
 #if NETPLAY_COOP
+    if (CoopCamRequestPending())
+    {
+        return; // COOP: Abschluss-Review E-C1 - in diesem Frame wechselt schon die Kamera; einen Frame im Brunnen warten
+    }
     // COOP: Task 11, frei im Abschnitt - ein Brunnen in einen anderen Pfad oder ein anderes Level fragt den anderen
     // Spieler. Bis zur Antwort wartet Abe im Brunnen; bei Nein kommt er aus demselben Brunnen wieder heraus (wie der
     // Rueckweg aus Lines, wenn Paramonia bzw. Scrabania schon erledigt sind).
@@ -8760,6 +8792,12 @@ void Abe::Motion_88_HandstoneBegin_430590()
                         break;
                     case TlvTypes::HandStone_100:
                     {
+#if NETPLAY_COOP
+                        if (CoopCamRequestPending())
+                        {
+                            break; // COOP: Abschluss-Review E-C1 - erste Kamera-Anforderung des Frames gewinnt; naechster Frame
+                        }
+#endif
                         field_10_anim.field_4_flags.Clear(AnimFlags::eBit3_Render);
                         field_110_state.stone = StoneStates::eWaitForInput_6;
                         field_16E_cameraIdx = 1;
@@ -8779,6 +8817,9 @@ void Abe::Motion_88_HandstoneBegin_430590()
                             field_174_pathStone.dataHandstone.camera1.path,
                             field_174_pathStone.dataHandstone.camera1.camera,
                             CameraSwapEffects::eInstantChange_0, 0, 0);
+#if NETPLAY_COOP
+                        CoopNoteHandstoneCamRequest(*this); // COOP: Abschluss-Review B-I1
+#endif
                         break;
                     }
                     default:
@@ -8887,6 +8928,12 @@ void Abe::Motion_88_HandstoneBegin_430590()
                 {
                     field_110_state.stone = StoneStates::eSetActiveCamToAbe_12;
                 }
+#if NETPLAY_COOP
+                else if (CoopCamRequestPending())
+                {
+                    break; // COOP: Abschluss-Review E-C1 - erste Kamera-Anforderung des Frames gewinnt; naechster Frame
+                }
+#endif
                 else
                 {
                     field_158_pDeathFadeout->field_6_flags.Set(Options::eDead_Bit3);
@@ -8899,16 +8946,28 @@ void Abe::Motion_88_HandstoneBegin_430590()
                     }
                     field_158_pDeathFadeout = pDeathFadeOutMem;
                     gMap_507BA8.SetActiveCam_444660(camera.level, camera.path, camera.camera, CameraSwapEffects::eInstantChange_0, 0, 0);
+#if NETPLAY_COOP
+                    CoopNoteHandstoneCamRequest(*this); // COOP: Abschluss-Review B-I1
+#endif
                 }
             }
             break;
         }
         case StoneStates::eSetActiveCamToAbe_12:
+#if NETPLAY_COOP
+            if (CoopCamRequestPending())
+            {
+                break; // COOP: Abschluss-Review E-C1 - erste Kamera-Anforderung des Frames gewinnt; naechster Frame
+            }
+#endif
             if (field_158_pDeathFadeout->field_6E_bDone)
             {
                 field_10_anim.field_4_flags.Set(AnimFlags::eBit3_Render);
                 field_110_state.stone = StoneStates::eCircularFadeExit_13;
                 gMap_507BA8.SetActiveCam_444660(field_190_level, field_192_path, field_194_camera, CameraSwapEffects::eInstantChange_0, 0, 0);
+#if NETPLAY_COOP
+                CoopNoteHandstoneCamRequest(*this); // COOP: Abschluss-Review B-I1
+#endif
             }
             break;
         case StoneStates::eCircularFadeExit_13:
@@ -10270,6 +10329,10 @@ void Abe::Motion_156_DoorEnter_42D370()
                 // COOP: Task 11, frei im Abschnitt - eine Tuer in einen anderen Pfad oder ein anderes Level fragt den
                 // anderen Spieler, bevor ResetPath Schalter und Objekte zuruecksetzt (task-11-review I1). Bis zur Antwort
                 // wartet Abe unsichtbar in der Tuer; bei Nein kommt er wieder heraus.
+                if (CoopCamRequestPending())
+                {
+                    return; // COOP: Abschluss-Review E-C1 - in diesem Frame wechselt schon die Kamera; vor der Abfrage warten
+                }
                 if (CoopFreeRoam())
                 {
                     auto pCoopDoor = static_cast<Path_Door*>(gMap_507BA8.TLV_Get_At_446260(
@@ -10349,6 +10412,12 @@ void Abe::Motion_156_DoorEnter_42D370()
                 field_FC_current_motion = eAbeMotions::Motion_3_Fall_42E7F0;
                 return;
             }
+            // COOP: Abschluss-Review E-C1/B-I3 - im freien Modus gewinnt die erste Kamera-Anforderung eines Frames. Steht
+            // schon eine an (anderer Held, Rand, Respawn), wartet die Tuer einen Frame, statt sie zu ueberschreiben.
+            if (CoopCamRequestPending())
+            {
+                return;
+            }
 #endif
             gMap_507BA8.field_1E_door = 1;
             const auto changeEffect = kPathChangeEffectToInternalScreenChangeEffect_4CDC78[pDoorTlv->field_3A_wipe_effect];
@@ -10357,6 +10426,9 @@ void Abe::Motion_156_DoorEnter_42D370()
             {
                 flag = 1;
             }
+#if NETPLAY_COOP
+            const s16 coopCamSet =
+#endif
             gMap_507BA8.SetActiveCam_444660(
                 pDoorTlv->field_18_level,
                 pDoorTlv->field_1A_path,
@@ -10366,6 +10438,19 @@ void Abe::Motion_156_DoorEnter_42D370()
                 flag);
             field_110_state.door = AbeDoorStates::eSetNewAbePosition_5;
             field_196_door_id = pDoorTlv->field_24_target_door_number;
+#if NETPLAY_COOP
+            if (CoopFreeRoam())
+            {
+                if (coopCamSet)
+                {
+                    CoopNoteDoorCamRequest(field_196_door_id); // fuer den Tuerzweig von GoTo_Camera_445050
+                }
+                else
+                {
+                    gMap_507BA8.field_1E_door = 0; // Tuer in dieselbe Kamera: kein Wechsel, also auch kein Tuerzweig
+                }
+            }
+#endif
             return;
         }
         case AbeDoorStates::eSetNewAbePosition_5:
@@ -10376,6 +10461,27 @@ void Abe::Motion_156_DoorEnter_42D370()
             auto pPathDoor = static_cast<Path_Door*>(gMap_507BA8.TLV_First_Of_Type_In_Camera_4464A0(TlvTypes::Door_6, 0));
             field_F0_pTlv = pPathDoor;
 
+#if NETPLAY_COOP
+            // COOP: Abschluss-Review E-C1 - die Zieltuer muss in der jetzt aktuellen Kamera liegen. Im freien Modus nie
+            // abstuerzen: ohne sie wie bei einer fehlenden Tuer fallen (task-11-review C1).
+            if (CoopFreeRoam())
+            {
+                while (pPathDoor && pPathDoor->field_20_door_number != field_196_door_id)
+                {
+                    pPathDoor = static_cast<Path_Door*>(Path_TLV::TLV_Next_Of_Type_446500(pPathDoor, TlvTypes::Door_6));
+                }
+                field_F0_pTlv = pPathDoor;
+                if (!pPathDoor)
+                {
+                    LOG_ERROR("COOPDIAG Zieltuer " << field_196_door_id << " nicht in Kamera " << gMap_507BA8.field_4_current_camera << " - Abe faellt");
+                    field_110_state.door = AbeDoorStates::eAbeComesIn_0;
+                    field_10_anim.field_4_flags.Set(AnimFlags::eBit3_Render);
+                    field_F4_pLine = nullptr;
+                    field_FC_current_motion = eAbeMotions::Motion_3_Fall_42E7F0;
+                    return;
+                }
+            }
+#endif
             while (pPathDoor->field_20_door_number != field_196_door_id)
             {
                 pPathDoor = static_cast<Path_Door*>(Path_TLV::TLV_Next_Of_Type_446500(field_F0_pTlv, TlvTypes::Door_6));

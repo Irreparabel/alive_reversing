@@ -94,6 +94,14 @@ bool CoopHeroFollowsScreenChange(Abe* pHero)
     {
         return false;
     }
+    // COOP: Abschluss-Review B-I1 - eine Handstein-Vorschau in einem anderen Pfad (oder ihre Rueckkehr) zieht im freien
+    // Modus niemanden mit, auch den Lesenden nicht: alle behalten den Pfad ihrer Koordinaten. Die anderen warten
+    // unsichtbar an ihrem Ort (CoopTravelOnScreenChange), der Lesende steht unsichtbar im Handstein-Zustand.
+    if (slot >= 0 && CoopHandstoneCamRequestThisFrame()
+        && (gMap_507BA8.field_0_current_level != gMap_507BA8.field_A_level || gMap_507BA8.field_2_current_path != CoopNormalizePath(gMap_507BA8.field_C_path)))
+    {
+        return false;
+    }
 #endif
     return CoopFollowsScreenChange<BaseAliveGameObject>(pControlled, pHero, gElum_507680);
 }
@@ -384,7 +392,9 @@ Abe* CoopAiTargetHero(FP xpos, FP ypos)
         for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
         {
             const Abe* pHero = Coop().mPlayers.HeroAt(slot);
-            const bool alive = pHero && (activeMask & (1u << slot)) != 0;
+            // Abschluss-Review E-I1: wer nicht auf dem aktiven Pfad steht (geparkt waehrend einer Reise, Handstein-Vorschau),
+            // ist kein Ziel - seine Koordinaten gehoeren zu einem anderen Pfad.
+            const bool alive = pHero && (activeMask & (1u << slot)) != 0 && CoopOnActivePath(*pHero);
             heroes[slot] = SightCandidate{alive, alive, alive ? CoopCellOf(*pHero) : CameraCell{kNoCameraCell, kNoCameraCell},
                                           alive ? FP_GetExponent(pHero->field_A8_xpos) : 0, alive ? FP_GetExponent(pHero->field_AC_ypos) : 0};
         }
@@ -438,7 +448,7 @@ s32 CoopSlotBodyInRect(s32 left, s32 top, s32 right, s32 bottom)
     for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
     {
         const BaseAliveGameObject* pBody = CoopControlled(slot);
-        if (!pBody || !(activeMask & (1u << slot)))
+        if (!pBody || !(activeMask & (1u << slot)) || (CoopFreeRoam() && !CoopOnActivePath(*pBody))) // Abschluss-Review E-I1
         {
             continue;
         }
