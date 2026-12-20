@@ -7,14 +7,17 @@
 //   eReload:      niemand lebt (oder es gibt keinen Partner): Neustart wie upstream.
 //   eWait:        der Partner steckt mitten in seinem Respawn, nachdem er den Neustart schon ausgefuehrt hat;
 //                 ein zweiter Neustart wuerde seinen unterbrechen, also warten und danach neben ihm erscheinen.
+//   eOwnCheckpoint: nur frei im Abschnitt (freeRoam) und der Partner lebt: der Tote kommt an seinem eigenen
+//                 Speicherpunkt zurueck (Schnappschuss), ohne Neustart; der Partner spielt weiter (Spec "Tod und Respawn").
 enum class RespawnPlan
 {
     eReload,
     eJoinPartner,
     eWait,
+    eOwnCheckpoint,
 };
 
-constexpr RespawnPlan DecideRespawn(bool hasPartner, bool partnerRespawning, bool partnerPastReload, bool partnerAlive)
+constexpr RespawnPlan DecideRespawn(bool hasPartner, bool partnerRespawning, bool partnerPastReload, bool partnerAlive, bool freeRoam)
 {
     if (!hasPartner)
     {
@@ -24,7 +27,27 @@ constexpr RespawnPlan DecideRespawn(bool hasPartner, bool partnerRespawning, boo
     {
         return partnerPastReload ? RespawnPlan::eWait : RespawnPlan::eReload;
     }
-    return partnerAlive ? RespawnPlan::eJoinPartner : RespawnPlan::eReload;
+    if (!partnerAlive)
+    {
+        return RespawnPlan::eReload;
+    }
+    return freeRoam ? RespawnPlan::eOwnCheckpoint : RespawnPlan::eJoinPartner;
+}
+
+// COOP: Kann der Held bei eOwnCheckpoint wirklich an seinen Speicherpunkt? Nur mit gueltigem Schnappschuss, der im
+// aktiven Pfad liegt; sonst stuende er gestrandet in einem anderen Pfad. Ist das nicht so, kommt er wie bei
+// eJoinPartner neben dem Partner zurueck (nie ein Neustart, der Partner lebt ja).
+constexpr bool OwnCheckpointReachable(bool snapshotValid, bool snapshotOnActivePath)
+{
+    return snapshotValid && snapshotOnActivePath;
+}
+
+// COOP: Nach einem Pfad- oder Levelwechsel im freien Modus bekommen beide Slots den Ankunftspunkt als Speicherpunkt
+// (CoopSetCheckpointsOnArrival). Geschrieben wird erst, wenn der Ankommende (Anker) lebt, im neuen Pfad steht, auf
+// einer Linie steht (nicht mehr faellt, die Tuer hat ihn abgesetzt) und kein Kamerawechsel mehr laeuft.
+constexpr bool ArrivalCheckpointReady(bool pending, bool anchorActive, bool anchorOnActivePath, bool anchorGrounded, bool mapIdle)
+{
+    return pending && anchorActive && anchorOnActivePath && anchorGrounded && mapIdle;
 }
 
 // Meldet der sterbende Held den Welt-Reset (kEventDeathReset)? Der Reset laesst alle Objekte sich loeschen; nur das

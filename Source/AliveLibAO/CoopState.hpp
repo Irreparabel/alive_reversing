@@ -43,6 +43,10 @@ struct CoopState final
     // Frames, in denen kein steuernder Slot in der Kamerazelle stand (Kamera-Rueckfall, Netplay/CameraCell.hpp).
     s32 mCameraFallbackFrames = 0;
     u32 mCameraFallbackLastFrame = 0; // gnFrameCount des letzten Aufrufs (Zaehler nur ueber zusammenhaengende Frames)
+    // Frei im Abschnitt: ein Pfad-/Levelwechsel wartet darauf, dass beide Slots den Ankunftspunkt als Speicherpunkt
+    // bekommen (CoopSettleArrival). mArrivalSlot: Slot des Ausloesers, -1 = unbekannt (dann der Kameraeigner).
+    bool mArrivalPending = false;
+    s32 mArrivalSlot = -1;
 };
 
 CoopState& Coop();
@@ -207,6 +211,25 @@ bool CoopDeathResetsWorld(const Abe& self);
 // COOP: Stellt den Respawn-Ort von hero neben partner ein (Zonenfeld, gespeicherte Karte = aktuelle Karte), damit
 // Motion_61_Respawn_42CD20 Schritt 1 ihn dort absetzt, statt am Pruefpunkt. Kein Kartenwechsel, kein Neustart.
 void CoopPrepareRespawnBeside(Abe& hero, const Abe& partner);
+
+// COOP: eOwnCheckpoint - stellt den Schnappschuss des Slots wieder her, wenn er im aktiven Pfad liegt
+// (OwnCheckpointReachable). false: nichts angefasst, der Aufrufer setzt den Held neben den Partner.
+bool CoopRestoreOwnCheckpoint(u32 slot, Abe& hero);
+
+// COOP: Steht der Held im Respawn schon an seinem Ort (Schritt 1 ist gelaufen)? Dann zaehlt seine Zelle im freien
+// Modus zu den aktiven Zellen (CoopCells), obwohl er noch nicht als aktiv gilt.
+bool CoopRespawnPlaced(const Abe& hero);
+
+// COOP: Frei im Abschnitt - Pfad-/Levelwechsel vormerken (Map::ScreenChange_4444D0). pTrigger: der Ausloeser des
+// Wechsels (Held, gerittener Elum, besessener Gegner) oder nullptr. Ohne CoopFreeRoam() ohne Wirkung.
+void CoopNoteArrival(const BaseAliveGameObject* pTrigger);
+// COOP: Einmal je Frame (Game_Loop_437630): ist der Ankommende abgesetzt (ArrivalCheckpointReady), beide
+// Speicherpunkte setzen.
+void CoopSettleArrival();
+// COOP: Beide Slots bekommen den Ankunftspunkt als Speicherpunkt (Schnappschuss mit Ort, Kamera, Pfad und Level des
+// Ankommenden; Steine und Bewegung bleiben die eigenen). Anker: der vorgemerkte Ausloeser, wenn er lebt, sonst der
+// Kameraeigner; lebt niemand, passiert nichts. Loescht die Vormerkung. Spec "Tod und Respawn im Netzwerkspiel".
+void CoopSetCheckpointsOnArrival();
 
 // COOP: Das Objekt, das dieser Held gerade besitzt (Possession), sonst nullptr; ohne Slot immer nullptr.
 // Nimmt zuerst die Ablage des Slots, im eigenen Kontext des Helden (sActiveHero_507678 == hero) auch das Global.

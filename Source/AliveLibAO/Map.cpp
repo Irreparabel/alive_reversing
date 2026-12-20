@@ -825,6 +825,7 @@ void Map::ScreenChange_4444D0()
     // mitgezogenen Helden. Deshalb vorher zuruecklegen.
     if (field_2_current_path != field_C_path || field_0_current_level != field_A_level)
     {
+        CoopNoteArrival(field_18_pAliveObj); // COOP: Task 9, beide Speicherpunkte = Ankunft (nur frei im Abschnitt)
         for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
         {
             if (Abe* pHero = Coop().mPlayers.HeroAt(slot))

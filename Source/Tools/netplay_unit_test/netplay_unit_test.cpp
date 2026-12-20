@@ -594,23 +594,58 @@ TEST(PullAlong, ToterHeldWirdWederAnkerNochGezogen) {
 }
 
 TEST(RespawnPlan, OhnePartnerNeustartWieUpstream) {
-    EXPECT_EQ(RespawnPlan::eReload, DecideRespawn(false, false, false, false));
+    EXPECT_EQ(RespawnPlan::eReload, DecideRespawn(false, false, false, false, false));
+    EXPECT_EQ(RespawnPlan::eReload, DecideRespawn(false, false, false, false, true));
 }
 
 TEST(RespawnPlan, LebenderPartnerHeisstNebenIhmWiederKommen) {
     // Genau der Fehler: der Neustart lud die Karte neu und liess den lebenden Abe ausserhalb des Bildes zurueck.
-    EXPECT_EQ(RespawnPlan::eJoinPartner, DecideRespawn(true, false, false, true));
+    EXPECT_EQ(RespawnPlan::eJoinPartner, DecideRespawn(true, false, false, true, false));
 }
 
 TEST(RespawnPlan, ToterPartnerNeustart) {
-    EXPECT_EQ(RespawnPlan::eReload, DecideRespawn(true, false, false, false));
+    EXPECT_EQ(RespawnPlan::eReload, DecideRespawn(true, false, false, false, false));
 }
 
 TEST(RespawnPlan, BeideTotErsterLaedtDerZweiteWartetAufIhn) {
     // Partner steht noch im Respawn, hat aber den Neustart noch nicht ausgefuehrt: dieser Held ist der erste.
-    EXPECT_EQ(RespawnPlan::eReload, DecideRespawn(true, true, false, false));
+    EXPECT_EQ(RespawnPlan::eReload, DecideRespawn(true, true, false, false, false));
     // Partner hat den Neustart ausgefuehrt und ist mitten im Respawn: nicht ein zweites Mal laden, warten.
-    EXPECT_EQ(RespawnPlan::eWait, DecideRespawn(true, true, true, true));
+    EXPECT_EQ(RespawnPlan::eWait, DecideRespawn(true, true, true, true, false));
+}
+
+TEST(RespawnPlan, FreiImAbschnittEigenerSpeicherpunktWennDerPartnerLebt) {
+    EXPECT_EQ(RespawnPlan::eOwnCheckpoint, DecideRespawn(true, false, false, true, true));
+    EXPECT_EQ(RespawnPlan::eJoinPartner, DecideRespawn(true, false, false, true, false));
+    EXPECT_EQ(RespawnPlan::eReload, DecideRespawn(true, false, false, false, true));
+}
+
+TEST(RespawnPlan, FreiImAbschnittBeideTotBleibtWieHeute) {
+    EXPECT_EQ(RespawnPlan::eReload, DecideRespawn(true, true, false, false, true));
+    EXPECT_EQ(RespawnPlan::eWait, DecideRespawn(true, true, true, true, true));
+}
+
+TEST(RespawnPlan, EigenerSpeicherpunktLaesstDieWeltStehen) {
+    EXPECT_FALSE(DeathResetsWorld(RespawnPlan::eOwnCheckpoint, false));
+    EXPECT_FALSE(DeathResetsWorld(RespawnPlan::eOwnCheckpoint, true));
+    // Die Kamera bleibt beim Kameraeigner; die Anzeige des Toten folgt ihm ueber seine eigene Zelle (Task 7).
+    EXPECT_FALSE(CameraFollowsRespawn(RespawnPlan::eOwnCheckpoint, true));
+    EXPECT_FALSE(CameraFollowsRespawn(RespawnPlan::eOwnCheckpoint, false));
+}
+
+TEST(RespawnPlan, EigenerSpeicherpunktNurMitSchnappschussImAktivenPfad) {
+    EXPECT_TRUE(OwnCheckpointReachable(true, true));
+    EXPECT_FALSE(OwnCheckpointReachable(false, true)); // noch kein Pruefpunkt: neben den Partner
+    EXPECT_FALSE(OwnCheckpointReachable(true, false)); // Pruefpunkt in anderem Pfad: Held waere gestrandet
+}
+
+TEST(ArrivalCheckpoint, ErstWennDerAnkommendeSteht) {
+    EXPECT_TRUE(ArrivalCheckpointReady(true, true, true, true, true));
+    EXPECT_FALSE(ArrivalCheckpointReady(false, true, true, true, true)); // kein Wechsel offen
+    EXPECT_FALSE(ArrivalCheckpointReady(true, false, true, true, true)); // Anker tot oder im Respawn
+    EXPECT_FALSE(ArrivalCheckpointReady(true, true, false, true, true)); // Anker noch im alten Pfad
+    EXPECT_FALSE(ArrivalCheckpointReady(true, true, true, false, true)); // Anker faellt noch / steht auf keiner Linie
+    EXPECT_FALSE(ArrivalCheckpointReady(true, true, true, true, false)); // Kamerawechsel laeuft noch
 }
 
 TEST(HeroAlive, GesunderHeldIstAktiv) {

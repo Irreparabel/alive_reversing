@@ -7391,7 +7391,17 @@ void Abe::Motion_61_Respawn_42CD20()
                 // andere Held) bleibt stehen. Ohne Slot oder ohne Pruefpunkt: bisheriger SaveData-Pfad.
                 {
                     const s32 coopSlot = Coop().mPlayers.SlotOf(this);
-                    if (coopPlan == RespawnPlan::eJoinPartner)
+                    if (coopPlan == RespawnPlan::eOwnCheckpoint)
+                    {
+                        // COOP: Task 9, frei im Abschnitt - an den eigenen Speicherpunkt, ohne Neustart und ohne die
+                        // Kamera zu bewegen (sie bleibt beim Kameraeigner, CoopCameraOwnerSlot; die Anzeige dieses
+                        // Spielers folgt seiner Zelle). Liegt kein Speicherpunkt im aktiven Pfad: neben den Partner.
+                        if (coopSlot < 0 || !CoopRestoreOwnCheckpoint(static_cast<u32>(coopSlot), *this))
+                        {
+                            CoopPrepareRespawnBeside(*this, *pCoopPartner);
+                        }
+                    }
+                    else if (coopPlan == RespawnPlan::eJoinPartner)
                     {
                         CoopPrepareRespawnBeside(*this, *pCoopPartner); // COOP: kein Neustart, der Partner bleibt im Bild
                     }
@@ -7434,6 +7444,14 @@ void Abe::Motion_61_Respawn_42CD20()
         }
         case 1:
         {
+#if NETPLAY_COOP
+            // COOP: Task 9, reitet ein anderer Slot den Elum, gehoert er ihm: Groesse und Ebene nicht auf diesen
+            // Held umstellen (am eigenen Speicherpunkt kann die Groesse eine andere sein).
+            const s32 coopElumRider = CoopRiderSlot(gElum_507680);
+            Elum* const pRespawnElum = (CoopFreeRoam() && coopElumRider >= 0 && coopElumRider != Coop().mPlayers.SlotOf(this)) ? nullptr : gElum_507680;
+#else
+            Elum* const pRespawnElum = gElum_507680;
+#endif
             field_B2_lvl_number = field_144_saved_level;
             field_B0_path_number = field_142_saved_path;
             field_A8_xpos = FP_FromInteger(field_138_zone_top_left.field_0_x);
@@ -7444,28 +7462,28 @@ void Abe::Motion_61_Respawn_42CD20()
             field_10_anim.field_4_flags.Set(AnimFlags::eBit5_FlipX, field_2A8_flags.Get(Flags_2A8::e2A8_eBit16_AbeSpawnDir));
             MapFollowMe_401D30(TRUE);
             SetTint_418750(sAbeTints_4C6438, gMap_507BA8.field_0_current_level);
-            if (gElum_507680)
+            if (pRespawnElum)
             {
-                gElum_507680->field_BC_sprite_scale = field_BC_sprite_scale;
+                pRespawnElum->field_BC_sprite_scale = field_BC_sprite_scale;
             }
             if (field_BC_sprite_scale == FP_FromDouble(0.5))
             {
                 field_10_anim.field_C_layer = Layer::eLayer_AbeMenu_Half_13;
                 field_C6_scale = 0;
-                if (gElum_507680)
+                if (pRespawnElum)
                 {
-                    gElum_507680->field_10_anim.field_C_layer = Layer::eLayer_ZapLinesElum_Half_9;
-                    gElum_507680->field_C6_scale = 0;
+                    pRespawnElum->field_10_anim.field_C_layer = Layer::eLayer_ZapLinesElum_Half_9;
+                    pRespawnElum->field_C6_scale = 0;
                 }
             }
             else
             {
                 field_10_anim.field_C_layer = Layer::eLayer_AbeMenu_32;
                 field_C6_scale = 1;
-                if (gElum_507680)
+                if (pRespawnElum)
                 {
-                    gElum_507680->field_10_anim.field_C_layer = Layer::eLayer_ZapLinesElum_28;
-                    gElum_507680->field_C6_scale = 1;
+                    pRespawnElum->field_10_anim.field_C_layer = Layer::eLayer_ZapLinesElum_28;
+                    pRespawnElum->field_C6_scale = 1;
                 }
             }
             field_10_anim.field_4_flags.Clear(AnimFlags::eBit3_Render);

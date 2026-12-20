@@ -160,8 +160,18 @@ ActiveCells CollectActiveCells(CameraCell camera, const BaseAliveGameObject* pMo
     for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
     {
         Abe* pHero = Coop().mPlayers.HeroAt(slot);
-        if (!pHero || !(activeMask & (1u << slot)))
+        if (!pHero)
         {
+            continue;
+        }
+        if (!(activeMask & (1u << slot)))
+        {
+            // COOP: Task 9, ein Held im Respawn steht nach Schritt 1 an seinem Speicherpunkt (eOwnCheckpoint): diese
+            // Zelle wird schon jetzt aktiv, damit sie gebaut ist, wenn er erscheint.
+            if (CoopRespawnPlaced(*pHero) && CoopOnActivePath(*pHero))
+            {
+                AddIfCamera(cells, cellOf(*pHero));
+            }
             continue;
         }
         if (CoopOnActivePath(*pHero))

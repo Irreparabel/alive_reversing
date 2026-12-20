@@ -443,6 +443,7 @@ EXPORT void CC Game_Loop_437630()
         Events_Reset_Active_417320();
 
 #if NETPLAY_COOP
+        CoopSettleArrival(); // COOP: Task 9, Speicherpunkte nach einem Pfad-/Levelwechsel, sobald der Ankommende steht
         CoopUpdateActiveCells(); // COOP: Zusatzzellen des freien Modus laden/freigeben, vor den Objekt-Updates
 #endif
 
