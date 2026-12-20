@@ -614,7 +614,8 @@ void CoopTravelOnScreenChange(bool pathChanged, bool sliceCam, s16 oldLevel, s16
         // andere Pfadwechsel (z. B. waehrend des Sprungs ins Portal) bricht die Reise ab (task-11-rereview N1).
         const TravelExit& dest = sTravel.mPendingExit;
         const bool isTrip = dest.mLevel == newLevel && dest.mPath == newPath
-                         && (sTravel.mPendingKind != TravelExitKind::eEdge || (sliceCam && SlotOfBody(gMap_507BA8.field_18_pAliveObj) == slot));
+                         && (sTravel.mPendingKind == TravelExitKind::eEdge ? (sliceCam && SlotOfBody(gMap_507BA8.field_18_pAliveObj) == slot)
+                                                                          : !sliceCam); // Tuer, Brunnen, Portal: nie ueber einen Rand (task-11-rereview2 R1)
         if (isTrip)
         {
             if (sTravel.mPendingKind == TravelExitKind::eEdge)
@@ -664,8 +665,10 @@ void CoopTravelOnScreenChange(bool pathChanged, bool sliceCam, s16 oldLevel, s16
         return;
     }
 
-    // Ohne Ausloeser (Handstein, Respawn, Neuladen) steht niemand sicher im neuen Pfad: die Herausgeholten warten
-    // unsichtbar und kommen neben den Anker, sobald die Kamera in dessen Pfad zurueckkehrt (task-11-rereview N4).
+    // Ohne Ausloeser: Herausgeholte kommen neben einen, der nicht gewartet hat (z. B. den Respawnenden, der schon am
+    // Speicherpunkt steht). Nur waehrend einer Handstein-Vorschau steht der Anker noch im alten Pfad: dann warten sie
+    // unsichtbar, bis die Kamera dorthin zurueckkehrt (task-11-rereview N4, task-11-rereview2 R2). Ohne Anker fallen sie
+    // sichtbar, wo sie sind.
     if (released != 0)
     {
         s32 anchor = -1;
@@ -676,35 +679,50 @@ void CoopTravelOnScreenChange(bool pathChanged, bool sliceCam, s16 oldLevel, s16
                 anchor = static_cast<s32>(s);
             }
         }
-        for (u32 s = 0; s < kMaxCoopPlayers; s++)
+        const Abe* pAnchor = anchor >= 0 ? Coop().mPlayers.HeroAt(static_cast<u32>(anchor)) : nullptr;
+        const bool preview = pAnchor
+                          && (pAnchor->field_FC_current_motion == eAbeMotions::Motion_88_HandstoneBegin_430590
+                              || pAnchor->field_FC_current_motion == eAbeMotions::Motion_89_HandstoneEnd_430E80);
+        if (preview)
         {
-            Abe* pHero = Coop().mPlayers.HeroAt(s);
-            if (pHero && (released & (1u << s)))
+            for (u32 s = 0; s < kMaxCoopPlayers; s++)
             {
-                pHero->field_FC_current_motion = eAbeMotions::Motion_15_Null_42A210;
-                sTravel.mParkedMask |= (1u << s);
+                Abe* pHero = Coop().mPlayers.HeroAt(s);
+                if (pHero && (released & (1u << s)))
+                {
+                    pHero->field_FC_current_motion = eAbeMotions::Motion_15_Null_42A210;
+                    sTravel.mParkedMask |= (1u << s);
+                }
             }
+            if (!sTravel.mHomeValid)
+            {
+                sTravel.mHomeValid = true;
+                sTravel.mHomeLevel = oldLevel;
+                sTravel.mHomePath = oldPath;
+                sTravel.mHomeAnchor = anchor;
+                sTravel.mHomeFrame = gnFrameCount_507670;
+            }
+            LOG_INFO("COOPPROMPT WartetAufRueckkehr maske " << released << " anker " << anchor << " pfad " << oldLevel << "/" << oldPath << " frame " << gnFrameCount_507670);
         }
-        if (anchor >= 0 && !sTravel.mHomeValid)
+        else if (anchor >= 0)
         {
-            sTravel.mHomeValid = true;
-            sTravel.mHomeLevel = oldLevel;
-            sTravel.mHomePath = oldPath;
-            sTravel.mHomeAnchor = anchor;
-            sTravel.mHomeFrame = gnFrameCount_507670;
+            LOG_INFO("COOPPROMPT NebenAnker maske " << released << " anker " << anchor << " frame " << gnFrameCount_507670);
+            PlacePartnersBeside(static_cast<u32>(anchor), released);
         }
-        LOG_INFO("COOPPROMPT WartetAufRueckkehr maske " << released << " anker " << anchor << " pfad " << oldLevel << "/" << oldPath << " frame " << gnFrameCount_507670);
-        return;
+        else
+        {
+            LOG_INFO("COOPPROMPT OhneAnker maske " << released << " frame " << gnFrameCount_507670); // fallen sichtbar (ReleaseFromExit)
+        }
     }
 
     if (sTravel.mHomeValid && newLevel == sTravel.mHomeLevel && newPath == sTravel.mHomePath)
     {
-        const u32 anchor = static_cast<u32>(sTravel.mHomeAnchor);
+        const s32 anchor = sTravel.mHomeAnchor;
         sTravel.mHomeValid = false;
         LOG_INFO("COOPPROMPT Rueckkehr anker " << anchor << " frame " << gnFrameCount_507670);
-        if (SelfControlled(anchor))
+        if (anchor >= 0 && SelfControlled(static_cast<u32>(anchor)))
         {
-            PlacePartnersBeside(anchor, sTravel.mParkedMask);
+            PlacePartnersBeside(static_cast<u32>(anchor), sTravel.mParkedMask);
         }
         UnparkAll("rueckkehr");
     }
