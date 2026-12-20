@@ -12,10 +12,97 @@
 #include "PossessionFlicker.hpp"
 #include "Math.hpp"
 #include "stdlib.hpp"
+#if NETPLAY_COOP
+    #include "CoopState.hpp"
+    #include "CoopCells.hpp"
+    #include "../AliveLibCommon/Netplay/CameraCell.hpp"
+#endif
 #undef min
 #undef max
 
 namespace AO {
+
+#if NETPLAY_COOP
+namespace {
+
+// COOP: Bildschirm-Ursprung (Welt, linke obere Ecke) der Kamerazelle, so wie Map::GoTo_Camera_445050 die
+// Kamera setzt und der Ctor ihn aus pScreenManager_4FF7C8->field_10_pCamPos liest.
+void CoopCellScreenOrigin(CameraCell cell, s32& ox, s32& oy)
+{
+    const Map& map = gMap_507BA8;
+    ox = cell.mX * map.field_D4_pPathData->field_C_grid_width + 440 - pScreenManager_4FF7C8->field_14_xpos;
+    oy = cell.mY * map.field_D4_pPathData->field_E_grid_height + 240 - pScreenManager_4FF7C8->field_16_ypos;
+}
+
+// COOP: Im freien Modus haengt "im Bild" beim Zeichnen am lokalen Bild (CoopViewRenderScope). Die Kollisions-
+// rechtecke, die das Original in VRender_456340 schreibt, rechnet darum hier die Simulation, auf beiden PCs gleich:
+// dieselbe Rechnung wie VRender_456340, aber im Bildschirm der Zelle, in der der Ring liegt, und nur, wenn diese
+// Zelle aktiv ist (Original: nur im Bild der Kamera). Gespeichert relativ zu field_25E/260 wie im Original, damit
+// CollideWithObjects_456250 unveraendert in Weltkoordinaten umrechnet. Liegt der Ring in der Kamerazelle (und hat
+// sich die Kamera seit dem Bau nicht bewegt), ist das Ergebnis bitgleich zum Original.
+void CoopComputeCollideRects(AbilityRing& ring)
+{
+    const Map& map = gMap_507BA8;
+    if (!map.field_D4_pPathData || !pScreenManager_4FF7C8 || ring.field_270_level != map.field_0_current_level
+        || ring.field_272_path != map.field_2_current_path || !CoopCellActive(ring.field_23C_xpos, ring.field_240_ypos))
+    {
+        return; // wie das Original ausserhalb des Bildes: nichts schreiben
+    }
+
+    const CameraCell cell = CameraCellOf(FP_GetExponent(ring.field_23C_xpos), FP_GetExponent(ring.field_240_ypos),
+                                         map.field_D4_pPathData->field_C_grid_width, map.field_D4_pPathData->field_E_grid_height);
+    s32 ox = 0;
+    s32 oy = 0;
+    CoopCellScreenOrigin(cell, ox, oy);
+    const s16 screenXPos = static_cast<s16>(FP_GetExponent(ring.field_23C_xpos) - ox);
+    const s16 screenYPos = static_cast<s16>(FP_GetExponent(ring.field_240_ypos) - oy);
+    const s16 dx = static_cast<s16>(ox - ring.field_25E_screenX);
+    const s16 dy = static_cast<s16>(oy - ring.field_260_screenY);
+
+    s16 y3 = screenYPos;
+    s16 y4 = screenYPos;
+    s16 x3 = PsxToPCX(FP_GetExponent(FP_FromInteger(screenXPos) + (ring.field_244_left * ring.field_250_scaleX)), 11);
+    s16 x4 = PsxToPCX(FP_GetExponent(FP_FromInteger(screenXPos) + (ring.field_248_right * ring.field_250_scaleX)), 11);
+
+    u8 ang = 4;
+    for (s32 i = 0; i < 64; i++)
+    {
+        const s16 x1 = (s16) PsxToPCX(screenXPos + FP_GetExponent(ring.field_244_left * Math_Sine_451110(ang) * ring.field_250_scaleX), 11);
+        const s16 x2 = (s16) PsxToPCX(screenXPos + FP_GetExponent(ring.field_248_right * Math_Sine_451110(ang) * ring.field_250_scaleX), 11);
+        const s16 y1 = screenYPos + FP_GetExponent(ring.field_244_left * Math_Cosine_4510A0(ang) * ring.field_254_scaleY);
+        const s16 y2 = screenYPos + FP_GetExponent(ring.field_248_right * Math_Cosine_4510A0(ang) * ring.field_254_scaleY);
+
+        const s16 x = std::min(std::min(x1, x3), std::min(x2, x4));
+        const s16 y = std::min(std::min(y1, y3), std::min(y2, y4));
+        const s16 w = std::max(std::max(x1, x3), std::max(x2, x4));
+        const s16 h = std::max(std::max(y1, y3), std::max(y2, y4));
+
+        PSX_RECT& r = ring.field_3C_collide_rects[i];
+        if (w < 0 || x > 640 || y > 240 || h < 0)
+        {
+            r = {};
+        }
+        else
+        {
+            r = {x, y, w, h};
+            r.x = PCToPsxX(r.x, 20);
+            r.w = PCToPsxX(r.w, 20);
+        }
+        r.x += dx;
+        r.w += dx;
+        r.y += dy;
+        r.h += dy;
+
+        x3 = x1;
+        y3 = y1;
+        x4 = x2;
+        y4 = y2;
+        ang += 4;
+    }
+}
+
+} // namespace
+#endif
 
 AbilityRing* CC AbilityRing::Factory_447590(FP xpos, FP ypos, RingTypes ring_type)
 {
@@ -225,6 +312,23 @@ void AbilityRing::VRender_456340(PrimHeader** ppOt)
             field_240_ypos,
             0)) //&& !field_290_bFindingTarget) Missing part of the check from AE
     {
+#if NETPLAY_COOP
+        // COOP: im freien Modus rechnet VUpdate_455ED0 die Kollisionsrechtecke (CoopComputeCollideRects); das Zeichnen
+        // haengt am lokalen Bild und darf sie nicht schreiben. Die Bildschirmposition ist relativ zur Simulations-
+        // kamera (field_25E/260); fuer die Dauer des Zeichnens auf das angezeigte Bild umrechnen und danach zurueck.
+        const bool coopRenderWritesRects = !CoopFreeRoam();
+        const s16 coopSavedScreenXPos = field_262_screenXPos;
+        const s16 coopSavedScreenYPos = field_264_screenYPos;
+        if (!coopRenderWritesRects)
+        {
+            const s32 viewOriginX = FP_GetExponent(pScreenManager_4FF7C8->field_10_pCamPos->field_0_x - FP_FromInteger(pScreenManager_4FF7C8->field_14_xpos));
+            const s32 viewOriginY = FP_GetExponent(pScreenManager_4FF7C8->field_10_pCamPos->field_4_y - FP_FromInteger(pScreenManager_4FF7C8->field_16_ypos));
+            field_262_screenXPos = static_cast<s16>(field_262_screenXPos + field_25E_screenX - viewOriginX);
+            field_264_screenYPos = static_cast<s16>(field_264_screenYPos + field_260_screenY - viewOriginY);
+        }
+#else
+        constexpr bool coopRenderWritesRects = true;
+#endif
         s16 y3 = field_264_screenYPos;
         s16 y4 = field_264_screenYPos;
 
@@ -252,10 +356,13 @@ void AbilityRing::VRender_456340(PrimHeader** ppOt)
             if (rect.w < 0 || rect.x > 640 || rect.y > 240 || rect.h < 0)
             {
                 //TODO untie from Render() into Update()
-                field_3C_collide_rects[i].x = 0;
-                field_3C_collide_rects[i].w = 0;
-                field_3C_collide_rects[i].y = 0;
-                field_3C_collide_rects[i].h = 0;
+                if (coopRenderWritesRects)
+                {
+                    field_3C_collide_rects[i].x = 0;
+                    field_3C_collide_rects[i].w = 0;
+                    field_3C_collide_rects[i].y = 0;
+                    field_3C_collide_rects[i].h = 0;
+                }
             }
             else
             {
@@ -274,9 +381,12 @@ void AbilityRing::VRender_456340(PrimHeader** ppOt)
                     rect.h,
                     pScreenManager_4FF7C8->field_2E_idx);
 
-                field_3C_collide_rects[i] = rect;
-                field_3C_collide_rects[i].x = PCToPsxX(field_3C_collide_rects[i].x, 20);
-                field_3C_collide_rects[i].w = PCToPsxX(field_3C_collide_rects[i].w, 20);
+                if (coopRenderWritesRects)
+                {
+                    field_3C_collide_rects[i] = rect;
+                    field_3C_collide_rects[i].x = PCToPsxX(field_3C_collide_rects[i].x, 20);
+                    field_3C_collide_rects[i].w = PCToPsxX(field_3C_collide_rects[i].w, 20);
+                }
             }
 
             x3 = x1;
@@ -287,6 +397,10 @@ void AbilityRing::VRender_456340(PrimHeader** ppOt)
             ang += 4;
         }
         OrderingTable_Add_498A80(OtLayer(ppOt, field_10_layer), &field_1C_primSetTPage[gPsxDisplay_504C78.field_A_buffer_index].mBase);
+#if NETPLAY_COOP
+        field_262_screenXPos = coopSavedScreenXPos;
+        field_264_screenYPos = coopSavedScreenYPos;
+#endif
     }
 }
 
@@ -407,6 +521,15 @@ void AbilityRing::VUpdate_455ED0()
         default:
             return;
     }
+
+#if NETPLAY_COOP
+    // COOP: Im Original schreibt VRender_456340 die Rechtecke nach diesem Update mit dem neuen Radius, und das naechste
+    // Update liest sie in CollideWithObjects_456250. Im freien Modus hier an derselben Stelle der Abfolge rechnen.
+    if (field_274_ring_type == RingTypes::eExplosive_Emit_1 && CoopFreeRoam())
+    {
+        CoopComputeCollideRects(*this);
+    }
+#endif
 }
 
 void AbilityRing::VScreenChanged()
