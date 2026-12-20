@@ -147,6 +147,15 @@ Abe* CoopNearestHeroTo(FP xpos, FP ypos);
 // statt dass die KI in einen Nullzeiger laeuft.
 Abe* CoopAiTargetHero(FP xpos, FP ypos);
 
+// COOP: Task 8, Ziel einer Falle, die upstream fest sActiveHero_507678 nimmt (Bienen): im freien Modus
+// CoopAiTargetHero (zuerst der Abe in ihrer Zelle), sonst sActiveHero_507678 wie upstream.
+Abe* CoopFreeRoamTargetHero(FP xpos, FP ypos);
+
+// COOP: Task 8, erster Slot (Slot-Reihenfolge) mit lebendem Helden, dessen gesteuerter Koerper im Rechteck steht
+// (Grenzen eingeschlossen, ganze Weltkoordinaten), -1 wenn keiner. Fuer Regeln, die upstream nur
+// sControlledCharacter_50767C pruefen (unsichtbarer Schalter, Sicherheitstuer). Nur im Coop-Build.
+s32 CoopSlotBodyInRect(s32 left, s32 top, s32 right, s32 bottom);
+
 // COOP: Held, der gerade eine Tuer benutzt (Motion_156/157), der Ersatz fuer das fest auf Abe 1
 // zeigende sActiveHero_507678 in Door und Map. Gehen beide durch, gewinnt der kleinere Slot; geht
 // keiner durch, ist es sActiveHero_507678 (kann nach dem Tod eines Abe nullptr sein, Aufrufer pruefen).

@@ -1,4 +1,5 @@
 #include "stdafx_ao.h"
+#include "CoopCamera.hpp" // COOP: Task 8 (docs/KAMERA-ABFRAGEN.md)
 #include "Function.hpp"
 #include "ZBall.hpp"
 #include "ResourceManager.hpp"
@@ -192,7 +193,7 @@ void ZBall::VUpdate_478720()
     // Pointless because never seems to be read
     field_E8_bFrameAbove12 = field_10_anim.field_92_current_frame >= 13;
 
-    if (!gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+    if (!CoopInActiveCamera(
             field_B2_lvl_number,
             field_B0_path_number,
             field_A8_xpos,

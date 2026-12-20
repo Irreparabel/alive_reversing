@@ -1,4 +1,6 @@
 #include "stdafx_ao.h"
+#include "CoopState.hpp" // COOP: Task 8, Ziel im freien Modus
+#include "CoopCamera.hpp" // COOP: Task 8 (docs/KAMERA-ABFRAGEN.md)
 #include "Function.hpp"
 #include "HoneySack.hpp"
 #include "ResourceManager.hpp"
@@ -183,7 +185,7 @@ void HoneySack::VUpdate_42BFE0()
                 }
                 field_EC_timer = gnFrameCount_507670 + 90;
             }
-            if (!gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+            if (!CoopInActiveCamera(
                     field_B2_lvl_number,
                     field_B0_path_number,
                     field_A8_xpos,
@@ -253,7 +255,7 @@ void HoneySack::VUpdate_42BFE0()
                         field_100_chase_ticks);
                 }
 
-                pNewBee->Chase_47FEB0(sActiveHero_507678);
+                pNewBee->Chase_47FEB0(CoopFreeRoamTargetHero(field_A8_xpos, field_AC_ypos)); // COOP: Task 8, upstream sActiveHero_507678
                 if (field_F0_pBee)
                 {
                     field_F0_pBee->field_C_refCount--;
@@ -300,7 +302,7 @@ void HoneySack::VUpdate_42BFE0()
                 }
             }
 
-            if (!gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+            if (!CoopInActiveCamera(
                     field_B2_lvl_number,
                     field_B0_path_number,
                     field_A8_xpos,

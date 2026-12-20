@@ -1,4 +1,8 @@
 #include "stdafx_ao.h"
+#if NETPLAY_COOP
+#include "CoopState.hpp" // COOP: Task 8
+#endif
+#include "CoopCamera.hpp" // COOP: Task 8 (docs/KAMERA-ABFRAGEN.md)
 #include "Function.hpp"
 #include "BeeSwarm.hpp"
 #include "ResourceManager.hpp"
@@ -128,8 +132,39 @@ BeeSwarm* BeeSwarm::Vdtor_480E00(s32 flags)
     return this;
 }
 
+#if NETPLAY_COOP
+// COOP: Task 8, ein Schwarm vergleicht sein Ziel an mehreren Stellen mit sActiveHero_507678 (Tuer, Schmerzlaute,
+// gBeesNearAbe_5076AC). Im freien Modus kann er Abe 2 jagen; dann meint sActiveHero_507678 fuer sein Update diesen Abe.
+namespace {
+class CoopBeeTargetScope final
+{
+public:
+    explicit CoopBeeTargetScope(BaseAliveGameObject* pTarget)
+        : mOld(sActiveHero_507678)
+    {
+        if (CoopFreeRoam() && pTarget && CoopIsHero(pTarget))
+        {
+            sActiveHero_507678 = static_cast<Abe*>(pTarget);
+        }
+    }
+    ~CoopBeeTargetScope()
+    {
+        sActiveHero_507678 = mOld;
+    }
+    CoopBeeTargetScope(const CoopBeeTargetScope&) = delete;
+    CoopBeeTargetScope& operator=(const CoopBeeTargetScope&) = delete;
+
+private:
+    Abe* mOld;
+};
+} // namespace
+#endif
+
 void BeeSwarm::VScreenChanged()
 {
+#if NETPLAY_COOP
+    CoopBeeTargetScope coopTarget(field_D98_pChaseTarget);
+#endif
     VScreenChange_480D40();
 }
 
@@ -192,6 +227,9 @@ void BeeSwarm::Chase_47FEB0(BaseAliveGameObject* pChaseTarget)
 
 void BeeSwarm::VUpdate()
 {
+#if NETPLAY_COOP
+    CoopBeeTargetScope coopTarget(field_D98_pChaseTarget);
+#endif
     VUpdate_47FF50();
 }
 
@@ -231,7 +269,7 @@ void BeeSwarm::VUpdate_47FF50()
     switch (field_D80_state)
     {
         case BeeSwarmStates::eIdle_0:
-            if (!gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+            if (!CoopInActiveCamera(
                     field_B2_lvl_number,
                     field_B0_path_number,
                     field_A8_xpos,

@@ -1,4 +1,7 @@
 #include "stdafx_ao.h"
+#if NETPLAY_COOP
+#include "CoopState.hpp" // COOP: Task 8
+#endif
 #include "Function.hpp"
 #include "InvisibleSwitch.hpp"
 #include "stdlib.hpp"
@@ -68,6 +71,26 @@ void InvisibleSwitch::VScreenChanged_433700()
 
 void InvisibleSwitch::VUpdate()
 {
+#if NETPLAY_COOP
+    // COOP: Task 8, upstream loest nur sControlledCharacter_50767C aus (ausserhalb eines Kontexts Slot 0). Im freien
+    // Modus loest der erste Slot aus, dessen gesteuerter Koerper im Feld steht; fuer dieses Update meinen
+    // sControlledCharacter_50767C und sActiveHero_507678 dann diesen Slot.
+    if (CoopFreeRoam() && field_28_state == States::eWaitForTrigger_0)
+    {
+        const s32 slot = CoopSlotBodyInRect(field_20_top_left.field_0_x, field_20_top_left.field_2_y, field_24_bottom_right.field_0_x, field_24_bottom_right.field_2_y);
+        if (slot >= 0)
+        {
+            BaseAliveGameObject* const pControlledBefore = sControlledCharacter_50767C;
+            Abe* const pHeroBefore = sActiveHero_507678;
+            sControlledCharacter_50767C = CoopControlled(static_cast<u32>(slot));
+            sActiveHero_507678 = Coop().mPlayers.HeroAt(static_cast<u32>(slot));
+            VUpdate_4335A0();
+            sControlledCharacter_50767C = pControlledBefore;
+            sActiveHero_507678 = pHeroBefore;
+            return;
+        }
+    }
+#endif
     VUpdate_4335A0();
 }
 

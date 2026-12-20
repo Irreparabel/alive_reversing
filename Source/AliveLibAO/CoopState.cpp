@@ -388,6 +388,42 @@ Abe* CoopAiTargetHero(FP xpos, FP ypos)
     return pNearest ? pNearest : sActiveHero_507678;
 }
 
+Abe* CoopFreeRoamTargetHero(FP xpos, FP ypos)
+{
+#if NETPLAY_COOP
+    if (CoopFreeRoam())
+    {
+        return CoopAiTargetHero(xpos, ypos);
+    }
+#else
+    (void) xpos;
+    (void) ypos;
+#endif
+    return sActiveHero_507678;
+}
+
+#if NETPLAY_COOP
+s32 CoopSlotBodyInRect(s32 left, s32 top, s32 right, s32 bottom)
+{
+    const u32 activeMask = CoopActiveSlotMask();
+    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    {
+        const BaseAliveGameObject* pBody = CoopControlled(slot);
+        if (!pBody || !(activeMask & (1u << slot)))
+        {
+            continue;
+        }
+        const s32 x = FP_GetExponent(pBody->field_A8_xpos);
+        const s32 y = FP_GetExponent(pBody->field_AC_ypos);
+        if (x >= left && x <= right && y >= top && y <= bottom)
+        {
+            return static_cast<s32>(slot);
+        }
+    }
+    return -1;
+}
+#endif
+
 Abe* CoopDoorHero()
 {
     u32 mask = 0;

@@ -1,4 +1,6 @@
 #include "stdafx_ao.h"
+#include "CoopCamera.hpp" // COOP: Task 8 (docs/KAMERA-ABFRAGEN.md)
+#include "CoopState.hpp" // COOP: Task 8, Ziel im freien Modus
 #include "Function.hpp"
 #include "BeeSwarmHole.hpp"
 #include "Map.hpp"
@@ -44,7 +46,7 @@ void BeeSwarmHole::VUpdate()
 
 void BeeSwarmHole::VUpdate_478320()
 {
-    if (gMap_507BA8.Rect_Location_Relative_To_Active_Camera_4448C0(&field_14_rect, 0) != CameraPos::eCamCurrent_0)
+    if (!CoopRectInActiveCamera(&field_14_rect, 0)) // COOP: Task 8, Regel: aktive Zellen
     {
         field_6_flags.Set(BaseGameObject::eDead_Bit3);
         gMap_507BA8.TLV_Reset_446870(field_10_tlvInfo, -1, 0, 0);
@@ -103,7 +105,7 @@ void BeeSwarmHole::VUpdate_478320()
                 break;
 
             case Path_BeeSwarmHole::MovementType::eAttack_1:
-                pSwarm->Chase_47FEB0(sActiveHero_507678);
+                pSwarm->Chase_47FEB0(CoopFreeRoamTargetHero(FP_FromInteger((field_14_rect.x + field_14_rect.w) / 2), FP_FromInteger((field_14_rect.y + field_14_rect.h) / 2))); // COOP: Task 8, upstream sActiveHero_507678
                 break;
 
             case Path_BeeSwarmHole::MovementType::eFollowPath_2:

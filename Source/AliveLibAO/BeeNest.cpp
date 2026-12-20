@@ -1,4 +1,5 @@
 #include "stdafx_ao.h"
+#include "CoopState.hpp" // COOP: Task 8, Ziel im freien Modus
 #include "Function.hpp"
 #include "BeeNest.hpp"
 #include "ResourceManager.hpp"
@@ -119,7 +120,7 @@ void BeeNest::VUpdate_480F30()
                         field_2C_chase_ticks);
 
                     field_34_pBeeSwarm->field_C_refCount++;
-                    field_34_pBeeSwarm->Chase_47FEB0(sActiveHero_507678);
+                    field_34_pBeeSwarm->Chase_47FEB0(CoopFreeRoamTargetHero(field_10_bee_x, field_14_bee_y)); // COOP: Task 8, upstream sActiveHero_507678
                     field_2E_state = BeeNestStates::eResetIfDead_1;
                 }
             }

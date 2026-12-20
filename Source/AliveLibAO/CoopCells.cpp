@@ -528,6 +528,19 @@ bool CoopObjInActiveCamera(BaseAnimatedWithPhysicsGameObject& obj)
     return RectInActiveCamera(rect, 0);
 }
 
+bool CoopRectInActiveCamera(PSX_RECT* pRect, s16 width)
+{
+    if (!CoopFreeRoam() || sActive.mCount == 0)
+    {
+        return gMap_507BA8.Rect_Location_Relative_To_Active_Camera_4448C0(pRect, width) == CameraPos::eCamCurrent_0;
+    }
+    if (!gMap_507BA8.field_D4_pPathData || Event_Get_417250(kEventDeathReset_4))
+    {
+        return false;
+    }
+    return RectInActiveCamera(*pRect, width);
+}
+
 bool CoopObjInCameraOf(FP obsX, FP obsY, BaseAnimatedWithPhysicsGameObject& obj)
 {
     if (!CoopFreeRoam() || sActive.mCount == 0)

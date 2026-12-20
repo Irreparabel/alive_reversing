@@ -1,4 +1,5 @@
 #include "stdafx_ao.h"
+#include "CoopCamera.hpp" // COOP: Task 8 (docs/KAMERA-ABFRAGEN.md)
 #include "Function.hpp"
 #include "FallingItem.hpp"
 #include "ResourceManager.hpp"
@@ -346,7 +347,7 @@ void FallingItem::VUpdate_41A120()
 
             field_116_remaining_falling_items--;
 
-            if ((field_114_max_falling_items && field_116_remaining_falling_items <= 0) || !gMap_507BA8.Is_Point_In_Current_Camera_4449C0(field_B2_lvl_number, field_B0_path_number, field_128_xpos, field_12C_ypos, 0))
+            if ((field_114_max_falling_items && field_116_remaining_falling_items <= 0) || !CoopInActiveCamera(field_B2_lvl_number, field_B0_path_number, field_128_xpos, field_12C_ypos, 0))
             {
                 field_6_flags.Set(BaseGameObject::eDead_Bit3);
             }

@@ -180,6 +180,20 @@ void GasCountDown::DealDamage()
         if (-field_62_time_left > 2)
         {
             sActiveHero_507678->VTakeDamage(this);
+#if NETPLAY_COOP
+            // COOP: Task 8, das Gas fuellt den ganzen Pfad; im freien Modus trifft es jeden Helden, nicht nur Slot 0.
+            if (CoopFreeRoam())
+            {
+                for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+                {
+                    Abe* pHero = Coop().mPlayers.HeroAt(slot);
+                    if (pHero && pHero != sActiveHero_507678 && !pHero->field_6_flags.Get(BaseGameObject::eDead_Bit3))
+                    {
+                        pHero->VTakeDamage(this);
+                    }
+                }
+            }
+#endif
             for (s32 i = 0; i < gBaseAliveGameObjects_4FC8A0->Size(); i++)
             {
                 BaseAliveGameObject* pObj = gBaseAliveGameObjects_4FC8A0->ItemAt(i);

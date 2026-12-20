@@ -203,6 +203,23 @@ MeatSaw* MeatSaw::ctor_439570(Path_MeatSaw* pTlv, s32 tlvInfo)
 
 void MeatSaw::VScreenChanged_43A060()
 {
+#if NETPLAY_COOP
+    // COOP: Task 8, im freien Modus bleibt die Saege, wenn der gesteuerte Koerper irgendeines Slots nah ist (upstream:
+    // sControlledCharacter_50767C, ausserhalb eines Kontexts also immer Slot 0).
+    if (CoopFreeRoam() && gMap_507BA8.field_0_current_level == gMap_507BA8.field_A_level && gMap_507BA8.field_2_current_path == gMap_507BA8.field_C_path)
+    {
+        for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+        {
+            const BaseAliveGameObject* pBody = CoopControlled(slot);
+            if (pBody && Coop().mPlayers.HeroAt(slot) && FP_Abs(pBody->field_A8_xpos - field_A8_xpos) <= FP_FromInteger(1024))
+            {
+                return;
+            }
+        }
+        field_6_flags.Set(BaseGameObject::eDead_Bit3);
+        return;
+    }
+#endif
     if (gMap_507BA8.field_0_current_level != gMap_507BA8.field_A_level || gMap_507BA8.field_2_current_path != gMap_507BA8.field_C_path || !sControlledCharacter_50767C || // Can be nullptr during the game ender
         FP_Abs(sControlledCharacter_50767C->field_A8_xpos - field_A8_xpos) > FP_FromInteger(1024))
     {

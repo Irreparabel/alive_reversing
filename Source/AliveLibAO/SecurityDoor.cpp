@@ -1,4 +1,7 @@
 #include "stdafx_ao.h"
+#if NETPLAY_COOP
+#include "CoopState.hpp" // COOP: Task 8
+#endif
 #include "Function.hpp"
 #include "SecurityDoor.hpp"
 #include "stdlib.hpp"
@@ -116,6 +119,14 @@ void SecurityDoor::VScreenChanged_461F80()
 
 Bool32 SecurityDoor::IsPlayerNear()
 {
+#if NETPLAY_COOP
+    // COOP: Task 8, im freien Modus ist "der Spieler" der gesteuerte Koerper irgendeines Slots (upstream nur
+    // sControlledCharacter_50767C, ausserhalb eines Kontexts Slot 0).
+    if (CoopFreeRoam())
+    {
+        return CoopSlotBodyInRect(field_10C_top_left.field_0_x, field_10C_top_left.field_2_y, field_110_bottom_right.field_0_x, field_110_bottom_right.field_2_y) >= 0;
+    }
+#endif
     const s16 xpos = FP_GetExponent(sControlledCharacter_50767C->field_A8_xpos);
     const s16 ypos = FP_GetExponent(sControlledCharacter_50767C->field_AC_ypos);
 
