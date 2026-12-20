@@ -4,6 +4,10 @@
 #include "stdlib.hpp"
 #include "Game.hpp"
 #include "PsxDisplay.hpp"
+#if NETPLAY_COOP
+#include "CoopState.hpp"
+#include "../AliveLibCommon/Netplay/ClipRect.hpp"
+#endif
 
 #undef min
 #undef max
@@ -35,6 +39,24 @@ void ScreenClipper::VRender_40BEB0(PrimHeader** ppOt)
     clipRect.y = field_30_rect.y;
     clipRect.w = field_30_rect.w - field_30_rect.x;
     clipRect.h = field_30_rect.h - field_30_rect.y;
+
+#if NETPLAY_COOP
+    // COOP: Im freien Modus kann der Besitzer des Clippers (Vogelportal) in einer Zelle neben der Kamera liegen; sein
+    // Rechteck liegt dann ausserhalb des Bildes, und der Software-Renderer schreibt ungeprueft vor/hinter den
+    // Bildspeicher. Nur die Darstellung wird begrenzt, field_30_rect bleibt unveraendert. Rechtecke im Bild (auch die
+    // anfangs leeren der Kamerawechsel-Blenden) bleiben wie im Original.
+    if (CoopFreeRoam()
+        && (field_30_rect.x < 0 || field_30_rect.y < 0 || field_30_rect.w > 640 || field_30_rect.h > gPsxDisplay_504C78.field_2_height
+            || field_30_rect.x > 640 || field_30_rect.y > gPsxDisplay_504C78.field_2_height || field_30_rect.w < 0 || field_30_rect.h < 0))
+    {
+        const ClipEdges clamped = ClampClipToScreen(ClipEdges{field_30_rect.x, field_30_rect.y, field_30_rect.w, field_30_rect.h},
+                                                    640, gPsxDisplay_504C78.field_2_height);
+        clipRect.x = static_cast<s16>(clamped.mLeft);
+        clipRect.y = static_cast<s16>(clamped.mTop);
+        clipRect.w = static_cast<s16>(clamped.mRight - clamped.mLeft);
+        clipRect.h = static_cast<s16>(clamped.mBottom - clamped.mTop);
+    }
+#endif
 
     if (gPsxDisplay_504C78.field_A_buffer_index)
     {

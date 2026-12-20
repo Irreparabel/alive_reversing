@@ -14,6 +14,7 @@
 #include "Netplay/CameraCell.hpp"
 #include "Netplay/CameraOwner.hpp"
 #include "Netplay/CellLeash.hpp"
+#include "Netplay/ClipRect.hpp"
 #include "Netplay/CoopPlayers.hpp"
 #include "Netplay/DataHash.hpp"
 #include "Netplay/DesyncReport.hpp"
@@ -2233,4 +2234,37 @@ TEST(ObjectCell, OhneZelleBekommtBildwechsel) {
 TEST(ObjectCell, PfadwechselBekommtImmerBildwechsel) {
     EXPECT_FALSE(KeepsOnScreenChange(false, CameraCell{1, 0}, ZweiZellen()));
     EXPECT_FALSE(KeepsOnScreenChange(false, CameraCell{3, 0}, ZweiZellen()));
+}
+
+namespace {
+bool SameEdges(ClipEdges a, s32 l, s32 t, s32 r, s32 b)
+{
+    return a.mLeft == l && a.mTop == t && a.mRight == r && a.mBottom == b;
+}
+}
+
+TEST(ClipRect, ImBildBleibtUnveraendert) {
+    EXPECT_TRUE(SameEdges(ClampClipToScreen(ClipEdges{100, 20, 300, 200}, 640, 240), 100, 20, 300, 200));
+    EXPECT_TRUE(SameEdges(ClampClipToScreen(ClipEdges{0, 0, 640, 240}, 640, 240), 0, 0, 640, 240));
+}
+TEST(ClipRect, TeilweiseAusserhalbWirdBeschnitten) {
+    // Rechteck ragt links/oben bzw. rechts ueber den Bildrand
+    EXPECT_TRUE(SameEdges(ClampClipToScreen(ClipEdges{-300, -50, 200, 300}, 640, 240), 0, 0, 200, 240));
+    EXPECT_TRUE(SameEdges(ClampClipToScreen(ClipEdges{500, 0, 1400, 240}, 640, 240), 500, 0, 640, 240));
+}
+TEST(ClipRect, GanzAusserhalbWirdNieLeerOderNegativ) {
+    // rechts ausserhalb (portalX > 640, w = 640): x > w
+    const ClipEdges rechts = ClampClipToScreen(ClipEdges{1100, 0, 640, 240}, 640, 240);
+    EXPECT_TRUE(SameEdges(rechts, 639, 0, 640, 240));
+    // links ausserhalb (x = 0, w = portalX < 0)
+    const ClipEdges links = ClampClipToScreen(ClipEdges{0, 0, -400, 240}, 640, 240);
+    EXPECT_TRUE(SameEdges(links, 0, 0, 1, 240));
+    // ueber dem Bild
+    const ClipEdges oben = ClampClipToScreen(ClipEdges{0, -500, 640, -260}, 640, 240);
+    EXPECT_TRUE(SameEdges(oben, 0, 0, 640, 1));
+    for (const ClipEdges& e : {rechts, links, oben})
+    {
+        EXPECT_GT(e.mRight - e.mLeft, 0);
+        EXPECT_GT(e.mBottom - e.mTop, 0);
+    }
 }
