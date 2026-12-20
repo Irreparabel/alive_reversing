@@ -958,8 +958,8 @@ TEST(Protocol, UebrigeNachrichtenRundreise) {
     EXPECT_EQ(2, std::get<Netplay::Bye>(m).reason);
 }
 
-TEST(Protocol, ProtokollVersionDreiMitCoopFreeImStartSession) {
-    EXPECT_EQ(3, Netplay::kProtocolVersion);
+TEST(Protocol, ProtokollVersionVierFreiIstStandard) {
+    EXPECT_EQ(4, Netplay::kProtocolVersion);
 }
 
 TEST(Protocol, ChallengeUndAuthRundreise) {
@@ -1683,10 +1683,18 @@ TEST(NetplayArgs, AlleSchalter) {
 }
 
 TEST(NetplayArgs, CoopFree) {
-    EXPECT_FALSE(ParseOk("-host=7777").freeRoam);
+    EXPECT_TRUE(ParseOk("-host=7777").freeRoam); // COOP: frei ist Standard (Task 12)
     EXPECT_TRUE(ParseOk("-host=7777 -coop_free").freeRoam);
     EXPECT_TRUE(ParseOk("-join=10.0.0.2:7777 -code=ab23-cd45 -coop_free").freeRoam);
     EXPECT_EQ("Netzwerk-Schalter ohne -host= oder -join=.", ParseErr("-coop_free"));
+}
+
+TEST(NetplayArgs, CoopLeash) {
+    EXPECT_FALSE(ParseOk("-host=7777 -coop_leash").freeRoam);
+    EXPECT_FALSE(ParseOk("-join=10.0.0.2:7777 -code=ab23-cd45 -coop_leash").freeRoam);
+    EXPECT_EQ("Netzwerk-Schalter ohne -host= oder -join=.", ParseErr("-coop_leash"));
+    EXPECT_EQ("-coop_free und -coop_leash schliessen sich aus.", ParseErr("-host=7777 -coop_free -coop_leash"));
+    EXPECT_EQ("-coop_free und -coop_leash schliessen sich aus.", ParseErr("-host=7777 -coop_leash -coop_free"));
 }
 
 TEST(NetplayArgs, NetdelayAusserhalbDesBereichs) {

@@ -21,7 +21,7 @@ bool CoopNetplayActive();
 // Eine Lockstep-Sitzung laeuft (zwischen Schranke und Quit ins Menue).
 bool CoopNetplayInSession();
 
-// Sitzung laeuft und der Host hat -coop_free gesetzt (StartSession). Aufrufer nehmen CoopFreeRoam() aus CoopState.hpp.
+// Sitzung laeuft und der Host hat nicht -coop_leash gesetzt (StartSession; frei ist Standard). Aufrufer nehmen CoopFreeRoam() aus CoopState.hpp.
 bool CoopNetplayFreeRoam();
 
 // COOP: Slot des lokalen Spielers: Host 0, Gast 1; ohne Netzwerkrolle 0.

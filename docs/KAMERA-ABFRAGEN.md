@@ -362,7 +362,7 @@ nimmt im freien Modus ebenso zuerst den Abe in der Zelle des Gegners.
 
 ## Abfrage beim Abschnittswechsel (Task 11)
 
-Nur mit `-coop_free` (`CoopFreeRoam()`), nur im Coop-Build. Jeder Weg eines Spielers (Held oder gerittener Elum) in einen
+Nur im freien Modus (`CoopFreeRoam()`: Netzwerksitzung ohne `-coop_leash` beim Host, seit Task 12 Standard), nur im Coop-Build. Jeder Weg eines Spielers (Held oder gerittener Elum) in einen
 **anderen Pfad oder ein anderes Level** fragt den anderen Spieler; Ziele im selben Pfad fragen nie. Logik engine-frei in
 `Source/AliveLibCommon/Netplay/TravelPrompts.hpp` (StepTravelPrompts, Unit-Tests `TravelPrompts.*`), Anbindung in
 `Source/AliveLibAO/CoopTravel.cpp`. Zeilen Stand Task-11-Fix-1.

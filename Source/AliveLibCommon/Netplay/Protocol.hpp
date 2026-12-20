@@ -13,7 +13,8 @@
 namespace Netplay {
 
 constexpr u32 kMagic = 0x43454241; // "ABEC"
-constexpr u16 kProtocolVersion = 3; // 2: Sitzungscode (Challenge/Auth), Sitzungsnummer in Checksum/Desync; 3: freeRoam in StartSession
+constexpr u16 kProtocolVersion = 4; // 2: Sitzungscode (Challenge/Auth), Sitzungsnummer in Checksum/Desync; 3: freeRoam in StartSession;
+                                    // 4: frei ist Standard, ein Host ohne Schalter schickt freeRoam=1 (-coop_leash: 0)
 
 enum class MsgType : u8
 {
@@ -67,7 +68,7 @@ struct StartSession
     u8 startInMap;
     u16 level, path, camera;
     s16 xpos, ypos;
-    u8 freeRoam; // -coop_free: der Host entscheidet fuer beide
+    u8 freeRoam; // 1 frei (Standard), 0 bei -coop_leash: der Host entscheidet fuer beide
 };
 
 struct InputMsg

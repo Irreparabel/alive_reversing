@@ -51,7 +51,8 @@ struct CoopState final
 
 CoopState& Coop();
 
-// COOP: Freies Bewegen innerhalb eines Pfads: Netzwerksitzung und -coop_free beim Host. Ohne NETPLAY_COOP immer false.
+// COOP: Freies Bewegen innerhalb eines Pfads: Netzwerksitzung und kein -coop_leash beim Host (frei ist Standard).
+// Einzelspieler, lokaler Koop und ohne NETPLAY_COOP immer false.
 bool CoopFreeRoam();
 
 // COOP: Raeumt den Zustand einer Vorsitzung: Pruefpunkt-Schnappschuesse, Grenzabsichten, beide Sperren und die

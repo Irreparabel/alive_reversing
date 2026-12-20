@@ -3,7 +3,7 @@
 #include "../AliveLibCommon/Netplay/ActiveCells.hpp"
 #include "FixedPoint.hpp"
 
-// COOP: Zusatzzellen im freien Modus ("frei im Abschnitt", -coop_free). Nur im Coop-Build (CMake: NETPLAY_COOP).
+// COOP: Zusatzzellen im freien Modus ("frei im Abschnitt", Standard im Netzwerkspiel, aus mit -coop_leash). Nur im Coop-Build (CMake: NETPLAY_COOP).
 // Die Simulation fuehrt eine auf beiden PCs gleiche Menge aktiver Kamerazellen: je lebendem Slot (in Slot-Reihenfolge,
 // nie der lokale Spieler zuerst) die Zelle des Abe und die des gesteuerten Koerpers, dazu die Kamerazelle.
 // Jede aktive Zelle ausser der Kamerazelle wird hier gebaut: eigene Kamera samt vier Nachbarn mit Ressourcen,

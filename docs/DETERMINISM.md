@@ -410,6 +410,48 @@ Reparaturthema (Spec 6.1, Task 12).
 `recordings\`, `-Fastest`, dazu `stufe2-2026-11-28-0114.rec` in Normalzeit):
 alle neun Laeufe Exit 0, „OK: kein Desync“.
 
+## Frei im selben Abschnitt (20.12.2026, Plan-Task 12)
+
+Seit Task 12 ist im Netzwerkspiel **frei im selben Abschnitt** der Standard
+(jeder Abe in seinem eigenen Bildschirm desselben Pfads, Bedienung in
+`docs/COOP-LOCAL.md`). `-coop_leash` beim Host schaltet auf das alte
+gemeinsame Bild. Protokollversion 4. Einzelspieler, lokaler Koop und der
+OFF-Build sind davon nicht beruehrt.
+
+**Gate:** `netplay_unit_test` 276/276 (ON und OFF), `relive_api_unit_test` 2/2
+(ON und OFF), Clean-Build OFF und ON je Exit 0 ohne `error`/`fatal error`.
+`relive_api_integration_test` laeuft hier nie (fest eingebaute GOG-Pfade).
+
+**OFF-Regression** (erstmals seit Beginn des Plans wieder gebaut; Kopie des
+Spielverzeichnisses `offcheck-task12\`, alle acht Aufnahmen `-Fastest`, dazu
+`stufe2-2026-11-28-0114.rec` in Normalzeit): **9/9 Exit 0**, „OK: kein Desync“.
+
+**Netplay localhost** (ON-Clean-Build, Debug, `Scripts/netplay_localhost.ps1`,
+ohne Schalter = frei):
+
+| Seeds (Host,Gast) | Frames | Skript-Exit | inputHash | `COOPCELL load`/`unload` | Abes in verschiedenen Zellen, erstmals |
+|---|---|---|---|---|---|
+| 3,4 | 10800 | 0 | f491502770b1a4b9 | 10/10 | Frame 644 (Slot 0 in 1/0, Slot 1 in 2/0) |
+| 1,2 | 10800 | 0 | cb6d8593a2d7d7e2 | 26/26 | Frame 508 (Slot 0 in 2/0, Slot 1 in 1/0) |
+| 7,8 | 10800 | 0 | c9a97266a3e4d1cb | 15/15 | Frame 1086 (Slot 0 in 1/0, Slot 1 in 2/0) |
+| 11,12 | 10800 | 0 | 0969d48b21bbecd8 | 10/10 | Frame 685 (Slot 0 in 2/0, Slot 1 in 1/0) |
+| 3,4, beide `-coop_leash` | 3600 | 0 | ba233f1d8c347754 | 0/0 | nie (StartSession `coopFree=0`) |
+| 3,4, nur Gast `-coop_leash` | 3600 | 0 | ba233f1d8c347754 | 5/5 | Frame 650; Gast-Log: „-coop_leash weicht vom Host ab, es gilt der Host: coopFree=1“ |
+
+In jedem Lauf melden beide Seiten dieselben `simFrames`, `ticks` und
+`inputHash`, keine `NETPLAY-DESYNC`-Zeile. Die Zahlen der Spalte „Zellen“ stehen
+in Host- und Gast-Log gleich. Die `COOPDIAG SlotCell`-Zeilen belegen, dass die
+Abes in allen vier freien Laeufen mehrmals in verschiedenen Bildschirmen standen
+(8 bis 17 Wechsel in einen Zustand mit verschiedenen Zellen), und die
+Zusatzzelle wurde jeweils geladen und wieder freigegeben.
+
+**Was das nicht belegt:** Die Bots bleiben in RuptureFarms Pfad 15, Zellen
+1/0 und 2/0. Es gibt in keinem Lauf eine `COOPPROMPT`- oder
+`COOPDIAG PathChange`-Zeile: die Abfrage beim Abschnittswechsel, Brunnen,
+Portal und Elum sind nie gelaufen. Ebenso nicht: Rätsel ueber zwei Bildschirme,
+zwei echte Rechner. Die Liste fuer den Spieltest zu zweit steht in
+`docs/COOP-LOCAL.md`, Abschnitt „Was noch von Hand zu pruefen ist“.
+
 ## Was das Go nicht abdeckt
 
 Das Go sagt: *in den gemessenen Faellen, auf dieser Maschine, mit diesem Build

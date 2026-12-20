@@ -1,5 +1,89 @@
 # Lokaler Zwei-Spieler-Coop: Spielbarkeitsbefunde
 
+## Netzwerkspiel: frei im selben Abschnitt (Standard)
+
+Stand 20.12.2026, Plan `docs/superpowers/plans/2026-12-19-frei-im-abschnitt.md`.
+Gilt **nur im Netzwerkspiel** (`-host=` / `-join=`) und nur im Coop-Build
+(`NETPLAY_COOP=ON`). Einzelspieler und lokaler Koop am selben PC bleiben wie
+unten beschrieben: ein gemeinsames Bild, Kamera beim ersten lebenden Slot,
+Leine und Nachziehen.
+
+**Was anders ist:** Jeder Abe kann in einem eigenen Bildschirm desselben
+Abschnitts (Pfads) laufen. Jeder PC zeigt und vertont den Bildschirm seines
+eigenen Abe. Beide Bildschirme sind aktiv: Gegner, Schalter, Tueren und Fallen
+laufen in beiden. Leine, Nachziehen und Kamera-Rueckfall sind aus. Stirbt ein
+Abe, kommt er an seinem eigenen Speicherpunkt zurueck, der andere spielt weiter.
+Wechselt das Paar gemeinsam den Abschnitt, bekommen beide den Ankunftspunkt als
+Speicherpunkt.
+
+**Schalter:**
+
+| Schalter | Wirkung |
+| --- | --- |
+| (keiner) | frei im selben Abschnitt, Standard |
+| `-coop_leash` | altes Verhalten: ein gemeinsames Bild, Leine, Nachziehen |
+| `-coop_free` | wie ohne Schalter, bleibt erlaubt (alte Startdateien laufen weiter) |
+
+Es gilt, was der **Host** gesetzt hat; er schickt es dem Gast beim
+Sitzungsstart. Setzt der Gast etwas anderes, steht im Gast-Log eine Warnung
+(`-coop_leash weicht vom Host ab, es gilt der Host`), gespielt wird nach dem
+Host. `-coop_free` und `-coop_leash` zusammen sind ein Fehler. Die Schalter
+brauchen `-host=` oder `-join=`. Beispiel:
+
+```
+relive.exe -host=7777                          (Host, frei)
+relive.exe -host=7777 -coop_leash              (Host, gemeinsames Bild)
+relive.exe -join=192.168.0.10:7777 -code=XXXXXXXX
+```
+
+Protokollversion 4: Host und Gast muessen denselben Stand haben (aeltere
+Staende werden beim Verbinden abgewiesen).
+
+**Abschnittswechsel nur gemeinsam.** Will einer in einen anderen Pfad oder ein
+anderes Level (Bildschirmrand, Tuer, Brunnen, Vogelportal), wird der andere
+gefragt: "Dein Freund will weiter. Mitkommen?"
+
+| Antwort | Tastatur | Gamepad |
+| --- | --- | --- |
+| Ja | **J** | **L3** (linken Stick druecken) |
+| Nein | **N** | **R3** (rechten Stick druecken) |
+
+- Ja: beide wechseln sofort, der Gefragte landet neben dem anderen.
+- Nein: der andere bleibt, sein Bildschirm zeigt "Dein Freund ist noch nicht so weit".
+- Das Spiel laeuft waehrend der Frage weiter. Geht der Fragende weg, verschwindet die Frage.
+- Ist der Gefragte tot, wird nicht gefragt. Stehen beide am Uebergang, geht es ohne Frage.
+- Wer gerade einen Gegner besitzt oder Elum reitet, muss das erst beenden, bevor Ja wirkt.
+- Ein Ja, das schon gedrueckt war, als die Frage erschien, zaehlt nicht: neu druecken.
+- Am Rand bleibt der Fragende stehen; in Tuer und Brunnen wartet er unsichtbar und
+  kommt bei Nein wieder heraus; im Portal wird nach 300 Frames erneut gefragt.
+- Senkrechte Uebergaenge (hochziehen, fallen) fragen nicht, ebenso Pfadwechsel
+  eines besessenen Gegners, Handstein-Vorschau und Respawn.
+
+### Was noch von Hand zu pruefen ist (Spieltest zu zweit)
+
+Die Bots erreichen nie einen Abschnittswechsel und bleiben im Startbereich von
+RuptureFarms. Belegt ist bisher nur: kein Desync, Abes zeitweise in
+verschiedenen Bildschirmen, Zusatzbildschirme werden geladen und freigegeben.
+Nicht im Spiel gelaufen und deshalb zu pruefen:
+
+1. **Die Abfrage selbst**: an Bildschirmrand, Tuer, Brunnen und Vogelportal; Ja,
+   Nein, Weggehen, Tod des Gefragten waehrend der Frage, Verbindungsende waehrend
+   der Frage. Erscheint der Text, landet der Partner neben dem anderen?
+2. **Brunnen, Vogelportal, Elum** beim Abschnittswechsel; ein Portal ueber einer
+   Luecke nach Nein (faellt Abe?).
+3. Ein **besessener Slig** ueberquert einen Pfadrand, waehrend der andere in einer
+   Tuer wartet; eine **Handstein-Vorschau**, waehrend der Partner in einer Tuer wartet.
+4. **Zwei Bildschirme**: Hebel im einen, Tuer im anderen; Gegner im Bildschirm des
+   anderen (sehen und hoeren sie den richtigen Abe?); nichts wird doppelt gebaut,
+   wenn einer in den Bildschirm des anderen kommt.
+5. **Tod und Respawn**: einer stirbt, der andere spielt weiter; Respawn am eigenen
+   Speicherpunkt; beide tot.
+6. **Bild und Ton**: Bildwechsel ohne Ruckeln beim anderen, Ton aus dem eigenen
+   Bildschirm, Vordergrund (FG1), Ringeffekt (AbilityRing) im freien Modus,
+   ZapLine/HintFly/ScreenWave an der richtigen Stelle.
+7. **Zwei echte Rechner** (bisher nur localhost).
+8. Gegenprobe `-coop_leash`: verhaelt sich wie vor diesem Plan.
+
 ## Offene Frage (Spec 5.5.2, Plan Task 7 Step 8)
 
 Jeder Held respawnt jetzt unabhaengig aus einem eigenen Schnappschuss

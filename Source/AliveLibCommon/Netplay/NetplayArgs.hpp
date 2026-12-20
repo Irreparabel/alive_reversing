@@ -19,7 +19,7 @@ struct NetplayArgs
     u8 delay = 3;
     u16 checksumInterval = 30;
     bool batch = false;
-    bool freeRoam = false; // -coop_free: freies Bewegen innerhalb eines Pfads
+    bool freeRoam = true; // COOP: freies Bewegen innerhalb eines Pfads, Standard; -coop_leash schaltet auf eine gemeinsame Kamera (-coop_free bleibt erlaubt)
     bool showFmv = false;
     bool botMenuLoad = false; // -netbot_menu_load: Test des Ladeschutzes (Task 8, Handtest 6c)  // -netfmv: FMVs auch mit -netbatch abspielen (Testlauf "eine Seite blockiert lange")
     u32 exitAfter = 0;
@@ -117,7 +117,7 @@ inline bool ParsePort(const std::string& s, u16& out)
 
 // Liest -host=PORT, -join=IP:PORT, -code=, -netdelay=, -netchecksum=, -netbatch, -netfmv,
 // -netexit_after=, -netbot=, -netbot_pause_at=, -netbot_quit_at=, -netdebug_desync_at=,
-// -netdebug_stall_final=, -netbot_menu_load, -netbot_answer=, -coop_free.
+// -netdebug_stall_final=, -netbot_menu_load, -netbot_answer=, -coop_free, -coop_leash.
 // Andere Schalter bleiben unbeachtet. false mit deutschem Text in err bei Fehlern;
 // out ist dann unbestimmt.
 inline bool ParseNetplayArgs(const char* cmdLine, NetplayArgs& out, std::string& err)
@@ -129,6 +129,8 @@ inline bool ParseNetplayArgs(const char* cmdLine, NetplayArgs& out, std::string&
     bool sawJoin = false;
     bool sawNetOption = false;
     bool sawRecordOrPlay = false;
+    bool sawFree = false;
+    bool sawLeash = false;
 
     for (const std::string& arg : Detail::SplitArgs(cmdLine))
     {
@@ -186,7 +188,14 @@ inline bool ParseNetplayArgs(const char* cmdLine, NetplayArgs& out, std::string&
         else if (arg == "-coop_free")
         {
             sawNetOption = true;
+            sawFree = true;
             out.freeRoam = true;
+        }
+        else if (arg == "-coop_leash")
+        {
+            sawNetOption = true;
+            sawLeash = true;
+            out.freeRoam = false;
         }
         else if (arg == "-netbot_menu_load")
         {
@@ -278,6 +287,12 @@ inline bool ParseNetplayArgs(const char* cmdLine, NetplayArgs& out, std::string&
     if (sawHost && sawJoin)
     {
         err = "-host und -join schliessen sich aus.";
+        return false;
+    }
+
+    if (sawFree && sawLeash)
+    {
+        err = "-coop_free und -coop_leash schliessen sich aus.";
         return false;
     }
 

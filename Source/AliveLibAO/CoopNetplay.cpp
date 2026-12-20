@@ -532,7 +532,7 @@ public:
 
             if ((s.freeRoam != 0) != mArgs.freeRoam)
             {
-                LOG_WARNING("NETPLAY: -coop_free weicht vom Host ab, es gilt der Host: coopFree=" << static_cast<u32>(s.freeRoam));
+                LOG_WARNING("NETPLAY: -coop_leash weicht vom Host ab, es gilt der Host: coopFree=" << static_cast<u32>(s.freeRoam));
             }
         }
 

@@ -870,7 +870,7 @@ void Map::ScreenChange_4444D0()
 
 #if NETPLAY_COOP
     // COOP: frei im Abschnitt - Objekte in Zellen, die nach dem Wechsel aktiv sind, behalten ihren Zustand (kein
-    // VScreenChanged). Ohne -coop_free ist coopFree false und alles laeuft wie im Original.
+    // VScreenChanged). Ohne freien Modus (-coop_leash, kein Netzwerkspiel) ist coopFree false und alles laeuft wie im Original.
     const bool coopFree = CoopFreeRoam();
     const bool coopSamePath = coopFree && CoopScreenChangeBegin();
     s32 coopKept = 0;
@@ -1938,7 +1938,7 @@ void Map::GoTo_Camera_445050()
 
 #if NETPLAY_COOP
     // COOP: Zusatzzellen gehoeren zum alten Pfad; bei zurueckgeschriebenem Spielstand (Tod) sind ihre Objekte
-    // weg und ihre TLV-Flags neu, sie werden im naechsten Frame neu gebaut. Ohne -coop_free gibt es keine.
+    // weg und ihre TLV-Flags neu, sie werden im naechsten Frame neu gebaut. Ohne freien Modus gibt es keine.
     if (field_A_level != field_0_current_level || (field_C_path ? field_C_path : 1) != field_2_current_path || field_E0_save_data)
     {
         CoopCellsFreeAll();
