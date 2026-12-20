@@ -12,6 +12,7 @@
 #include "Game.hpp"
 #if NETPLAY_COOP
 #include "Map.hpp" // Kartenzustand: Spawn-Diagnose und Pfadwechsel
+#include "CoopCamera.hpp" // Task 8
 #include "CoopNetplay.hpp"
 #endif
 #include "stdlib.hpp"
@@ -478,8 +479,13 @@ Abe* CoopMudokonHero(BaseAliveGameObject& mud)
     // Ein neu gesehener Mudokon kennt aeltere Rufe nicht.
     MudokonEntry& entry = sMudokons.emplace(&mud, MudokonEntry{-1, sSpeechCount}).first->second;
 
+#if NETPLAY_COOP
+    // COOP: Task 8, im freien Modus hoert er nur den Sprecher in seiner Zelle.
+    const bool heard = entry.mHeardSpeech != sSpeechCount && CoopHearsSpeech(mud, 1);
+#else
     const bool heard = entry.mHeardSpeech != sSpeechCount
         && gMap_507BA8.Is_Point_In_Current_Camera_4449C0(mud.field_B2_lvl_number, mud.field_B0_path_number, mud.field_A8_xpos, mud.field_AC_ypos, 1);
+#endif
     entry.mHeardSpeech = sSpeechCount;
 
     const s32 owner = MudokonOwnerAfterSpeech(entry.mOwnerSlot, sSpeakerSlot, heard);
@@ -489,11 +495,41 @@ Abe* CoopMudokonHero(BaseAliveGameObject& mud)
     }
 
     Abe* pNearest = CoopNearestHeroTo(mud.field_A8_xpos, mud.field_AC_ypos);
+#if NETPLAY_COOP
+    // COOP: Task 8, ohne Besitzer im freien Modus zuerst der lebende Abe in seiner Zelle. Lebt einer, liefert
+    // CoopAiTargetHero einen lebenden; sonst bleibt es bei nullptr wie bisher.
+    if (CoopFreeRoam() && pNearest)
+    {
+        pNearest = CoopAiTargetHero(mud.field_A8_xpos, mud.field_AC_ypos);
+    }
+#endif
     const s32 nearestSlot = pNearest ? Coop().mPlayers.SlotOf(pNearest) : -1;
     const s32 slot = MudokonEffectiveSlot(owner, nearestSlot, CoopActiveSlotMask());
     Abe* pHero = slot >= 0 ? Coop().mPlayers.HeroAt(static_cast<u32>(slot)) : nullptr;
     return pHero ? pHero : sActiveHero_507678;
 }
+
+#if NETPLAY_COOP
+s16 CoopHearsSpeech(const BaseAnimatedWithPhysicsGameObject& listener, s16 width)
+{
+    const Abe* pSpeaker = (CoopFreeRoam() && sSpeakerSlot >= 0) ? Coop().mPlayers.HeroAt(static_cast<u32>(sSpeakerSlot)) : nullptr;
+    if (pSpeaker)
+    {
+        return CoopInCameraOf(pSpeaker->field_A8_xpos, pSpeaker->field_AC_ypos, listener.field_B2_lvl_number, listener.field_B0_path_number, listener.field_A8_xpos, listener.field_AC_ypos, width);
+    }
+    return CoopInActiveCamera(listener.field_B2_lvl_number, listener.field_B0_path_number, listener.field_A8_xpos, listener.field_AC_ypos, width);
+}
+
+bool CoopObjHearsSpeech(BaseAnimatedWithPhysicsGameObject& listener)
+{
+    const Abe* pSpeaker = (CoopFreeRoam() && sSpeakerSlot >= 0) ? Coop().mPlayers.HeroAt(static_cast<u32>(sSpeakerSlot)) : nullptr;
+    if (pSpeaker)
+    {
+        return CoopObjInCameraOf(pSpeaker->field_A8_xpos, pSpeaker->field_AC_ypos, listener);
+    }
+    return CoopObjInActiveCamera(listener);
+}
+#endif
 
 void CoopForgetMudokon(const BaseGameObject* pMud)
 {

@@ -1,4 +1,5 @@
 #include "stdafx_ao.h"
+#include "CoopCamera.hpp" // COOP: Task 8 (docs/KAMERA-ABFRAGEN.md)
 #include "Function.hpp"
 #include "Mudokon.hpp"
 #include "GameSpeak.hpp"
@@ -1169,12 +1170,17 @@ s16 Mudokon::FacingTarget_43D6A0(BirdPortal* pTarget)
 
 GameSpeakEvents Mudokon::LastGameSpeak_4400B0()
 {
+#if NETPLAY_COOP
+    // COOP: Task 8, im freien Modus hoert er nur den Sprecher in seiner Zelle (CoopHearsSpeech).
+    if (!CoopHearsSpeech(*this, 1)
+#else
     if (!gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
             field_B2_lvl_number,
             field_B0_path_number,
             field_A8_xpos,
             field_AC_ypos,
             1)
+#endif
         || field_144_flags.Get(Flags_144::e144_Bit11_bDeaf))
     {
         return GameSpeakEvents::eNone_m1;
@@ -3773,7 +3779,7 @@ s16 Mudokon::Brain_ListeningToAbe_10_440300()
                     }
 
                     if (Event_Get_417250(kEventMudokonComfort_16)
-                        && gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+                        && CoopInActiveCamera(
                             field_B2_lvl_number,
                             field_B0_path_number,
                             field_A8_xpos,
@@ -4030,7 +4036,7 @@ s16 Mudokon::Brain_ListeningToAbe_10_440300()
             field_1B4_idle_time++;
 
             if (field_1B4_idle_time <= 150
-                && gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+                && CoopInCameraOf(sActiveHero_507678->field_A8_xpos, sActiveHero_507678->field_AC_ypos, 
                     field_B2_lvl_number,
                     field_B0_path_number,
                     field_A8_xpos,
@@ -4045,7 +4051,7 @@ s16 Mudokon::Brain_ListeningToAbe_10_440300()
                 }
 
                 if (Event_Get_417250(kEventMudokonComfort_16)
-                    && gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+                    && CoopInActiveCamera(
                         field_B2_lvl_number,
                         field_B0_path_number,
                         field_A8_xpos,

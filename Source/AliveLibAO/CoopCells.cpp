@@ -528,6 +528,27 @@ bool CoopObjInActiveCamera(BaseAnimatedWithPhysicsGameObject& obj)
     return RectInActiveCamera(rect, 0);
 }
 
+bool CoopObjInCameraOf(FP obsX, FP obsY, BaseAnimatedWithPhysicsGameObject& obj)
+{
+    if (!CoopFreeRoam() || sActive.mCount == 0)
+    {
+        return obj.Is_In_Current_Camera_417CC0() == CameraPos::eCamCurrent_0;
+    }
+    const auto* pPath = gMap_507BA8.field_D4_pPathData;
+    if (!pPath || Event_Get_417250(kEventDeathReset_4))
+    {
+        return false;
+    }
+    const CameraCell obsCell = CameraCellOf(FP_GetExponent(obsX), FP_GetExponent(obsY), pPath->field_C_grid_width, pPath->field_E_grid_height);
+    if (!sActive.Contains(obsCell))
+    {
+        return false;
+    }
+    PSX_RECT rect = {};
+    obj.VGetBoundingRect(&rect, 1);
+    return RectInCellCamera(obsCell, rect, 0);
+}
+
 Camera* CoopCellResourceCamera(CameraCell cell)
 {
     for (const ResourceCamera& rc : sResCams)

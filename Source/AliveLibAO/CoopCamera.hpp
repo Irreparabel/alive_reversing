@@ -28,6 +28,10 @@ s16 CoopInCameraOf(FP obsX, FP obsY, s32 level, s32 path, FP xpos, FP ypos, s16 
 // liegt das Begrenzungsrechteck im Bild einer aktiven Zelle (auf dem aktiven Pfad).
 bool CoopObjInActiveCamera(BaseAnimatedWithPhysicsGameObject& obj);
 
+// COOP: Relativ zur Zelle des Beobachters fuer Is_In_Current_Camera_417CC0() == eCamCurrent_0: im freien Modus liegt
+// das Begrenzungsrechteck des Objekts im Bild der Zelle, in der (obsX, obsY) steht, und diese Zelle ist aktiv.
+bool CoopObjInCameraOf(FP obsX, FP obsY, BaseAnimatedWithPhysicsGameObject& obj);
+
 #else
 
 inline s16 CoopInActiveCamera(s32 level, s32 path, FP xpos, FP ypos, s16 width)
@@ -41,6 +45,11 @@ inline s16 CoopInCameraOf(FP, FP, s32 level, s32 path, FP xpos, FP ypos, s16 wid
 }
 
 inline bool CoopObjInActiveCamera(BaseAnimatedWithPhysicsGameObject& obj)
+{
+    return obj.Is_In_Current_Camera_417CC0() == CameraPos::eCamCurrent_0;
+}
+
+inline bool CoopObjInCameraOf(FP, FP, BaseAnimatedWithPhysicsGameObject& obj)
 {
     return obj.Is_In_Current_Camera_417CC0() == CameraPos::eCamCurrent_0;
 }

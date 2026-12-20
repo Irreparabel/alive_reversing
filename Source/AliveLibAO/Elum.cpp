@@ -23,8 +23,20 @@
 #include "GameSpeak.hpp"
 #include "Math.hpp"
 #include "BaseGameAutoPlayer.hpp"
+#include "CoopCamera.hpp" // COOP: Task 8 (docs/KAMERA-ABFRAGEN.md)
 
 namespace AO {
+
+// COOP: Task 8, hoert der Elum GameSpeak? Upstream: er steht im Bild. Im freien Modus: im Bild der Zelle des zuletzt
+// sprechenden Abe (CoopObjHearsSpeech).
+static bool ElumHearsSpeech(Elum& elum)
+{
+#if NETPLAY_COOP
+    return CoopObjHearsSpeech(elum);
+#else
+    return elum.Is_In_Current_Camera_417CC0() == CameraPos::eCamCurrent_0;
+#endif
+}
 
 ALIVE_VAR(1, 0x507680, Elum*, gElum_507680, nullptr);
 
@@ -1166,7 +1178,7 @@ s16 Elum::Brain_0_WithoutAbe_416190()
                 if (gMap_507BA8.field_0_current_level == field_B2_lvl_number
                     && gMap_507BA8.field_2_current_path == field_B0_path_number)
                 {
-                    if (Is_In_Current_Camera_417CC0() == CameraPos::eCamCurrent_0)
+                    if (ElumHearsSpeech(*this))
                     {
                         if (FP_Abs(xd) > (kGridSize / FP_FromInteger(2)))
                         {
@@ -1181,7 +1193,7 @@ s16 Elum::Brain_0_WithoutAbe_416190()
                 && gMap_507BA8.field_0_current_level == field_B2_lvl_number
                 && gMap_507BA8.field_2_current_path == field_B0_path_number)
             {
-                if (Is_In_Current_Camera_417CC0() == CameraPos::eCamCurrent_0)
+                if (ElumHearsSpeech(*this))
                 {
                     field_114_respond_timer = gnFrameCount_507670 + 14;
                     return 9;
@@ -1192,7 +1204,7 @@ s16 Elum::Brain_0_WithoutAbe_416190()
                 && gMap_507BA8.field_0_current_level == field_B2_lvl_number
                 && gMap_507BA8.field_2_current_path == field_B0_path_number)
             {
-                if (Is_In_Current_Camera_417CC0() == CameraPos::eCamCurrent_0)
+                if (ElumHearsSpeech(*this))
                 {
                     field_114_respond_timer = gnFrameCount_507670 + 28;
                     return 11;
@@ -1202,7 +1214,7 @@ s16 Elum::Brain_0_WithoutAbe_416190()
             if (last_event_v1 == GameSpeakEvents::eWait_12
                 && gMap_507BA8.field_0_current_level == field_B2_lvl_number
                 && gMap_507BA8.field_2_current_path == field_B0_path_number
-                && Is_In_Current_Camera_417CC0() == CameraPos::eCamCurrent_0)
+                && ElumHearsSpeech(*this))
             {
                 field_122_bDontFollowAbe = 1;
                 field_114_respond_timer = gnFrameCount_507670 + 14;
@@ -1300,7 +1312,7 @@ s16 Elum::Brain_0_WithoutAbe_416190()
 
             if (last_event_v2 == GameSpeakEvents::eFollowMe_10 && gMap_507BA8.field_0_current_level == field_B2_lvl_number && gMap_507BA8.field_2_current_path == field_B0_path_number)
             {
-                if (Is_In_Current_Camera_417CC0() == CameraPos::eCamCurrent_0)
+                if (ElumHearsSpeech(*this))
                 {
                     field_122_bDontFollowAbe = 0;
                     if (FP_Abs(xd_1) < (kGridSize / FP_FromInteger(2)))
@@ -1317,7 +1329,7 @@ s16 Elum::Brain_0_WithoutAbe_416190()
                 && gMap_507BA8.field_0_current_level == field_B2_lvl_number
                 && gMap_507BA8.field_2_current_path == field_B0_path_number)
             {
-                if (Is_In_Current_Camera_417CC0() == CameraPos::eCamCurrent_0)
+                if (ElumHearsSpeech(*this))
                 {
                     field_122_bDontFollowAbe = 1;
                     field_114_respond_timer = gnFrameCount_507670 + 14;
@@ -1329,7 +1341,7 @@ s16 Elum::Brain_0_WithoutAbe_416190()
                 && gMap_507BA8.field_0_current_level == field_B2_lvl_number
                 && gMap_507BA8.field_2_current_path == field_B0_path_number)
             {
-                if (Is_In_Current_Camera_417CC0() == CameraPos::eCamCurrent_0)
+                if (ElumHearsSpeech(*this))
                 {
                     field_114_respond_timer = gnFrameCount_507670 + 14;
                     return 8;
@@ -1339,7 +1351,7 @@ s16 Elum::Brain_0_WithoutAbe_416190()
             if (last_event_v2 == GameSpeakEvents::eFart_3
                 && gMap_507BA8.field_0_current_level == field_B2_lvl_number
                 && gMap_507BA8.field_2_current_path == field_B0_path_number
-                && Is_In_Current_Camera_417CC0() == CameraPos::eCamCurrent_0)
+                && ElumHearsSpeech(*this))
             {
                 field_114_respond_timer = gnFrameCount_507670 + 28;
                 return 10;
