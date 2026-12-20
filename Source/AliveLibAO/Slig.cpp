@@ -4361,12 +4361,7 @@ s16 Slig::Brain_Unknown_46B250()
         || !VIsFacingMe_4655B0(sControlledCharacter_50767C)
         || IsInInvisibleZone_418870(sControlledCharacter_50767C)
         || IsWallBetween_46BE60(this, sControlledCharacter_50767C)
-        || !CoopInActiveCamera(
-            field_B2_lvl_number,
-            field_B0_path_number,
-            field_A8_xpos,
-            field_AC_ypos,
-            0)
+        || !CoopSeesTarget(*this, sControlledCharacter_50767C, 0)
         || (field_20E_spotted_possessed_slig
             && sControlledCharacter_50767C->field_4_typeId == Types::eSlig_88)
         || Event_Get_417250(kEventResetting_6))
@@ -4376,12 +4371,7 @@ s16 Slig::Brain_Unknown_46B250()
             || !VIsFacingMe_4655B0(sControlledCharacter_50767C)
             || IsInInvisibleZone_418870(sControlledCharacter_50767C)
             || IsWallBetween_46BE60(this, sControlledCharacter_50767C)
-            || !CoopInActiveCamera(
-                field_B2_lvl_number,
-                field_B0_path_number,
-                field_A8_xpos,
-                field_AC_ypos,
-                0)
+            || !CoopSeesTarget(*this, sControlledCharacter_50767C, 0)
             || Event_Get_417250(kEventResetting_6))
         {
             if (sActiveHero_507678->field_100_health > FP_FromInteger(0))
@@ -4406,12 +4396,7 @@ s16 Slig::Brain_Unknown_46B250()
                              && sControlledCharacter_50767C != gElum_507680)
                          || !VIsFacingMe_4655B0(sControlledCharacter_50767C)
                          || IsInInvisibleZone_418870(sControlledCharacter_50767C)
-                         || !CoopInActiveCamera(
-                             field_B2_lvl_number,
-                             field_B0_path_number,
-                             field_A8_xpos,
-                             field_AC_ypos,
-                             0)
+                         || !CoopSeesTarget(*this, sControlledCharacter_50767C, 0)
                          || IsInZCover_46BDA0(sControlledCharacter_50767C)
                          || IsInZCover_46BDA0(this)
                          || Event_Get_417250(kEventResetting_6))
@@ -5356,12 +5341,7 @@ s16 Slig::Brain_Walking_46DE90()
                  && sControlledCharacter_50767C != gElum_507680)
              || !VIsFacingMe(sControlledCharacter_50767C)
              || IsInInvisibleZone_418870(sControlledCharacter_50767C)
-             || !CoopInActiveCamera(
-                 field_B2_lvl_number,
-                 field_B0_path_number,
-                 field_A8_xpos,
-                 field_AC_ypos,
-                 0)
+             || !CoopSeesTarget(*this, sControlledCharacter_50767C, 0)
              || IsInZCover_46BDA0(sControlledCharacter_50767C)
              || IsInZCover_46BDA0(this)
              || Event_Get_417250(kEventResetting_6))
@@ -5470,12 +5450,7 @@ s16 Slig::Brain_GetAlerted_46E800()
         || !VIsFacingMe(sControlledCharacter_50767C)
         || IsInInvisibleZone_418870(sControlledCharacter_50767C)
         || IsWallBetween_46BE60(this, sControlledCharacter_50767C)
-        || !CoopInActiveCamera(
-            field_B2_lvl_number,
-            field_B0_path_number,
-            field_A8_xpos,
-            field_AC_ypos,
-            0)
+        || !CoopSeesTarget(*this, sControlledCharacter_50767C, 0)
         || (sControlledCharacter_50767C->field_4_typeId == Types::eSlig_88 && field_20E_spotted_possessed_slig)
         || IsAbeEnteringDoor_46BEE0(sControlledCharacter_50767C)
         || Event_Get_417250(kEventResetting_6))
@@ -5709,12 +5684,7 @@ s16 Slig::Brain_Shooting_46EFD0()
             || !VIsFacingMe(sControlledCharacter_50767C)
             || IsInInvisibleZone_418870(sControlledCharacter_50767C)
             || IsWallBetween_46BE60(this, sControlledCharacter_50767C)
-            || !CoopInActiveCamera(
-                field_B2_lvl_number,
-                field_B0_path_number,
-                field_A8_xpos,
-                field_AC_ypos,
-                0)
+            || !CoopSeesTarget(*this, sControlledCharacter_50767C, 0)
             || !CoopInActiveCamera(
                 field_B2_lvl_number,
                 field_B0_path_number,
@@ -5733,12 +5703,7 @@ s16 Slig::Brain_Shooting_46EFD0()
             return 111;
         }
 
-        if (!CoopInActiveCamera(
-                field_B2_lvl_number,
-                field_B0_path_number,
-                field_A8_xpos,
-                field_AC_ypos,
-                0)
+        if (!CoopSeesTarget(*this, sControlledCharacter_50767C, 0)
             && field_174_tlv.field_32_chase_abe == Choice_short::eYes_1)
         {
             ToChase_46D080();

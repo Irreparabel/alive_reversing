@@ -110,6 +110,9 @@ SecurityClaw* SecurityClaw::ctor_418A70(Path_SecurityClaw* pTlv, s32 tlvInfo)
     field_11A_alarm_duration = pTlv->field_1C_alarm_duration;
 
     field_110_state = SecurityClawStates::eCamSwap_0;
+#if NETPLAY_COOP
+    field_112 = 0; // COOP: Task 8, Slot + 1 des chantenden Abe (CoopEventHeroSlotPlusOne), 0 = keiner
+#endif
 
     field_130_pClaw = ao_new<Claw>();
     if (field_130_pClaw)

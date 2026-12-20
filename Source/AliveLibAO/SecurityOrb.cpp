@@ -53,6 +53,9 @@ SecurityOrb* SecurityOrb::ctor_436C80(Path_SecurityOrb* pTlv, s32 tlvInfo)
 
     field_110_state = SecurityOrbStates::eIdle_0;
     field_118_sound_channels = 0;
+#if NETPLAY_COOP
+    field_112_pad = 0; // COOP: Task 8, Slot + 1 des chantenden Abe (CoopEventHeroSlotPlusOne), 0 = keiner
+#endif
 
     return this;
 }

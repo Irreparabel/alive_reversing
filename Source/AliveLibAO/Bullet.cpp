@@ -320,6 +320,14 @@ BaseAliveGameObject* Bullet::ShootObject_409400(PSX_RECT* pRect)
                     || (pObjIter->field_4_typeId == Types::eSlig_88 && sControlledCharacter_50767C == pObjIter))
 #endif
                 {
+#if NETPLAY_COOP
+                    // COOP: Task 8 (Review I1, Fix 2), im freien Modus trifft die Kugel nur, was im Bild der Zelle steht,
+                    // in der sie fliegt (die 640 breite Schussbahn reicht sonst in die Nachbarzelle).
+                    if (CoopFreeRoam() && !CoopObjInCameraOf(field_18_xpos, field_1C_ypos, *pObjIter))
+                    {
+                        continue;
+                    }
+#endif
                     PSX_RECT bRect = {};
                     pObjIter->VGetBoundingRect(&bRect, 1);
                     if (pRect->x <= bRect.w && pRect->w >= bRect.x && pRect->h >= bRect.y && pRect->y <= bRect.h)
