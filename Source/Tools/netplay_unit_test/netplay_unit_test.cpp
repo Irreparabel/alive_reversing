@@ -43,6 +43,7 @@
 #include "Netplay/ScopedSlotValue.hpp"
 #include "Netplay/ScreenChangeFollow.hpp"
 #include "Netplay/StateHash.hpp"
+#include "Netplay/TransitionPrompt.hpp"
 #include "Netplay/ViewSlot.hpp"
 
 TEST(CoopPlayers, LeereTabelleKenntKeineHelden) {
@@ -2402,3 +2403,16 @@ TEST(SightSlot, NiemandDaKeinSlot) {
     const SightCandidate c[2] = {{false, false, CameraCell{2, 0}, 2100, 240}, {true, false, CameraCell{0, 0}, 100, 240}};
     EXPECT_EQ(-1, SelectSightSlot(c, 2, CameraCell{2, 0}, 2100, 240));
 }
+
+// COOP: Abfrage beim Abschnittswechsel (Task 10). at: Abe 1 am Ausgang, Abe 2 am anderen Ausgang, lebend,
+// nicht besetzt, keine Taste gedrueckt, in der Sitzung.
+static const PromptInput at = {true, false, true, false, false, false, true};
+TEST(Prompt, ErstFragen) { PromptState s; auto in = at; in.yesPressed = true; EXPECT_EQ(PromptAction::eAsk, StepPrompt(s, in)); }
+TEST(Prompt, JaReist) { PromptState s; StepPrompt(s, at); auto in = at; in.yesPressed = true; EXPECT_EQ(PromptAction::eTravel, StepPrompt(s, in)); }
+TEST(Prompt, NeinSperrtBisZumVerlassen) { PromptState s; StepPrompt(s, at); auto in = at; in.noPressed = true;
+    EXPECT_EQ(PromptAction::eDeclined, StepPrompt(s, in)); EXPECT_EQ(PromptAction::eNone, StepPrompt(s, at));
+    auto weg = at; weg.requesterAtExit = false; StepPrompt(s, weg); EXPECT_EQ(PromptAction::eAsk, StepPrompt(s, at)); }
+TEST(Prompt, TotWaehrendDerFrage) { PromptState s; StepPrompt(s, at); auto in = at; in.otherAlive = false; EXPECT_EQ(PromptAction::eTravel, StepPrompt(s, in)); EXPECT_FALSE(s.mOpen); }
+TEST(Prompt, SitzungWegWaehrendDerFrage) { PromptState s; StepPrompt(s, at); auto in = at; in.inSession = false; EXPECT_EQ(PromptAction::eTravel, StepPrompt(s, in)); EXPECT_FALSE(s.mOpen); }
+TEST(Prompt, BesetztKannNichtAnnehmen) { PromptState s; StepPrompt(s, at); auto in = at; in.otherBusy = true; in.yesPressed = true; EXPECT_EQ(PromptAction::eNone, StepPrompt(s, in)); EXPECT_TRUE(s.mOpen); }
+TEST(Prompt, BeideDaOhneFrage) { PromptState s; auto in = at; in.otherAtSameExit = true; EXPECT_EQ(PromptAction::eTravel, StepPrompt(s, in)); }
