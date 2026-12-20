@@ -9,8 +9,11 @@ unten beschrieben: ein gemeinsames Bild, Kamera beim ersten lebenden Slot,
 Leine und Nachziehen.
 
 **Was anders ist:** Jeder Abe kann in einem eigenen Bildschirm desselben
-Abschnitts (Pfads) laufen. Jeder PC zeigt und vertont den Bildschirm seines
-eigenen Abe. Beide Bildschirme sind aktiv: Gegner, Schalter, Tueren und Fallen
+Abschnitts (Pfads) laufen. Jeder PC zeigt den Bildschirm seines eigenen Abe
+(Bild, Vordergrund, Umgebungston). Einzelgeraeusche (Scrab, Paramite, Elum,
+Saege, Rollkugel usw.) richten sich dagegen weiter nach der gemeinsamen
+Spielkamera (`Map::GetDirection_444A40`): wer nicht im Bildschirm der Kamera
+steht, hoert sie evtl. lauter, leiser oder gar nicht. Beide Bildschirme sind aktiv: Gegner, Schalter, Tueren und Fallen
 laufen in beiden. Leine, Nachziehen und Kamera-Rueckfall sind aus. Stirbt ein
 Abe, kommt er an seinem eigenen Speicherpunkt zurueck, der andere spielt weiter.
 Wechselt das Paar gemeinsam den Abschnitt, bekommen beide den Ankunftspunkt als
@@ -26,7 +29,7 @@ Speicherpunkt.
 
 Es gilt, was der **Host** gesetzt hat; er schickt es dem Gast beim
 Sitzungsstart. Setzt der Gast etwas anderes, steht im Gast-Log eine Warnung
-(`-coop_leash weicht vom Host ab, es gilt der Host`), gespielt wird nach dem
+(`Modus (frei/-coop_leash) weicht vom Host ab, es gilt der Host`), gespielt wird nach dem
 Host. `-coop_free` und `-coop_leash` zusammen sind ein Fehler. Die Schalter
 brauchen `-host=` oder `-join=`. Beispiel:
 
@@ -38,6 +41,20 @@ relive.exe -join=192.168.0.10:7777 -code=XXXXXXXX
 
 Protokollversion 4: Host und Gast muessen denselben Stand haben (aeltere
 Staende werden beim Verbinden abgewiesen).
+
+**Neuen Stand weitergeben (vor jedem Spieltest):** Gebaut wird nach
+`build\Source\relive\Debug\relive.exe`. Das Spiel startet aber aus dem
+Spielordner (bei uns `..\gamedata`), und dort liegt sonst der alte Stand. Also
+von Hand kopieren, vorher die alte Datei sichern:
+
+- `build\Source\relive\Debug\relive.exe` und `SDL3-3.4.14\lib\x86\SDL3.dll`
+  (der Build ist 32 Bit, die x64-DLL passt nicht; dieselbe DLL nimmt auch
+  `Scripts\netplay_localhost.ps1`) in den eigenen Spielordner,
+- dieselben beiden Dateien an den Mitspieler, der sie in **seinen** Spielordner
+  legt.
+
+Die C-Laufzeit ist statisch gelinkt (`/MT`), weitere DLLs braucht es nicht.
+Beide muessen genau denselben Stand haben (Protokollversion, Determinismus).
 
 **Abschnittswechsel nur gemeinsam.** Will einer in einen anderen Pfad oder ein
 anderes Level (Bildschirmrand, Tuer, Brunnen, Vogelportal), wird der andere
@@ -55,9 +72,23 @@ gefragt: "Dein Freund will weiter. Mitkommen?"
 - Wer gerade einen Gegner besitzt oder Elum reitet, muss das erst beenden, bevor Ja wirkt.
 - Ein Ja, das schon gedrueckt war, als die Frage erschien, zaehlt nicht: neu druecken.
 - Am Rand bleibt der Fragende stehen; in Tuer und Brunnen wartet er unsichtbar und
-  kommt bei Nein wieder heraus; im Portal wird nach 300 Frames erneut gefragt.
-- Senkrechte Uebergaenge (hochziehen, fallen) fragen nicht, ebenso Pfadwechsel
-  eines besessenen Gegners, Handstein-Vorschau und Respawn.
+  kommt bei Nein wieder heraus. Er kann auch selbst abbrechen: sein eigenes **N**
+  (bzw. R3) holt ihn aus Tuer oder Brunnen, solange der andere ihn nicht gerade
+  selbst fragt.
+- Vor dem Vogelportal wird gefragt, bevor Abe hineinspringt: ohne Ja macht er
+  einen normalen Sprung und wartet draussen. Solange er nahe am offenen Portal
+  bleibt, bleibt die Frage offen; nach einem Nein wird nach 300 Frames erneut
+  gefragt.
+- Senkrechte Uebergaenge (hochziehen, fallen) und Spruenge ueber einen Rand
+  fragen nicht: der andere wird dabei **mitgenommen** und landet neben dem
+  Ausloeser (reitet er Elum, kommt der Elum mit). Besitzt der andere gerade einen
+  Gegner (oder reitet er Elum in einen Wechsel, den der Elum nicht uebersteht:
+  anderes Level, Lines, Desert Pfad 9), findet ein solcher Wechsel nicht statt.
+- Pfadwechsel eines besessenen Gegners und Respawn fragen ebenfalls nicht.
+- Handstein-Vorschau in einem anderen Pfad: der Lesende sieht die Vorschau; der
+  andere wartet so lange unsichtbar an seinem Ort und macht danach dort weiter.
+- Stirbt ein Abe oder liest er einen Handstein, wird nur sein eigener Bildschirm
+  schwarz abgeblendet, nicht der des anderen.
 
 ### Was noch von Hand zu pruefen ist (Spieltest zu zweit)
 
@@ -83,6 +114,22 @@ Nicht im Spiel gelaufen und deshalb zu pruefen:
    ZapLine/HintFly/ScreenWave an der richtigen Stelle.
 7. **Zwei echte Rechner** (bisher nur localhost).
 8. Gegenprobe `-coop_leash`: verhaelt sich wie vor diesem Plan.
+9. **Erzwungener Mitwechsel**: einer zieht sich ueber eine Pfadgrenze hoch oder
+   faellt hinunter; landet der andere neben ihm (auch auf Elum)? Besitzt der
+   andere gerade einen Slig: findet der Wechsel nicht statt, und haengt niemand?
+10. **Rand mit Groessenwechsel**, ausgeloest von Spieler 2 (beide haben danach
+    die Groesse des Ausloesers?).
+11. **Eigener Handstein**: sieht der Lesende die Vorschau (gleicher und anderer
+    Pfad)? Wartet der andere waehrend einer Vorschau in einen anderen Pfad an
+    seinem Ort und laeuft danach dort weiter (auch wenn er auf einem Lift stand)?
+12. **Tod aus Sicht des Partners**: bleibt sein Bild hell, waehrend der andere
+    abblendet und respawnt? Pausenmenue mit getrennten Bildschirmen: zeigt es den
+    eigenen Bildschirm?
+13. **Zwei Tueren zugleich** (beide gehen im selben Moment durch je eine Tuer,
+    oder einer geht durch eine Tuer, waehrend der andere einen Bildschirmrand
+    ueberquert): kein Absturz, beide kommen an.
+14. **Einzelgeraeusche** im Bildschirm, in dem die Spielkamera nicht steht (siehe
+    oben): stoert das?
 
 ## Offene Frage (Spec 5.5.2, Plan Task 7 Step 8)
 

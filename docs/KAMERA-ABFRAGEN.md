@@ -524,3 +524,18 @@ Zeilen auf Stand `55e943fec`.
 | Scrab.cpp | 2717, 3327, 3366, 3630, 3669, 3909 | Panik | CoopEventFromCellOf (Scrab-Position) |
 | HintFly.cpp | 1682, 1695, 1742, 1768, 1801, 1835, 1857 | Hinweisfliegen erscheinen/verschwinden | CoopEventFromCellOf (Position der Fliege) |
 | BirdPortal.cpp | 447, 449 | Portal oeffnet/flieht | unveraendert: laeuft im Kontext CoopPortalHero, der Chant-Abe ist der Portal-Held (Stufe 1) |
+
+## Ortsgebundene Ereignisse: Sprache und Geraeusch (Abschluss-Review C-I1)
+
+Dieselbe Klasse wie der Chant: `kEventSpeaking_1`, `kEventSuspiciousNoise_10` und `kEventNoise_0` kamen upstream immer aus
+dem einen Bild. Im freien Modus fragen diese Stellen `CoopEventFromCellOf` an der Position des Beobachters. Alarm
+(`kEvent_Alarm_17`) und `kEvent_14` bleiben global. Einordnung: **Relativ zur Zelle**. Ohne freien Modus und im OFF-Build
+wie upstream (`Event_Get_417250`).
+
+| Datei | Stelle | Folge | Umsetzung |
+|---|---|---|---|
+| Slig.cpp | `Brain_Unknown_46B250` (Geraeusch, Sprache) | dreht sich um | CoopEventFromCellOf (Slig-Position) |
+| Slig.cpp | `Brain_Sleeping_46B4E0` (Sprache) | wacht auf | CoopEventFromCellOf (Slig-Position) |
+| Slig.cpp | `Brain_Idle_46D6E0` (Geraeusch, Sprache) | GetAlerted / Turn / Discussion | CoopEventFromCellOf (Slig-Position) |
+| Slig.cpp | `Brain_Walking_46DE90` (Geraeusch, Sprache) | GetAlerted / Turn / Discussion | CoopEventFromCellOf (Slig-Position) |
+| Dove.cpp | `VUpdate` (Sprache, Geraeusch) | Tauben fliegen auf | CoopEventFromCellOf (Tauben-Position); im freien Modus nur die Tauben derselben Zelle |
