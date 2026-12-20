@@ -1,4 +1,5 @@
 #include "stdafx_ao.h"
+#include "CoopCamera.hpp" // COOP: Task 8 (docs/KAMERA-ABFRAGEN.md)
 #include "Function.hpp"
 #include "HintFly.hpp"
 #include "Math.hpp"
@@ -1679,7 +1680,7 @@ void HintFly::VUpdate_42B3D0()
         case State::eIdleWaitForChanting_1:
             UpdateParticles_42B1B0();
 
-            if (Event_Get_417250(kEventAbeOhm_8))
+            if (CoopEventFromCellOf(kEventAbeOhm_8, field_A8_xpos, field_AC_ypos))
             {
                 field_11E_msg_idx = 0;
                 field_112_state = State::eState_3;
@@ -1692,7 +1693,7 @@ void HintFly::VUpdate_42B3D0()
             {
                 UpdateParticles_42B1B0();
 
-                if (!Event_Get_417250(kEventAbeOhm_8))
+                if (!CoopEventFromCellOf(kEventAbeOhm_8, field_A8_xpos, field_AC_ypos))
                 {
                     for (s32 i = 0; i < field_118_counter; i++)
                     {
@@ -1739,7 +1740,7 @@ void HintFly::VUpdate_42B3D0()
             // TODO: This block is duplicated above
             UpdateParticles_42B1B0();
 
-            if (!Event_Get_417250(kEventAbeOhm_8))
+            if (!CoopEventFromCellOf(kEventAbeOhm_8, field_A8_xpos, field_AC_ypos))
             {
                 for (s32 i = 0; i < field_118_counter; i++)
                 {
@@ -1765,7 +1766,7 @@ void HintFly::VUpdate_42B3D0()
         case State::eState_3:
             UpdateParticles_42B1B0();
 
-            if (!Event_Get_417250(kEventAbeOhm_8))
+            if (!CoopEventFromCellOf(kEventAbeOhm_8, field_A8_xpos, field_AC_ypos))
             {
                 for (s32 i = 0; i < field_118_counter; i++)
                 {
@@ -1798,7 +1799,7 @@ void HintFly::VUpdate_42B3D0()
         case State::eState_4:
             UpdateParticles_42B1B0();
 
-            if (Event_Get_417250(kEventAbeOhm_8))
+            if (CoopEventFromCellOf(kEventAbeOhm_8, field_A8_xpos, field_AC_ypos))
             {
                 if (static_cast<s32>(gnFrameCount_507670) > field_10C_timer)
                 {
@@ -1832,7 +1833,7 @@ void HintFly::VUpdate_42B3D0()
         case State::eState_5:
             if (field_118_counter == 20)
             {
-                if (Event_Get_417250(kEventAbeOhm_8))
+                if (CoopEventFromCellOf(kEventAbeOhm_8, field_A8_xpos, field_AC_ypos))
                 {
                     field_112_state = State::eIdleWaitForChanting_1;
                 }
@@ -1854,7 +1855,7 @@ void HintFly::VUpdate_42B3D0()
                 InitParticle(&field_E8_pRes[field_120_idx++]);
             }
 
-            if (field_118_counter == 20 && !Event_Get_417250(kEventAbeOhm_8))
+            if (field_118_counter == 20 && !CoopEventFromCellOf(kEventAbeOhm_8, field_A8_xpos, field_AC_ypos))
             {
                 field_112_state = State::eIdleWaitForChanting_1;
             }

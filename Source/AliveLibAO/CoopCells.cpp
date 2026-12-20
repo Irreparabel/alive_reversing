@@ -576,6 +576,37 @@ bool CoopObjInCameraOf(FP obsX, FP obsY, BaseAnimatedWithPhysicsGameObject& obj)
     return RectInCellCamera(obsCell, rect, 0);
 }
 
+bool CoopSeesTarget(BaseAnimatedWithPhysicsGameObject& observer, BaseAnimatedWithPhysicsGameObject* pTarget, s16 width)
+{
+    if (!CoopInActiveCamera(observer.field_B2_lvl_number, observer.field_B0_path_number, observer.field_A8_xpos, observer.field_AC_ypos, width))
+    {
+        return false;
+    }
+    if (!CoopFreeRoam() || sActive.mCount == 0)
+    {
+        return true;
+    }
+    return pTarget && CoopObjInCameraOf(observer.field_A8_xpos, observer.field_AC_ypos, *pTarget);
+}
+
+BaseGameObject* CoopEventFromCellOf(s16 eventType, FP obsX, FP obsY)
+{
+    if (!CoopFreeRoam() || sActive.mCount == 0)
+    {
+        return Event_Get_417250(eventType);
+    }
+    for (u32 player = 0; player < CoopEventPlayerCount(); player++)
+    {
+        BaseGameObject* pObj = CoopEventGetForPlayer(player, eventType);
+        if (pObj && pObj->field_6_flags.Get(BaseGameObject::eIsBaseAnimatedWithPhysicsObj_Bit5)
+            && CoopObjInCameraOf(obsX, obsY, *static_cast<BaseAnimatedWithPhysicsGameObject*>(pObj)))
+        {
+            return pObj;
+        }
+    }
+    return nullptr;
+}
+
 Camera* CoopCellResourceCamera(CameraCell cell)
 {
     for (const ResourceCamera& rc : sResCams)

@@ -403,6 +403,26 @@ Abe* CoopFreeRoamTargetHero(FP xpos, FP ypos)
 }
 
 #if NETPLAY_COOP
+s16 CoopEventHeroSlotPlusOne(BaseGameObject* pEventObj)
+{
+    if (!pEventObj || pEventObj->field_4_typeId != Types::eAbe_43)
+    {
+        return 0;
+    }
+    const s32 slot = Coop().mPlayers.SlotOf(static_cast<Abe*>(pEventObj));
+    return static_cast<s16>(slot < 0 ? 0 : slot + 1);
+}
+
+Abe* CoopChantTarget(s16 slotPlusOne, Abe* pFallback)
+{
+    if (!CoopFreeRoam() || slotPlusOne <= 0 || static_cast<u32>(slotPlusOne) > kMaxCoopPlayers)
+    {
+        return pFallback;
+    }
+    Abe* pHero = Coop().mPlayers.HeroAt(static_cast<u32>(slotPlusOne - 1));
+    return pHero ? pHero : pFallback;
+}
+
 s32 CoopSlotBodyInRect(s32 left, s32 top, s32 right, s32 bottom)
 {
     const u32 activeMask = CoopActiveSlotMask();

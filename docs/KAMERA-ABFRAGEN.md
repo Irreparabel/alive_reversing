@@ -97,8 +97,8 @@ nimmt im freien Modus ebenso zuerst den Abe in der Zelle des Gegners.
 | Paramite.cpp:778 | `Paramite::AnotherParamiteNear_44AF80` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) | Gegner |
 | Paramite.cpp:836 | `Paramite::FindMeat_44B160` | `Is_Point_In_Current_Camera_4449C0` | Relativ zur Zelle | CoopInCameraOf (Zelle des Objekts): Fleisch in der eigenen Zelle | Gegner |
 | Paramite.cpp:936 | `Paramite::Sound_44DBB0` | `Get_Camera_World_Rect_444C30` | Anzeige (Ton) | unveraendert |  |
-| Paramite.cpp:1613 | `Paramite::Brain_1_SurpriseWeb_448D00` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) (breit) | Gegner |
-| Paramite.cpp:1632 | `Paramite::Brain_1_SurpriseWeb_448D00` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) (breit) | Gegner |
+| Paramite.cpp:1613 | `Paramite::Brain_1_SurpriseWeb_448D00` | `Is_Point_In_Current_Camera_4449C0` | Relativ zur Zelle | CoopSeesTarget(*this, Zielheld, breit): Ueberraschungsnetz nur, wenn der Zielheld im Bild der Zelle des Paramite ist (Review I1, Fix 1) | Gegner |
+| Paramite.cpp:1632 | `Paramite::Brain_1_SurpriseWeb_448D00` | `Is_Point_In_Current_Camera_4449C0` | Relativ zur Zelle | CoopSeesTarget(*this, Zielheld, breit): Ueberraschungsnetz nur, wenn der Zielheld im Bild der Zelle des Paramite ist (Review I1, Fix 1) | Gegner |
 | ParticleBurst.cpp:242 | `ParticleBurst::VUpdate_40D600` | `Is_Point_In_Current_Camera_4449C0` | Anzeige (Ton) | unveraendert: Ton mit Math_RandomRange - muss an einer auf beiden PCs gleichen Abfrage bleiben, nie lokal |  |
 | Rock.cpp:220 | `Rock::VUpdate_456EC0` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) | Items |
 | RollingBall.cpp:175 | `RollingBall::VUpdate_457AF0` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) | Fallen |
@@ -119,7 +119,7 @@ nimmt im freien Modus ebenso zuerst den Abe in der Zelle des Gegners.
 | Slig.cpp:1331 | `Slig::ShouldStilBeAlive_46C0D0` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Sehen/Selbstloeschung/Patrouille (Selbstposition) | Gegner |
 | Slig.cpp:3515 | `Slig::Motion_33_Sleeping_46A410` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Schnarchteilchen (Objekt, Simulation) | Gegner |
 | Slig.cpp:3540 | `Slig::Motion_33_Sleeping_46A410` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Schnarchteilchen (Objekt, Simulation) | Gegner |
-| Slig.cpp:4152 | `Slig::Brain_SpottedEnemy_465EB0` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Sehen/Selbstloeschung/Patrouille (Selbstposition) | Gegner |
+| Slig.cpp:4152 | `Slig::Brain_SpottedEnemy_465EB0` | `Is_Point_In_Current_Camera_4449C0` | Relativ zur Zelle | CoopSeesTarget(*this, sControlledCharacter_50767C): Slig im Bild einer aktiven Zelle UND Ziel im Bild der Zelle des Slig (Review I1, Fix 1) | Gegner |
 | Slig.cpp:4258 | `Slig::Brain_Paused_466030` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Sehen/Selbstloeschung/Patrouille (Selbstposition) | Gegner |
 | Slig.cpp:4302 | `Slig::Brain_EnemyDead_466190` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Sehen/Selbstloeschung/Patrouille (Selbstposition) | Gegner |
 | Slig.cpp:4368 | `Slig::Brain_Unknown_46B250` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Sehen/Selbstloeschung/Patrouille (Selbstposition) | Gegner |
@@ -130,23 +130,23 @@ nimmt im freien Modus ebenso zuerst den Abe in der Zelle des Gegners.
 | Slig.cpp:4502 | `Slig::Brain_Sleeping_46B4E0` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Sehen/Selbstloeschung/Patrouille (Selbstposition) | Gegner |
 | Slig.cpp:4702 | `Slig::Brain_Death_46C3A0` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Sehen/Selbstloeschung/Patrouille (Selbstposition) | Gegner |
 | Slig.cpp:4809 | `Slig::Brain_PanicTurning_46C7C0` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Sehen/Selbstloeschung/Patrouille (Selbstposition) | Gegner |
-| Slig.cpp:4895 | `Slig::Brain_PanicRunning_46CA20` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Sehen/Selbstloeschung/Patrouille (Selbstposition) | Gegner |
+| Slig.cpp:4895 | `Slig::Brain_PanicRunning_46CA20` | `Is_Point_In_Current_Camera_4449C0` | Relativ zur Zelle | CoopSeesTarget(*this, sControlledCharacter_50767C): Slig im Bild einer aktiven Zelle UND Ziel im Bild der Zelle des Slig (Review I1, Fix 1) | Gegner |
 | Slig.cpp:4901 | `Slig::Brain_PanicRunning_46CA20` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Sehen/Selbstloeschung/Patrouille (Selbstposition) | Gegner |
-| Slig.cpp:4969 | `Slig::Brain_Chasing_46CD60` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Sehen/Selbstloeschung/Patrouille (Selbstposition) | Gegner |
+| Slig.cpp:4969 | `Slig::Brain_Chasing_46CD60` | `Is_Point_In_Current_Camera_4449C0` | Relativ zur Zelle | CoopSeesTarget(*this, sControlledCharacter_50767C): Slig im Bild einer aktiven Zelle UND Ziel im Bild der Zelle des Slig (Review I1, Fix 1) | Gegner |
 | Slig.cpp:4998 | `Slig::Brain_Chasing_46CD60` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Sehen/Selbstloeschung/Patrouille (Selbstposition) | Gegner |
 | Slig.cpp:5007 | `Slig::Brain_Chasing_46CD60` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Sehen/Selbstloeschung/Patrouille (Selbstposition) | Gegner |
-| Slig.cpp:5044 | `Slig::Brain_StartChasing_46CF90` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Sehen/Selbstloeschung/Patrouille (Selbstposition) | Gegner |
-| Slig.cpp:5092 | `Slig::Brain_Idle_46D6E0` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Sehen/Selbstloeschung/Patrouille (Selbstposition) | Gegner |
+| Slig.cpp:5044 | `Slig::Brain_StartChasing_46CF90` | `Is_Point_In_Current_Camera_4449C0` | Relativ zur Zelle | CoopSeesTarget(*this, sControlledCharacter_50767C): Slig im Bild einer aktiven Zelle UND Ziel im Bild der Zelle des Slig (Review I1, Fix 1) | Gegner |
+| Slig.cpp:5092 | `Slig::Brain_Idle_46D6E0` | `Is_Point_In_Current_Camera_4449C0` | Relativ zur Zelle | CoopSeesTarget(*this, sControlledCharacter_50767C): Slig im Bild einer aktiven Zelle UND Ziel im Bild der Zelle des Slig (Review I1, Fix 1) | Gegner |
 | Slig.cpp:5114 | `Slig::Brain_Idle_46D6E0` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Sehen/Selbstloeschung/Patrouille (Selbstposition) | Gegner |
-| Slig.cpp:5125 | `Slig::Brain_Idle_46D6E0` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Sehen/Selbstloeschung/Patrouille (Selbstposition) | Gegner |
+| Slig.cpp:5125 | `Slig::Brain_Idle_46D6E0` | `Is_Point_In_Current_Camera_4449C0` | Relativ zur Zelle | CoopSeesTarget(*this, sControlledCharacter_50767C): Slig im Bild einer aktiven Zelle UND Ziel im Bild der Zelle des Slig (Review I1, Fix 1) | Gegner |
 | Slig.cpp:5216 | `Slig::Brain_Turning_46DC70` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Sehen/Selbstloeschung/Patrouille (Selbstposition) | Gegner |
-| Slig.cpp:5309 | `Slig::Brain_Walking_46DE90` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Sehen/Selbstloeschung/Patrouille (Selbstposition) | Gegner |
-| Slig.cpp:5322 | `Slig::Brain_Walking_46DE90` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Sehen/Selbstloeschung/Patrouille (Selbstposition) | Gegner |
+| Slig.cpp:5309 | `Slig::Brain_Walking_46DE90` | `Is_Point_In_Current_Camera_4449C0` | Relativ zur Zelle | CoopSeesTarget(*this, sControlledCharacter_50767C): Slig im Bild einer aktiven Zelle UND Ziel im Bild der Zelle des Slig (Review I1, Fix 1) | Gegner |
+| Slig.cpp:5322 | `Slig::Brain_Walking_46DE90` | `Is_Point_In_Current_Camera_4449C0` | Relativ zur Zelle | CoopSeesTarget(*this, sControlledCharacter_50767C): Slig im Bild einer aktiven Zelle UND Ziel im Bild der Zelle des Slig (Review I1, Fix 1) | Gegner |
 | Slig.cpp:5342 | `Slig::Brain_Walking_46DE90` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Sehen/Selbstloeschung/Patrouille (Selbstposition) | Gegner |
 | Slig.cpp:5383 | `Slig::Brain_Walking_46DE90` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Sehen/Selbstloeschung/Patrouille (Selbstposition) | Gegner |
 | Slig.cpp:5497 | `Slig::Brain_GetAlerted_46E800` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Sehen/Selbstloeschung/Patrouille (Selbstposition) | Gegner |
-| Slig.cpp:5518 | `Slig::Brain_GetAlerted_46E800` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Sehen/Selbstloeschung/Patrouille (Selbstposition) | Gegner |
-| Slig.cpp:5532 | `Slig::Brain_GetAlerted_46E800` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Sehen/Selbstloeschung/Patrouille (Selbstposition) | Gegner |
+| Slig.cpp:5518 | `Slig::Brain_GetAlerted_46E800` | `Is_Point_In_Current_Camera_4449C0` | Relativ zur Zelle | CoopSeesTarget(*this, pEvent): Ziel des Geraeuschs im Bild der Zelle des Slig (Review I1, Fix 1) | Gegner |
+| Slig.cpp:5532 | `Slig::Brain_GetAlerted_46E800` | `Is_Point_In_Current_Camera_4449C0` | Relativ zur Zelle | CoopSeesTarget(*this, pEvent): Ziel des Geraeuschs im Bild der Zelle des Slig (Review I1, Fix 1) | Gegner |
 | Slig.cpp:5698 | `Slig::Brain_ChaseAndDisappear_46EEE0` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Sehen/Selbstloeschung/Patrouille (Selbstposition) | Gegner |
 | Slig.cpp:5746 | `Slig::Brain_Shooting_46EFD0` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Sehen/Selbstloeschung/Patrouille (Selbstposition) | Gegner |
 | Slig.cpp:5752 | `Slig::Brain_Shooting_46EFD0` | `Is_Point_In_Current_Camera_4449C0` | Regel | CoopInActiveCamera (aktive Zellen) - Sehen/Selbstloeschung/Patrouille (Selbstposition) | Gegner |
@@ -417,9 +417,9 @@ entscheidet; sonst je Datei (die Stelle laeuft im Kontext eines bestimmten Helde
 | RollingBall.cpp:332 | `RollingBall::VUpdate_457AF0` | Regel | unveraendert: Schrumpf-Zustand am Spielende |  |
 | SecurityDoor.cpp:119 | `SecurityDoor::IsPlayerNear` | Regel | im freien Modus: Koerper irgendeines Slots im Feld (CoopSlotBodyInRect) | Fallen |
 | SecurityDoor.cpp:120 | `SecurityDoor::IsPlayerNear` | Regel | im freien Modus: Koerper irgendeines Slots im Feld (CoopSlotBodyInRect) | Fallen |
-| SecurityOrb.cpp:194 | `SecurityOrb::VUpdate_436DF0` | Regel | Sicht-Kontext (Game.cpp, CoopSightSlot): sActiveHero_507678 und sControlledCharacter_50767C meinen den Slot, der in der Zelle steht | Fallen |
-| SecurityOrb.cpp:215 | `SecurityOrb::VUpdate_436DF0` | Regel | Sicht-Kontext (Game.cpp, CoopSightSlot): sActiveHero_507678 und sControlledCharacter_50767C meinen den Slot, der in der Zelle steht | Fallen |
-| SecurityOrb.cpp:218 | `SecurityOrb::VUpdate_436DF0` | Regel | Sicht-Kontext (Game.cpp, CoopSightSlot): sActiveHero_507678 und sControlledCharacter_50767C meinen den Slot, der in der Zelle steht | Fallen |
+| SecurityOrb.cpp:194 | `SecurityOrb::VUpdate_436DF0` | Regel | gezappt wird der chantende Abe aus der Zelle der Kugel (CoopChantTarget, Review I2), sonst wie upstream | Fallen |
+| SecurityOrb.cpp:215 | `SecurityOrb::VUpdate_436DF0` | Regel | gezappt wird der chantende Abe aus der Zelle der Kugel (CoopChantTarget, Review I2), sonst wie upstream | Fallen |
+| SecurityOrb.cpp:218 | `SecurityOrb::VUpdate_436DF0` | Regel | gezappt wird der chantende Abe aus der Zelle der Kugel (CoopChantTarget, Review I2), sonst wie upstream | Fallen |
 | SlingMudokon.cpp:452 | `SlingMudokon::Brain_0_GiveCode_46FEC0` | Regel | Sicht-Kontext (Game.cpp, CoopSightSlot): sActiveHero_507678 und sControlledCharacter_50767C meinen den Slot, der in der Zelle steht | Mudokons |
 | SlingMudokon.cpp:463 | `SlingMudokon::Brain_0_GiveCode_46FEC0` | Regel | Sicht-Kontext (Game.cpp, CoopSightSlot): sActiveHero_507678 und sControlledCharacter_50767C meinen den Slot, der in der Zelle steht | Mudokons |
 | SlingMudokon.cpp:480 | `SlingMudokon::Brain_0_GiveCode_46FEC0` | Regel | Sicht-Kontext (Game.cpp, CoopSightSlot): sActiveHero_507678 und sControlledCharacter_50767C meinen den Slot, der in der Zelle steht | Mudokons |
@@ -475,3 +475,22 @@ entscheidet; sonst je Datei (die Stelle laeuft im Kontext eines bestimmten Helde
 | Shrykull.cpp | 107, 109, 110, 111, 112, 115, 178, 338 | Definition | laeuft im Kontext CoopShrykullHero (Stufe 1) |
 | Slig.cpp | 409, 430, 439, 513, 515, 518, 725, 730, 1007, 1039, 1099, 1151, 1443, 1578, 1591, 1593, 1658, 1925, 2486, 2614, 2692, 2730, 2763, 2852, 2934, 3155, 3191, 3228, 3251, 3406, 3667, 3750, 3879, 4160, 4161, 4162, 4166, 4168, 4174, 4185, 4224, 4338, 4364, 4365, 4366, 4367, 4375, 4379, 4380, 4381, 4382, 4391, 4403, 4406, 4408, 4410, 4411, 4412, 4419, 4537, 4539, 4540, 4541, 4542, 4543, 4612, 4629, 4674, 4685, 4700, 4764, 4767, 4785, 4787, 4789, 4834, 4842, 4853, 4855, 4891, 4892, 4893, 4894, 4911, 4975, 4976, 4977, 4978, 4979, 5063, 5084, 5085, 5086, 5087, 5089, 5090, 5102, 5116, 5119, 5121, 5123, 5125, 5131, 5174, 5181, 5183, 5196, 5205, 5236, 5244, 5254, 5255, 5258, 5260, 5309, 5312, 5314, 5322, 5332, 5344, 5346, 5357, 5366, 5373, 5376, 5378, 5380, 5381, 5382, 5389, 5418, 5430, 5446, 5451, 5458, 5464, 5493, 5494, 5495, 5496, 5503, 5504, 5515, 5530, 5540, 5549, 5678, 5721, 5722, 5723, 5724, 5730, 5736, 5742, 5743, 5744, 5745, 5764, 5814, 5815, 5816, 5817, 5824, 5888 | Regel | Sicht-Kontext (Game.cpp, CoopSightSlot): sActiveHero_507678 und sControlledCharacter_50767C meinen den Slot, der in der Zelle steht (Task 8); Zuweisungen nur beim besessenen Slig (eigener Kontext, Stufe 1) |
 | TestAnimation.cpp | 90, 91, 92 | Menue/Spielende | Test |
+
+## Ausloeser am globalen Chant-Ereignis `kEventAbeOhm_8` (Review I2, Fix 1)
+
+`Event_Get_417250` liest die Ereignisplaetze aller Spieler ohne Position. Upstream kam ein Chant immer aus dem einen
+Bild; im freien Modus kaeme er sonst aus jeder Zelle. Diese Stellen fragen im freien Modus `CoopEventFromCellOf`:
+nur ein Chant, dessen Abe im Bild der Zelle des Beobachters steht. Einordnung: **Relativ zur Zelle** (Gruppe Gegner/Fallen, Fix 1).
+Zeilen auf Stand `55e943fec`.
+
+| Datei | Zeilen | Folge | Umsetzung |
+|---|---|---|---|
+| SecurityOrb.cpp | 183 | zappt | CoopEventFromCellOf; gezappt wird der chantende Abe (CoopChantTarget, Slot in field_112_pad) |
+| SecurityClaw.cpp | 382 | zappt | CoopEventFromCellOf; gezappt wird der chantende Abe (CoopChantTarget, Slot in field_112) |
+| Slig.cpp | 4167, 5322 | schiesst auf das gesehene Ziel | CoopEventFromCellOf (Slig-Position) |
+| Slig.cpp | 5078, 5327, 5507 | Panik / Alarm | CoopEventFromCellOf (Slig-Position) |
+| Slig.cpp | 1859 | Chant macht im Unsichtbarkeitsfeld sichtbar | CoopEventFromCellOf (Position des Ziels) |
+| Paramite.cpp | 1076, 1500, 1541, 1850, 2340 | Flucht / Panik | CoopEventFromCellOf (Paramite-Position) |
+| Scrab.cpp | 2717, 3327, 3366, 3630, 3669, 3909 | Panik | CoopEventFromCellOf (Scrab-Position) |
+| HintFly.cpp | 1682, 1695, 1742, 1768, 1801, 1835, 1857 | Hinweisfliegen erscheinen/verschwinden | CoopEventFromCellOf (Position der Fliege) |
+| BirdPortal.cpp | 447, 449 | Portal oeffnet/flieht | unveraendert: laeuft im Kontext CoopPortalHero, der Chant-Abe ist der Portal-Held (Stufe 1) |

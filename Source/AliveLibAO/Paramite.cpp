@@ -1074,7 +1074,7 @@ s16 Paramite::Brain_0_Patrol_447A10()
                 return Brain_0_Patrol::eBrain0_Idle_12;
             }
 
-            if (Event_Get_417250(kEventAbeOhm_8) && VIsFacingMe(pCoopTargetHero))
+            if (CoopEventFromCellOf(kEventAbeOhm_8, field_A8_xpos, field_AC_ypos) && VIsFacingMe(pCoopTargetHero))
             {
                 field_FE_next_motion = eParamiteMotions::Motion_15_Hiss_44D300;
                 return Brain_0_Patrol::eBrain0_Panic_15;
@@ -1498,7 +1498,7 @@ s16 Paramite::Brain_0_Patrol_447A10()
                 return Brain_0_Patrol::eBrain0_IdleForAbe_1;
             }
 
-            if (Event_Get_417250(kEventAbeOhm_8))
+            if (CoopEventFromCellOf(kEventAbeOhm_8, field_A8_xpos, field_AC_ypos))
             {
                 field_FE_next_motion = eParamiteMotions::Motion_15_Hiss_44D300;
                 return Brain_0_Patrol::eBrain0_Panic_15;
@@ -1539,7 +1539,7 @@ s16 Paramite::Brain_0_Patrol_447A10()
             return Brain_0_Patrol::eBrain0_Idle_12;
 
         case Brain_0_Patrol::eBrain0_Panic_15:
-            if (!Event_Get_417250(kEventAbeOhm_8))
+            if (!CoopEventFromCellOf(kEventAbeOhm_8, field_A8_xpos, field_AC_ypos))
             {
                 field_FE_next_motion = eParamiteMotions::Motion_0_Idle_44B900;
                 return Brain_0_Patrol::eBrain0_Idle_12;
@@ -1611,12 +1611,7 @@ s16 Paramite::Brain_1_SurpriseWeb_448D00()
         case Brain_1_SurpriseWeb::eBrain1_AppearingRight_1:
             if (pCoopTargetHero->field_A8_xpos <= field_A8_xpos
                 || field_BC_sprite_scale != pCoopTargetHero->field_BC_sprite_scale
-                || !CoopInActiveCamera(
-                    field_B2_lvl_number,
-                    field_B0_path_number,
-                    field_A8_xpos,
-                    field_AC_ypos,
-                    1))
+                || !CoopSeesTarget(*this, pCoopTargetHero, 1))
             {
                 if (!SwitchStates_Get(field_13C_surprise_web_switch_id))
                 {
@@ -1630,12 +1625,7 @@ s16 Paramite::Brain_1_SurpriseWeb_448D00()
         case Brain_1_SurpriseWeb::eBrain1_AppearingLeft_2:
             if (pCoopTargetHero->field_A8_xpos >= field_A8_xpos
                 || field_BC_sprite_scale != pCoopTargetHero->field_BC_sprite_scale
-                || !CoopInActiveCamera(
-                    field_B2_lvl_number,
-                    field_B0_path_number,
-                    field_A8_xpos,
-                    field_AC_ypos,
-                    1))
+                || !CoopSeesTarget(*this, pCoopTargetHero, 1))
             {
                 if (!SwitchStates_Get(field_13C_surprise_web_switch_id))
                 {
@@ -1848,7 +1838,7 @@ s16 Paramite::Brain_4_ChasingAbe_449170()
         return 0;
     }
 
-    if (Event_Get_417250(kEventAbeOhm_8))
+    if (CoopEventFromCellOf(kEventAbeOhm_8, field_A8_xpos, field_AC_ypos))
     {
         field_FE_next_motion = eParamiteMotions::Motion_15_Hiss_44D300;
         return Brain_4_ChasingAbe::eBrain4_Panic_15;
@@ -2338,7 +2328,7 @@ s16 Paramite::Brain_4_ChasingAbe_449170()
             return Brain_4_ChasingAbe::eBrain4_Eating_13;
 
         case Brain_4_ChasingAbe::eBrain4_Panic_15:
-            if (Event_Get_417250(kEventAbeOhm_8))
+            if (CoopEventFromCellOf(kEventAbeOhm_8, field_A8_xpos, field_AC_ypos))
             {
                 return field_110_brain_sub_state;
             }

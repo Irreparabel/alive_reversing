@@ -62,6 +62,16 @@ BaseGameObject* CC Event_Get_417250(s16 eventType)
     return nullptr;
 }
 
+u32 CoopEventPlayerCount()
+{
+    return sCoopEventSlots.PlayerCount();
+}
+
+BaseGameObject* CoopEventGetForPlayer(u32 player, s16 eventType)
+{
+    return sCoopEventSlots.Get(player, static_cast<u32>(eventType));
+}
+
 void CC Event_Broadcast_417220(s32 eventType, BaseGameObject* pObject)
 {
     sCoopEventSlots.Broadcast(CoopBroadcastSlot(), static_cast<u32>(eventType), pObject);

@@ -2715,7 +2715,7 @@ s16 Scrab::Brain_ChasingEnemy_45CC90()
         }
     }
 
-    if (Event_Get_417250(kEventAbeOhm_8))
+    if (CoopEventFromCellOf(kEventAbeOhm_8, field_A8_xpos, field_AC_ypos))
     {
         field_FE_next_motion = eScrabMotions::Motion_20_HowlBegin_45FA60;
         return 18;
@@ -3325,7 +3325,7 @@ s16 Scrab::Brain_ChasingEnemy_45CC90()
         }
 
         case 18:
-            if (Event_Get_417250(kEventAbeOhm_8))
+            if (CoopEventFromCellOf(kEventAbeOhm_8, field_A8_xpos, field_AC_ypos))
             {
                 return field_110_brain_sub_state;
             }
@@ -3364,7 +3364,7 @@ s16 Scrab::Brain_Patrol_460020()
         SetTarget(nullptr);
     }
  
-    if (Event_Get_417250(kEventAbeOhm_8))
+    if (CoopEventFromCellOf(kEventAbeOhm_8, field_A8_xpos, field_AC_ypos))
     {
         field_FE_next_motion = eScrabMotions::Motion_20_HowlBegin_45FA60;
         return 9;
@@ -3628,7 +3628,7 @@ s16 Scrab::Brain_Patrol_460020()
             return 0;
 
         case 9:
-            if (!Event_Get_417250(kEventAbeOhm_8))
+            if (!CoopEventFromCellOf(kEventAbeOhm_8, field_A8_xpos, field_AC_ypos))
             {
                 field_FE_next_motion = eScrabMotions::Motion_1_Stand_45E620;
                 return 0;
@@ -3667,7 +3667,7 @@ s16 Scrab::Brain_WalkAround_460D80()
         SetTarget(nullptr);
     }
 
-    if (Event_Get_417250(kEventAbeOhm_8))
+    if (CoopEventFromCellOf(kEventAbeOhm_8, field_A8_xpos, field_AC_ypos))
     {
         field_FE_next_motion = eScrabMotions::Motion_20_HowlBegin_45FA60;
         return 6;
@@ -3907,7 +3907,7 @@ s16 Scrab::Brain_WalkAround_460D80()
             return 1;
 
         case 6:
-            if (Event_Get_417250(kEventAbeOhm_8))
+            if (CoopEventFromCellOf(kEventAbeOhm_8, field_A8_xpos, field_AC_ypos))
             {
                 return field_110_brain_sub_state;
             }

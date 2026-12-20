@@ -1857,7 +1857,7 @@ s16 CCSTD Slig::IsInInvisibleZone_418870(BaseAnimatedWithPhysicsGameObject* pObj
     }
     */
 
-    if (Event_Get_417250(kEventAbeOhm_8))
+    if (CoopEventFromCellOf(kEventAbeOhm_8, pObj->field_A8_xpos, pObj->field_AC_ypos)) // COOP: Task 8, Chant aus der Zelle des Ziels
     {
         return FALSE;
     }
@@ -4150,12 +4150,7 @@ void Slig::Motion_52_Beat_46AA90()
 
 s16 Slig::Brain_SpottedEnemy_465EB0()
 {
-    if (CoopInActiveCamera(
-            field_B2_lvl_number,
-            field_B0_path_number,
-            field_A8_xpos,
-            field_AC_ypos,
-            0)
+    if (CoopSeesTarget(*this, sControlledCharacter_50767C, 0)
         || field_174_tlv.field_32_chase_abe == Choice_short::eNo_0)
     {
         if (VOnSameYLevel(sControlledCharacter_50767C)
@@ -4165,7 +4160,7 @@ s16 Slig::Brain_SpottedEnemy_465EB0()
             ToShoot_46F1D0();
         }
         else if (VOnSameYLevel(sControlledCharacter_50767C)
-                 && Event_Get_417250(kEventAbeOhm_8)
+                 && CoopEventFromCellOf(kEventAbeOhm_8, field_A8_xpos, field_AC_ypos)
                  && VIsFacingMe(sControlledCharacter_50767C))
         {
             ToShoot_46F1D0();
@@ -4893,12 +4888,7 @@ s16 Slig::Brain_PanicRunning_46CA20()
             && VIsFacingMe(sControlledCharacter_50767C)
             && !IsInInvisibleZone_418870(sControlledCharacter_50767C)
             && !IsWallBetween_46BE60(this, sControlledCharacter_50767C)
-            && CoopInActiveCamera(
-                field_B2_lvl_number,
-                field_B0_path_number,
-                field_A8_xpos,
-                field_AC_ypos,
-                0)
+            && CoopSeesTarget(*this, sControlledCharacter_50767C, 0)
             && CoopInActiveCamera(
                 field_B2_lvl_number,
                 field_B0_path_number,
@@ -4967,12 +4957,7 @@ s16 Slig::Brain_PanicYelling_46CC50()
 
 s16 Slig::Brain_Chasing_46CD60()
 {
-    if (CoopInActiveCamera(
-            field_B2_lvl_number,
-            field_B0_path_number,
-            field_A8_xpos,
-            field_AC_ypos,
-            0)
+    if (CoopSeesTarget(*this, sControlledCharacter_50767C, 0)
         && VOnSameYLevel(sControlledCharacter_50767C)
         && VIsFacingMe(sControlledCharacter_50767C)
         && !IsInInvisibleZone_418870(sControlledCharacter_50767C)
@@ -5042,12 +5027,7 @@ s16 Slig::Brain_StartChasing_46CF90()
 {
     if (field_114_timer > static_cast<s32>(gnFrameCount_507670))
     {
-        if (CoopInActiveCamera(
-                field_B2_lvl_number,
-                field_B0_path_number,
-                field_A8_xpos,
-                field_AC_ypos,
-                0))
+        if (CoopSeesTarget(*this, sControlledCharacter_50767C, 0))
         {
             field_20C_force_alive_state = 0;
             ToShoot_46F1D0();
@@ -5076,7 +5056,7 @@ s16 Slig::Brain_StartChasing_46CF90()
 
 s16 Slig::Brain_Idle_46D6E0()
 {
-    if (Event_Get_417250(kEventAbeOhm_8) && !Event_Get_417250(kEventResetting_6))
+    if (CoopEventFromCellOf(kEventAbeOhm_8, field_A8_xpos, field_AC_ypos) && !Event_Get_417250(kEventResetting_6))
     {
         ToPanic_46CD40();
         return 104;
@@ -5090,12 +5070,7 @@ s16 Slig::Brain_Idle_46D6E0()
             || sControlledCharacter_50767C->field_4_typeId != Types::eSlig_88)
         && !IsAbeEnteringDoor_46BEE0(sControlledCharacter_50767C)
         && !Event_Get_417250(kEventResetting_6)
-        && CoopInActiveCamera(
-            field_B2_lvl_number,
-            field_B0_path_number,
-            field_A8_xpos,
-            field_AC_ypos,
-            0))
+        && CoopSeesTarget(*this, sControlledCharacter_50767C, 0))
     {
         Slig::RespondToEnemyOrPatrol_465DF0();
         return 104;
@@ -5123,7 +5098,7 @@ s16 Slig::Brain_Idle_46D6E0()
 #endif
                 || sControlledCharacter_50767C == gElum_507680))
         {
-            if (VIsFacingMe_4655B0(sControlledCharacter_50767C) && !IsInInvisibleZone_418870(sControlledCharacter_50767C) && CoopInActiveCamera(field_B2_lvl_number, field_B0_path_number, field_A8_xpos, field_AC_ypos, 0) && !IsInZCover_46BDA0(static_cast<Slig*>(sControlledCharacter_50767C)) && !IsInZCover_46BDA0(this) && !Event_Get_417250(kEventResetting_6))
+            if (VIsFacingMe_4655B0(sControlledCharacter_50767C) && !IsInInvisibleZone_418870(sControlledCharacter_50767C) && CoopSeesTarget(*this, sControlledCharacter_50767C, 0) && !IsInZCover_46BDA0(static_cast<Slig*>(sControlledCharacter_50767C)) && !IsInZCover_46BDA0(this) && !Event_Get_417250(kEventResetting_6))
             {
                 ToZShoot_46F200();
                 return 104;
@@ -5307,7 +5282,7 @@ s16 Slig::Brain_Walking_46DE90()
         return 108;
     }
 
-    if (VOnSameYLevel(sControlledCharacter_50767C) && VIsFacingMe(sControlledCharacter_50767C) && !IsInInvisibleZone_418870(sControlledCharacter_50767C) && !IsWallBetween_46BE60(this, sControlledCharacter_50767C) && CoopInActiveCamera(field_B2_lvl_number, field_B0_path_number, field_A8_xpos, field_AC_ypos, 0))
+    if (VOnSameYLevel(sControlledCharacter_50767C) && VIsFacingMe(sControlledCharacter_50767C) && !IsInInvisibleZone_418870(sControlledCharacter_50767C) && !IsWallBetween_46BE60(this, sControlledCharacter_50767C) && CoopSeesTarget(*this, sControlledCharacter_50767C, 0))
     {
         if (!field_20E_spotted_possessed_slig
             || sControlledCharacter_50767C->field_4_typeId != Types::eSlig_88)
@@ -5320,12 +5295,12 @@ s16 Slig::Brain_Walking_46DE90()
         }
     }
 
-    if (VOnSameYLevel(sControlledCharacter_50767C) && VIsFacingMe(sControlledCharacter_50767C) && !IsWallBetween_46BE60(this, sControlledCharacter_50767C) && Event_Get_417250(kEventAbeOhm_8) && CoopInActiveCamera(field_B2_lvl_number, field_B0_path_number, field_A8_xpos, field_AC_ypos, 0) && !Event_Get_417250(kEventResetting_6))
+    if (VOnSameYLevel(sControlledCharacter_50767C) && VIsFacingMe(sControlledCharacter_50767C) && !IsWallBetween_46BE60(this, sControlledCharacter_50767C) && CoopEventFromCellOf(kEventAbeOhm_8, field_A8_xpos, field_AC_ypos) && CoopSeesTarget(*this, sControlledCharacter_50767C, 0) && !Event_Get_417250(kEventResetting_6))
     {
         ToShoot_46F1D0();
         return 108;
     }
-    if (Event_Get_417250(kEventAbeOhm_8) && !Event_Get_417250(kEventResetting_6))
+    if (CoopEventFromCellOf(kEventAbeOhm_8, field_A8_xpos, field_AC_ypos) && !Event_Get_417250(kEventResetting_6))
     {
         ToPanic_46CD40();
         return 108;
@@ -5505,7 +5480,7 @@ s16 Slig::Brain_GetAlerted_46E800()
         || IsAbeEnteringDoor_46BEE0(sControlledCharacter_50767C)
         || Event_Get_417250(kEventResetting_6))
     {
-        if (!Event_Get_417250(kEventAbeOhm_8) || Event_Get_417250(kEventResetting_6))
+        if (!CoopEventFromCellOf(kEventAbeOhm_8, field_A8_xpos, field_AC_ypos) || Event_Get_417250(kEventResetting_6))
         {
             BaseAliveGameObject* pEvent = static_cast<BaseAliveGameObject*>(Event_Get_417250(kEventSuspiciousNoise_10));
             if (!pEvent)
@@ -5516,12 +5491,7 @@ s16 Slig::Brain_GetAlerted_46E800()
             if (pEvent && (pEvent == sControlledCharacter_50767C || pEvent->field_4_typeId == Types::eMudokon_75)
                 && VOnSameYLevel(pEvent)
                 && VIsFacingMe(pEvent)
-                && CoopInActiveCamera(
-                    field_B2_lvl_number,
-                    field_B0_path_number,
-                    field_A8_xpos,
-                    field_AC_ypos,
-                    0)
+                && CoopSeesTarget(*this, pEvent, 0)
                 && !Event_Get_417250(kEventResetting_6))
             {
                 ToShoot_46F1D0();
@@ -5530,12 +5500,7 @@ s16 Slig::Brain_GetAlerted_46E800()
             {
                 if (pEvent && (pEvent == sControlledCharacter_50767C || pEvent->field_4_typeId != Types::eSlig_88)
                     && !VIsFacingMe(pEvent)
-                    && CoopInActiveCamera(
-                        field_B2_lvl_number,
-                        field_B0_path_number,
-                        field_A8_xpos,
-                        field_AC_ypos,
-                        0)
+                    && CoopSeesTarget(*this, pEvent, 0)
                     && !Event_Get_417250(kEventResetting_6))
                 {
                     if (!Event_Get_417250(kEventSpeaking_1) || IsInInvisibleZone_418870(sControlledCharacter_50767C))

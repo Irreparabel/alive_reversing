@@ -156,6 +156,12 @@ Abe* CoopFreeRoamTargetHero(FP xpos, FP ypos);
 // sControlledCharacter_50767C pruefen (unsichtbarer Schalter, Sicherheitstuer). Nur im Coop-Build.
 s32 CoopSlotBodyInRect(s32 left, s32 top, s32 right, s32 bottom);
 
+// COOP: Task 8 (Review I2), Ziel eines Chant-Ausloesers (Sicherheitskugel, Klaue): Slot + 1 des Helden, der das
+// Ereignis gesendet hat (0 = kein Held), und der Held dazu. CoopChantTarget gibt im freien Modus den gemerkten Helden
+// zurueck, wenn es ihn gibt, sonst pFallback (upstream sActiveHero_507678 bzw. das bisherige Ziel). Nur im Coop-Build.
+s16 CoopEventHeroSlotPlusOne(BaseGameObject* pEventObj);
+Abe* CoopChantTarget(s16 slotPlusOne, Abe* pFallback);
+
 // COOP: Held, der gerade eine Tuer benutzt (Motion_156/157), der Ersatz fuer das fest auf Abe 1
 // zeigende sActiveHero_507678 in Door und Map. Gehen beide durch, gewinnt der kleinere Slot; geht
 // keiner durch, ist es sActiveHero_507678 (kann nach dem Tod eines Abe nullptr sein, Aufrufer pruefen).

@@ -1,4 +1,5 @@
 #include "stdafx_ao.h"
+#include "CoopCamera.hpp" // COOP: Task 8 (docs/KAMERA-ABFRAGEN.md)
 #include "Function.hpp"
 #include "SecurityClaw.hpp"
 #include "Math.hpp"
@@ -379,8 +380,16 @@ void SecurityClaw::VUpdate_418DE0()
             break;
 
         case SecurityClawStates::eIdle_1:
+#if NETPLAY_COOP
+            // COOP: Task 8 (Review I2), im freien Modus nur ein Chant aus der Zelle der Klaue; gezappt wird der
+            // chantende Abe (Slot in field_112 gemerkt).
+            if (BaseGameObject* pOhm = CoopEventFromCellOf(kEventAbeOhm_8, field_A8_xpos, field_AC_ypos))
+            {
+                field_112 = CoopEventHeroSlotPlusOne(pOhm);
+#else
             if (Event_Get_417250(kEventAbeOhm_8))
             {
+#endif
                 field_114_timer = gnFrameCount_507670 + 20;
                 field_110_state = SecurityClawStates::eDoZapEffects_2;
                 const AnimRecord& rec = AO::AnimRec(AnimId::Security_Claw_Lower_Open);
@@ -405,8 +414,13 @@ void SecurityClaw::VUpdate_418DE0()
         case SecurityClawStates::eDoZapEffects_2:
             if (static_cast<s32>(gnFrameCount_507670) > field_114_timer)
             {
+#if NETPLAY_COOP
+                Abe* const pZapHero = CoopChantTarget(field_112, pCoopTargetHero);
+#else
+                Abe* const pZapHero = pCoopTargetHero;
+#endif
                 PSX_RECT rect = {};
-                pCoopTargetHero->VGetBoundingRect(&rect, 1);
+                pZapHero->VGetBoundingRect(&rect, 1);
                 const FP hero_mid_x = FP_FromInteger((rect.w + rect.x) / 2);
                 const FP hero_mid_y = FP_FromInteger((rect.h + rect.y) / 2);
 
@@ -432,14 +446,14 @@ void SecurityClaw::VUpdate_418DE0()
                 if (pPossessionFlicker)
                 {
                     pPossessionFlicker->ctor_41A8C0(
-                        pCoopTargetHero,
+                        pZapHero,
                         8,
                         255,
                         100,
                         100);
                 }
 
-                pCoopTargetHero->VTakeDamage(this);
+                pZapHero->VTakeDamage(this);
 
                 auto pSpark = ao_new<Sparks>();
                 if (pSpark)

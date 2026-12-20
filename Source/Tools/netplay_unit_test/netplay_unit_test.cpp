@@ -2341,6 +2341,14 @@ TEST(SightSlot, ToterInDerZelleVorLebendemWoanders) {
     const SightCandidate c[2] = {{true, true, CameraCell{1, 0}, 1500, 240}, {true, false, CameraCell{2, 0}, 2600, 240}};
     EXPECT_EQ(1, SelectSightSlot(c, 2, CameraCell{2, 0}, 2100, 240));
 }
+TEST(SightSlot, ChantZelleMitFreiemSligBesessenerNebenanNichtImBild) {
+    // Review I1: Abe 1 chantet in Zelle 1 (die Zelle bleibt aktiv), sein besessener Slig steht in Zelle 2. Der freie
+    // Slig in Zelle 1 bekommt in Stufe 3 den Besessenen als Kontext, sieht ihn aber nicht: dessen Rechteck liegt
+    // nicht im Bild der Zelle 1 (CoopSeesTarget prueft genau das).
+    const SightCandidate c[1] = {{true, true, CameraCell{2, 0}, 2300, 240}};
+    EXPECT_EQ(0, SelectSightSlot(c, 1, CameraCell{1, 0}, 1700, 240));
+    EXPECT_EQ(CellCameraPos::eRight, RectRelativeToCellCamera(CameraCell{1, 0}, 1024, 480, 2280, 200, 2320, 260, false));
+}
 TEST(SightSlot, NiemandDaKeinSlot) {
     const SightCandidate c[2] = {{false, false, CameraCell{2, 0}, 2100, 240}, {true, false, CameraCell{0, 0}, 100, 240}};
     EXPECT_EQ(-1, SelectSightSlot(c, 2, CameraCell{2, 0}, 2100, 240));

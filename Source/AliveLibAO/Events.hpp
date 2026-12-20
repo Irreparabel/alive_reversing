@@ -41,4 +41,10 @@ EXPORT void CC Events_Reset_Active_417320();
 
 EXPORT void CC Event_Cancel_For_Obj_417350(BaseGameObject* pObj);
 
+#if NETPLAY_COOP
+// COOP: Task 8 (Review I2), Ereignis eines einzelnen Spieler-Ereignisplatzes (Event_Get_417250 liefert das erste aller Plaetze).
+u32 CoopEventPlayerCount();
+BaseGameObject* CoopEventGetForPlayer(u32 player, s16 eventType);
+#endif
+
 } // namespace AO

@@ -1,4 +1,8 @@
 #include "stdafx_ao.h"
+#include "CoopCamera.hpp" // COOP: Task 8 (docs/KAMERA-ABFRAGEN.md)
+#if NETPLAY_COOP
+#include "CoopState.hpp" // COOP: Task 8
+#endif
 #include "Function.hpp"
 #include "SecurityOrb.hpp"
 #include "ResourceManager.hpp"
@@ -180,8 +184,16 @@ void SecurityOrb::VUpdate_436DF0()
                 }
             }
 
+#if NETPLAY_COOP
+            // COOP: Task 8 (Review I2), im freien Modus nur ein Chant aus der Zelle der Kugel; gezappt wird der
+            // chantende Abe (Slot in field_112_pad gemerkt), nicht der Abe, den die Kugel sieht.
+            if (BaseGameObject* pOhm = CoopEventFromCellOf(kEventAbeOhm_8, field_A8_xpos, field_AC_ypos))
+            {
+                field_112_pad = CoopEventHeroSlotPlusOne(pOhm);
+#else
             if (Event_Get_417250(kEventAbeOhm_8))
             {
+#endif
                 field_110_state = SecurityOrbStates::eDoZapEffects_1;
                 field_114_timer = gnFrameCount_507670 + 20;
             }
@@ -190,8 +202,13 @@ void SecurityOrb::VUpdate_436DF0()
         case SecurityOrbStates::eDoZapEffects_1:
             if (static_cast<s32>(gnFrameCount_507670) > field_114_timer)
             {
+#if NETPLAY_COOP
+                Abe* const pZapHero = CoopChantTarget(field_112_pad, sActiveHero_507678);
+#else
+                Abe* const pZapHero = sActiveHero_507678;
+#endif
                 PSX_RECT abeRect = {};
-                sActiveHero_507678->VGetBoundingRect(&abeRect, 1);
+                pZapHero->VGetBoundingRect(&abeRect, 1);
 
                 const s32 width = abeRect.w + abeRect.x;
                 const s32 height = abeRect.h + abeRect.y;
@@ -212,10 +229,10 @@ void SecurityOrb::VUpdate_436DF0()
                 auto pPossessionFlicker = ao_new<PossessionFlicker>();
                 if (pPossessionFlicker)
                 {
-                    pPossessionFlicker->ctor_41A8C0(sActiveHero_507678, 8, 255, 100, 100);
+                    pPossessionFlicker->ctor_41A8C0(pZapHero, 8, 255, 100, 100);
                 }
 
-                sActiveHero_507678->VTakeDamage(this);
+                pZapHero->VTakeDamage(this);
                 field_114_timer = gnFrameCount_507670 + 8;
                 field_110_state = SecurityOrbStates::eDoFlashAndSound_2;
 
