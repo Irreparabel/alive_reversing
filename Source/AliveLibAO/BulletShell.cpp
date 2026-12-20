@@ -1,4 +1,5 @@
 #include "stdafx_ao.h"
+#include "CoopCamera.hpp" // COOP: Task 8 (docs/KAMERA-ABFRAGEN.md)
 #include "Function.hpp"
 #include "BulletShell.hpp"
 #include "Math.hpp"
@@ -126,7 +127,7 @@ void BulletShell::VUpdate_4628C0()
         }
     }
 
-    if (!gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+    if (!CoopInActiveCamera(
             field_B2_lvl_number,
             field_B0_path_number,
             field_A8_xpos,

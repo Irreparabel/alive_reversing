@@ -1001,13 +1001,13 @@ void Elum::FindHoney_411600()
             if (pObjIter->field_4_typeId == Types::eHoney_47)
             {
                 auto pHoney = static_cast<Honey*>(pObjIter);
-                if (gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+                if (CoopInCameraOf(field_A8_xpos, field_AC_ypos, 
                         pHoney->field_B2_lvl_number,
                         pHoney->field_B0_path_number,
                         pHoney->field_A8_xpos,
                         pHoney->field_AC_ypos,
                         0)
-                    && gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+                    && CoopInActiveCamera(
                         field_B2_lvl_number,
                         field_B0_path_number,
                         field_A8_xpos,

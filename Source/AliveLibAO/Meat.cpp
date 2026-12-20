@@ -1,4 +1,5 @@
 #include "stdafx_ao.h"
+#include "CoopCamera.hpp" // COOP: Task 8 (docs/KAMERA-ABFRAGEN.md)
 #include "Function.hpp"
 #include "Meat.hpp"
 #include "ResourceManager.hpp"
@@ -559,7 +560,7 @@ void Meat::VUpdate_438A20()
                 break;
 
             case 4:
-                if (gMap_507BA8.Is_Point_In_Current_Camera_4449C0(field_B2_lvl_number, field_B0_path_number, field_A8_xpos, field_AC_ypos, 0))
+                if (CoopInActiveCamera(field_B2_lvl_number, field_B0_path_number, field_A8_xpos, field_AC_ypos, 0))
                 {
                     field_120_deadtimer = gnFrameCount_507670 + 600;
                 }
@@ -584,7 +585,7 @@ void Meat::VUpdate_438A20()
                 field_A8_xpos += field_B4_velx;
                 field_AC_ypos += field_B8_vely;
 
-                if (!gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+                if (!CoopInActiveCamera(
                         field_B2_lvl_number,
                         field_B0_path_number,
                         field_A8_xpos,
