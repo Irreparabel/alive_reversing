@@ -216,6 +216,27 @@ void BaseAliveGameObject::VCheckCollisionLineStillValid_401A90(s32 distance)
     }
 }
 
+#if NETPLAY_COOP
+// COOP: Task 11, frei im Abschnitt - ein Abe-Portal in einen anderen Pfad oder ein anderes Level fragt den anderen
+// Spieler, bevor der Held hineinspringt (task-11-review I2). Ohne Zustimmung springt er nicht hinein (normaler Sprung)
+// und wartet davor; die Frage bleibt offen, solange er beim offenen Portal steht (CoopTravel.cpp, PortalStillThere).
+static bool CoopPortalAllowed(BaseAliveGameObject& obj, BirdPortal& portal)
+{
+    if (!CoopFreeRoam() || obj.field_4_typeId != Types::eAbe_43 || portal.field_10_portal_type != PortalType::eAbe_0 || portal.field_14_state != BirdPortal::PortalStates::ActivePortal_6)
+    {
+        return true;
+    }
+    TravelExit exit;
+    exit.mKind = TravelExitKind::ePortal;
+    exit.mLevel = static_cast<s16>(portal.field_50_dest_level);
+    exit.mPath = portal.field_52_dest_path;
+    exit.mCamera = portal.field_54_dest_camera;
+    exit.mSrcX = FP_GetExponent(portal.field_18_xpos);
+    exit.mSrcY = FP_GetExponent(portal.field_28_ypos);
+    return CoopTravelGate(obj, exit) == CoopGate::eGo;
+}
+#endif
+
 BirdPortal* BaseAliveGameObject::IntoBirdPortal_402350(s16 distance)
 {
     for (s32 i = 0; i < gBaseGameObject_list_9F2DF0->Size(); i++)
@@ -239,7 +260,11 @@ BirdPortal* BaseAliveGameObject::IntoBirdPortal_402350(s16 distance)
                         {
                             if (FP_Abs(field_AC_ypos - pPortal->field_28_ypos) < field_BC_sprite_scale * FP_FromInteger(10))
                             {
+#if NETPLAY_COOP
+                                if (CoopPortalAllowed(*this, *pPortal) && pPortal->VPortalClipper(1)) // COOP: Task 11, vor dem Sprung fragen
+#else
                                 if (pPortal->VPortalClipper(1))
+#endif
                                 {
                                     field_10_anim.field_C_layer = field_BC_sprite_scale != FP_FromInteger(1) ? Layer::eLayer_InBirdPortal_Half_11 : Layer::eLayer_InBirdPortal_30;
                                     return pPortal;
@@ -259,7 +284,11 @@ BirdPortal* BaseAliveGameObject::IntoBirdPortal_402350(s16 distance)
                         {
                             if (FP_Abs(field_AC_ypos - pPortal->field_28_ypos) < (field_BC_sprite_scale * FP_FromInteger(10)))
                             {
+#if NETPLAY_COOP
+                                if (CoopPortalAllowed(*this, *pPortal) && pPortal->VPortalClipper(1)) // COOP: Task 11, vor dem Sprung fragen
+#else
                                 if (pPortal->VPortalClipper(1))
+#endif
                                 {
                                     field_10_anim.field_C_layer = field_BC_sprite_scale != FP_FromInteger(1) ? Layer::eLayer_InBirdPortal_Half_11 : Layer::eLayer_InBirdPortal_30;
                                     return pPortal;

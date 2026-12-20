@@ -10,8 +10,10 @@
 #include "Map.hpp"
 #include "Game.hpp"
 #include "Font.hpp"
+#include "Grid.hpp"
 #include "Shadow.hpp"
 #include "BirdPortal.hpp"
+#include "BaseGameObject.hpp"
 #include "CoopState.hpp"
 #include "CoopNetplay.hpp"
 #include "../AliveLibAE/Renderer/IRenderer.hpp"
@@ -24,18 +26,23 @@ namespace {
 struct TravelState final
 {
     TravelSlotState mSlots[kTravelSlots] = {};
-    // Ausgang, an dem der Slot im letzten Frame gewartet hat (CoopTravelGate), mit gnFrameCount_507670 des Frames.
+    // Ausgang, den der Slot zuletzt gemeldet hat (CoopTravelGate), mit gnFrameCount_507670 des Frames. Rand und Portal
+    // bleiben danach ueber die Position offen, solange er dort steht; Tuer und Brunnen fragen jedes Frame selbst.
     TravelExit mHeld[kTravelSlots] = {};
     u32 mHeldFrame[kTravelSlots] = {};
     bool mHeldValid[kTravelSlots] = {};
-    // Zustimmung: der Ausgang laesst den Slot beim naechsten Mal durch.
+    // Zustimmung: der Ausgang laesst den Slot beim naechsten Mal durch (verfaellt nach kGrantFrames).
     bool mGrant[kTravelSlots] = {};
     TravelExit mGrantExit[kTravelSlots] = {};
+    u32 mGrantFrame[kTravelSlots] = {};
     // Abgelehnt bzw. selbst abgebrochen: Tuer bzw. Brunnen lassen ihn heraus.
     bool mBackOut[kTravelSlots] = {};
     // Frame der letzten Ablehnung (Text beim Anfragenden).
     bool mDeclined[kTravelSlots] = {};
     u32 mDeclinedFrame[kTravelSlots] = {};
+    // Antworten, die in Takten ohne Simulationsframe kamen (Bildwechsel-Effekt), bis zum naechsten Schritt gemerkt.
+    bool mLatchYes[kTravelSlots] = {};
+    bool mLatchNo[kTravelSlots] = {};
     // Laufende Reise: Slot des Reisenden, Art, Frame der Zustimmung; Maske der unsichtbar wartenden Mitreisenden.
     s32 mPendingSlot = -1;
     TravelExitKind mPendingKind = TravelExitKind::eNone;
@@ -52,6 +59,10 @@ TravelState sTravel;
 constexpr u32 kDeclinedTextFrames = 120;
 // Laenger dauert keine Reise; danach wird eine verwaiste Reise aufgeloest (der Reisende ist z. B. unterwegs gestorben).
 constexpr u32 kPendingTimeoutFrames = 600;
+// Eine Zustimmung, die der Anfragende nicht nutzt (z. B. nicht wieder ins Portal springt), verfaellt.
+constexpr u32 kGrantFrames = 120;
+// So weit (in Gitterfeldern) darf der Anfragende vom Portal weg stehen, ohne dass die Frage verschwindet.
+constexpr s32 kPortalKeepGrid = 5;
 // Abe 2 steht um diesen Versatz neben Abe 1 (wie CoopState.cpp).
 constexpr s32 kBesideOffsetX = 24;
 
@@ -73,7 +84,7 @@ const char* KindName(TravelExitKind kind)
 }
 
 // Koerper, mit dem ein Slot unterwegs ist: der gerittene Elum, sonst der Held.
-const BaseAliveGameObject* SlotBody(u32 slot)
+BaseAliveGameObject* SlotBody(u32 slot)
 {
     Abe* pHero = Coop().mPlayers.HeroAt(slot);
     if (pHero && gElum_507680 && CoopControlled(slot) == static_cast<BaseAliveGameObject*>(gElum_507680))
@@ -85,8 +96,12 @@ const BaseAliveGameObject* SlotBody(u32 slot)
 
 // Slot, der body faehrt: der Held selbst oder der Reiter des Elum. Besessene Gegner zaehlen nicht (ihr Pfadwechsel
 // laeuft wie bisher, CoopStrangerChangesPath).
-s32 SlotOfBody(const BaseAliveGameObject& body)
+s32 SlotOfBody(const BaseAliveGameObject* pBody)
 {
+    if (!pBody)
+    {
+        return -1;
+    }
     for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
     {
         Abe* pHero = Coop().mPlayers.HeroAt(slot);
@@ -94,11 +109,11 @@ s32 SlotOfBody(const BaseAliveGameObject& body)
         {
             continue;
         }
-        if (static_cast<const BaseAliveGameObject*>(pHero) == &body)
+        if (static_cast<const BaseAliveGameObject*>(pHero) == pBody)
         {
             return static_cast<s32>(slot);
         }
-        if (gElum_507680 && &body == static_cast<const BaseAliveGameObject*>(gElum_507680) && CoopControlled(slot) == static_cast<BaseAliveGameObject*>(gElum_507680))
+        if (gElum_507680 && pBody == static_cast<const BaseAliveGameObject*>(gElum_507680) && CoopControlled(slot) == static_cast<BaseAliveGameObject*>(gElum_507680))
         {
             return static_cast<s32>(slot);
         }
@@ -111,7 +126,15 @@ bool DestOnActivePath(const TravelExit& exit)
     return exit.mLevel == static_cast<s16>(gMap_507BA8.field_0_current_level) && exit.mPath == gMap_507BA8.field_2_current_path;
 }
 
-// Unsichtbar oder im Portal wartende Helden wieder normal machen (sichtbar, Schatten, Ebene).
+// Lebt, ist aktiv und steuert sich selbst (reitet nicht, besitzt nichts).
+bool SelfControlled(u32 slot)
+{
+    Abe* pHero = Coop().mPlayers.HeroAt(slot);
+    return pHero && (CoopActiveSlotMask() & (1u << slot)) != 0 && CoopControlled(slot) == static_cast<BaseAliveGameObject*>(pHero);
+}
+
+// Unsichtbar oder im Portal wartende Helden wieder normal machen (sichtbar, Schatten, Ebene, kein Portal). Liest den
+// Portalzeiger nicht: das Portal kann beim Pfadwechsel schon geloescht sein (BirdPortal::VScreenChanged_4538E0).
 void ResetTransit(Abe& hero)
 {
     if (hero.field_1A0_portal)
@@ -127,24 +150,58 @@ void ResetTransit(Abe& hero)
     }
 }
 
-// Alle anderen lebenden Abes (nicht reitend, nichts besitzend) neben den Koerper des Reisenden setzen.
-void PlacePartnersBeside(u32 travellerSlot)
+// Wartet der Held in einem Ausgang, dessen TLV bzw. Portal einen fremden Pfadwechsel nicht uebersteht?
+bool WaitingInExit(const Abe& hero)
+{
+    if (hero.field_FC_current_motion == eAbeMotions::Motion_156_DoorEnter_42D370)
+    {
+        const AbeDoorStates s = hero.field_110_state.door;
+        return s == AbeDoorStates::eWaitABit_2 || s == AbeDoorStates::eClearTlvIds_3 || s == AbeDoorStates::eSetNewActiveCamera_4;
+    }
+    if (hero.field_FC_current_motion == eAbeMotions::Motion_81_InsideWellExpress_431320)
+    {
+        return true;
+    }
+    return hero.field_1A0_portal != nullptr
+        && (hero.field_19E_portal_sub_state == PortalSubStates::eJumpingInsidePortal_0 || hero.field_19E_portal_sub_state == PortalSubStates::eSetNewActiveCamera_1);
+}
+
+// Aus Tuer, Brunnen oder Portal holen und fallen lassen (die Linie des alten Pfades gibt es nicht mehr).
+void ReleaseFromExit(Abe& hero)
+{
+    ResetTransit(hero);
+    if (hero.field_FC_current_motion == eAbeMotions::Motion_156_DoorEnter_42D370)
+    {
+        hero.field_110_state.door = AbeDoorStates::eAbeComesIn_0;
+    }
+    hero.field_B4_velx = FP_FromInteger(0);
+    hero.field_B8_vely = FP_FromInteger(0);
+    hero.field_F4_pLine = nullptr;
+    hero.field_FC_current_motion = eAbeMotions::Motion_3_Fall_42E7F0;
+    hero.field_2A8_flags.Set(Flags_2A8::e2A8_Bit8_bLandSoft);
+}
+
+// Die Helden aus mask (lebend, selbst gesteuert, ohne den Reisenden) neben den Koerper des Reisenden setzen. Die Groesse
+// kommt vom Reisenden (Handle_PathTransition_444DD0 skaliert im Coop-Build den Ausloeser, nicht Abe 1).
+void PlacePartnersBeside(u32 travellerSlot, u32 mask)
 {
     const BaseAliveGameObject* pAnchor = SlotBody(travellerSlot);
     if (!pAnchor)
     {
         return;
     }
-    const u32 activeMask = CoopActiveSlotMask();
     for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
     {
         Abe* pHero = Coop().mPlayers.HeroAt(slot);
-        if (slot == travellerSlot || !pHero || !(activeMask & (1u << slot)) || CoopControlled(slot) != static_cast<BaseAliveGameObject*>(pHero))
+        if (slot == travellerSlot || !(mask & (1u << slot)) || !SelfControlled(slot))
         {
             continue;
         }
         CoopDropHeldThrowable(*pHero);
-        ResetTransit(*pHero);
+        if (pHero->field_FC_current_motion == eAbeMotions::Motion_156_DoorEnter_42D370)
+        {
+            pHero->field_110_state.door = AbeDoorStates::eAbeComesIn_0;
+        }
         pHero->field_A8_xpos = pAnchor->field_A8_xpos + FP_FromInteger(slot > travellerSlot ? kBesideOffsetX : -kBesideOffsetX);
         pHero->field_AC_ypos = pAnchor->field_AC_ypos - FP_FromInteger(5);
         pHero->field_E8_LastLineYPos = pHero->field_AC_ypos;
@@ -154,26 +211,30 @@ void PlacePartnersBeside(u32 travellerSlot)
         pHero->field_B2_lvl_number = gMap_507BA8.field_0_current_level;
         pHero->field_BC_sprite_scale = pAnchor->field_BC_sprite_scale;
         pHero->field_C6_scale = pAnchor->field_BC_sprite_scale == FP_FromInteger(1) ? 1 : 0;
-        pHero->field_10_anim.field_C_layer = pHero->field_BC_sprite_scale == FP_FromInteger(1) ? Layer::eLayer_AbeMenu_32 : Layer::eLayer_AbeMenu_Half_13;
+        ResetTransit(*pHero); // nach der Groesse: Ebene passend zur neuen Groesse
         pHero->field_F4_pLine = nullptr; // faellt auf die Linie darunter, wie beim Spawn
         pHero->field_FC_current_motion = eAbeMotions::Motion_3_Fall_42E7F0;
         pHero->field_2A8_flags.Set(Flags_2A8::e2A8_Bit8_bLandSoft);
         CoopSetBorderIntent(slot, 0);
+        sTravel.mParkedMask &= ~(1u << slot);
         LOG_INFO("COOPPROMPT Mitgenommen slot " << slot << " zu slot " << travellerSlot << " x " << FP_GetExponent(pHero->field_A8_xpos) << " y " << FP_GetExponent(pHero->field_AC_ypos)
                  << " pfad " << gMap_507BA8.field_2_current_path << " frame " << gnFrameCount_507670);
     }
-    sTravel.mParkedMask = 0;
+}
+
+u32 OthersMask(u32 slot)
+{
+    return ((1u << kMaxCoopPlayers) - 1u) & ~(1u << slot);
 }
 
 // Tuer, Brunnen, Portal: bis der Reisende abgesetzt ist, warten die anderen unsichtbar und ohne Linie (die Linie des
 // alten Pfades gibt es nicht mehr) an ihrem Ort.
 void ParkPartners(u32 travellerSlot)
 {
-    const u32 activeMask = CoopActiveSlotMask();
     for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
     {
         Abe* pHero = Coop().mPlayers.HeroAt(slot);
-        if (slot == travellerSlot || !pHero || !(activeMask & (1u << slot)) || CoopControlled(slot) != static_cast<BaseAliveGameObject*>(pHero))
+        if (slot == travellerSlot || !SelfControlled(slot))
         {
             continue;
         }
@@ -183,6 +244,10 @@ void ParkPartners(u32 travellerSlot)
             pHero->field_1A0_portal = nullptr;
             pHero->field_19E_portal_sub_state = PortalSubStates::eJumpingInsidePortal_0;
         }
+        if (pHero->field_FC_current_motion == eAbeMotions::Motion_156_DoorEnter_42D370)
+        {
+            pHero->field_110_state.door = AbeDoorStates::eAbeComesIn_0;
+        }
         pHero->field_B4_velx = FP_FromInteger(0);
         pHero->field_B8_vely = FP_FromInteger(0);
         pHero->field_F4_pLine = nullptr;
@@ -190,6 +255,21 @@ void ParkPartners(u32 travellerSlot)
         sTravel.mParkedMask |= (1u << slot);
         LOG_INFO("COOPPROMPT Wartet slot " << slot << " auf slot " << travellerSlot << " frame " << gnFrameCount_507670);
     }
+}
+
+// Geparkte Mitreisende ohne Reisenden freigeben (Reise verwaist, Sitzung zu Ende): sichtbar machen und fallen lassen.
+void UnparkAll(const char* why)
+{
+    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    {
+        Abe* pHero = Coop().mPlayers.HeroAt(slot);
+        if (pHero && (sTravel.mParkedMask & (1u << slot)))
+        {
+            ReleaseFromExit(*pHero);
+            LOG_INFO("COOPPROMPT Freigegeben slot " << slot << " grund " << why << " frame " << gnFrameCount_507670);
+        }
+    }
+    sTravel.mParkedMask = 0;
 }
 
 void ClearPrompts()
@@ -203,10 +283,85 @@ void ClearPrompts()
     }
 }
 
-// Liest die Antwort-Bits eines Slots aus dem Lockstep-Frame (nur in einer Sitzung).
-void Answer(u32 slot, bool& yes, bool& no)
+// Steht das Portal des gemeldeten Ausgangs noch offen, und steht der Koerper noch davor?
+bool PortalStillThere(const BaseAliveGameObject& body, const TravelExit& exit)
 {
-    CoopNetplayAnswer(slot, yes, no);
+    const FP keep = ScaleToGridSize_41FA30(body.field_BC_sprite_scale) * FP_FromInteger(kPortalKeepGrid);
+    if (FP_Abs(body.field_A8_xpos - FP_FromInteger(exit.mSrcX)) > keep || FP_Abs(body.field_AC_ypos - FP_FromInteger(exit.mSrcY)) > FP_FromInteger(40))
+    {
+        return false;
+    }
+    for (s32 i = 0; i < gBaseGameObject_list_9F2DF0->Size(); i++)
+    {
+        BaseGameObject* pObj = gBaseGameObject_list_9F2DF0->ItemAt(i);
+        if (!pObj)
+        {
+            break;
+        }
+        if (pObj->field_4_typeId != Types::eBirdPortal_65 || pObj->field_6_flags.Get(BaseGameObject::eDead_Bit3))
+        {
+            continue;
+        }
+        const auto pPortal = static_cast<const BirdPortal*>(pObj);
+        if (FP_GetExponent(pPortal->field_18_xpos) == exit.mSrcX && FP_GetExponent(pPortal->field_28_ypos) == exit.mSrcY
+            && pPortal->field_14_state == BirdPortal::PortalStates::ActivePortal_6)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Gemeldeter Ausgang des Slots fuer diesen Schritt: frisch gemeldet (letzter Frame), oder Rand bzw. Portal, solange er
+// noch dort steht. Ein PathTransition-Feld allein oeffnet nie eine Frage (task-11-review I3).
+TravelExit HeldExit(u32 slot)
+{
+    if (!sTravel.mHeldValid[slot])
+    {
+        return TravelExit{};
+    }
+    const TravelExit& held = sTravel.mHeld[slot];
+    if (sTravel.mHeldFrame[slot] + 1 == gnFrameCount_507670)
+    {
+        return held;
+    }
+    const BaseAliveGameObject* pBody = SlotBody(slot);
+    if (!pBody)
+    {
+        return TravelExit{};
+    }
+    if (held.mKind == TravelExitKind::eEdge)
+    {
+        TravelExit here;
+        if (CoopPathExitAt(*pBody, here) && SameTravelExit(here, held))
+        {
+            return held;
+        }
+    }
+    else if (held.mKind == TravelExitKind::ePortal)
+    {
+        if (CoopOnActivePath(*pBody) && PortalStillThere(*pBody, held))
+        {
+            return held;
+        }
+    }
+    return TravelExit{};
+}
+
+// Zustimmung am Rand: der Anfragende reist sofort, auch wenn er gerade nicht laeuft ("beide wechseln sofort").
+void TravelAtEdgeNow(u32 slot)
+{
+    BaseAliveGameObject* pBody = SlotBody(slot);
+    if (!pBody || gMap_507BA8.field_6_state != Map::CamChangeStates::eInactive_0)
+    {
+        return; // dann reist er beim naechsten Schritt ueber den Rand (MapFollowMe_401D30)
+    }
+    const s32 localX = abs(FP_GetExponent(pBody->field_A8_xpos)) % 1024;
+    const Map::MapDirections dir = localX < 512 ? Map::MapDirections::eMapLeft_0 : Map::MapDirections::eMapRight_1;
+    if (gMap_507BA8.SetActiveCameraDelayed_444CA0(dir, pBody, -1))
+    {
+        LOG_INFO("COOPPROMPT RandSofort slot " << slot << " richtung " << static_cast<s32>(dir) << " frame " << gnFrameCount_507670);
+    }
 }
 
 } // namespace
@@ -254,7 +409,7 @@ CoopGate CoopTravelGate(const BaseAliveGameObject& body, const TravelExit& exit)
     {
         return CoopGate::eGo;
     }
-    const s32 slot = SlotOfBody(body);
+    const s32 slot = SlotOfBody(&body);
     if (slot < 0 || static_cast<u32>(slot) >= kTravelSlots)
     {
         return CoopGate::eGo;
@@ -266,6 +421,7 @@ CoopGate CoopTravelGate(const BaseAliveGameObject& body, const TravelExit& exit)
     if (sTravel.mBackOut[slot])
     {
         sTravel.mBackOut[slot] = false;
+        sTravel.mHeldValid[slot] = false;
         LOG_INFO("COOPPROMPT ZurueckAusDemAusgang slot " << slot << " art " << KindName(exit.mKind) << " frame " << gnFrameCount_507670);
         return CoopGate::eBack;
     }
@@ -288,12 +444,24 @@ void CoopStepTravelPrompts()
 {
     if (!CoopFreeRoam())
     {
-        if (sTravel.mStepped || sTravel.mPendingSlot >= 0)
+        if (sTravel.mStepped || sTravel.mPendingSlot >= 0 || sTravel.mParkedMask != 0)
         {
+            UnparkAll("keinFreierModus"); // z. B. Sitzung zu Ende: niemand bleibt unsichtbar stehen
             sTravel = TravelState{};
         }
         return;
     }
+
+    // Antworten jedes Takts merken, auch wenn kein Simulationsframe kommt (Lockstep-Pads, auf beiden PCs gleich).
+    for (u32 slot = 0; slot < kTravelSlots; slot++)
+    {
+        bool yes = false;
+        bool no = false;
+        CoopNetplayAnswer(slot, yes, no);
+        sTravel.mLatchYes[slot] = sTravel.mLatchYes[slot] || yes;
+        sTravel.mLatchNo[slot] = sTravel.mLatchNo[slot] || no;
+    }
+
     // Kein neuer Simulationsframe (Bildwechsel-Effekt haelt gnFrameCount_507670 an): nichts rechnen.
     if (sTravel.mStepped && sTravel.mLastStepFrame == gnFrameCount_507670)
     {
@@ -306,51 +474,33 @@ void CoopStepTravelPrompts()
     if (sTravel.mPendingSlot >= 0 && gnFrameCount_507670 - sTravel.mPendingFrame > kPendingTimeoutFrames)
     {
         LOG_INFO("COOPPROMPT ReiseVerwaist slot " << sTravel.mPendingSlot << " frame " << gnFrameCount_507670);
-        const u32 parked = sTravel.mParkedMask;
-        for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
-        {
-            Abe* pHero = Coop().mPlayers.HeroAt(slot);
-            if (pHero && (parked & (1u << slot)))
-            {
-                ResetTransit(*pHero);
-                pHero->field_FC_current_motion = eAbeMotions::Motion_3_Fall_42E7F0;
-            }
-        }
-        sTravel.mParkedMask = 0;
+        UnparkAll("reiseVerwaist");
         sTravel.mPendingSlot = -1;
         sTravel.mPendingKind = TravelExitKind::eNone;
     }
 
-    const u32 activeMask = CoopActiveSlotMask();
     TravelSlotIn in[kTravelSlots] = {};
     for (u32 slot = 0; slot < kTravelSlots; slot++)
     {
         Abe* pHero = Coop().mPlayers.HeroAt(slot);
-        in[slot].mAlive = pHero && (activeMask & (1u << slot)) != 0;
+        in[slot].mAlive = pHero && (CoopActiveSlotMask() & (1u << slot)) != 0;
         in[slot].mBusy = pHero && CoopControlled(slot) && CoopControlled(slot) != static_cast<BaseAliveGameObject*>(pHero);
-        Answer(slot, in[slot].mYes, in[slot].mNo);
+        in[slot].mYes = sTravel.mLatchYes[slot];
+        in[slot].mNo = sTravel.mLatchNo[slot];
+        sTravel.mLatchYes[slot] = false;
+        sTravel.mLatchNo[slot] = false;
 
-        // Im letzten Frame an einem Ausgang gewartet (Tuer, Brunnen, Portal, Rand)? Sonst: steht er am Rand?
-        if (in[slot].mAlive && sTravel.mHeldValid[slot] && sTravel.mHeldFrame[slot] + 1 == gnFrameCount_507670)
+        if (in[slot].mAlive)
         {
-            in[slot].mExit = sTravel.mHeld[slot];
-        }
-        else if (in[slot].mAlive)
-        {
-            const BaseAliveGameObject* pBody = SlotBody(slot);
-            TravelExit edge;
-            if (pBody && CoopPathExitAt(*pBody, edge))
-            {
-                in[slot].mExit = edge;
-            }
+            in[slot].mExit = HeldExit(slot);
         }
         if (in[slot].mExit.mKind == TravelExitKind::eNone)
         {
             sTravel.mHeldValid[slot] = false;
             sTravel.mBackOut[slot] = false;
         }
-        // Eine Zustimmung gilt nur, solange er am selben Ausgang steht.
-        if (sTravel.mGrant[slot] && !SameTravelExit(sTravel.mGrantExit[slot], in[slot].mExit))
+        // Eine Zustimmung gilt nur, solange er am selben Ausgang steht, und nur kurz.
+        if (sTravel.mGrant[slot] && (!SameTravelExit(sTravel.mGrantExit[slot], in[slot].mExit) || gnFrameCount_507670 - sTravel.mGrantFrame[slot] > kGrantFrames))
         {
             sTravel.mGrant[slot] = false;
             LOG_INFO("COOPPROMPT ZustimmungVerfallen slot " << slot << " frame " << gnFrameCount_507670);
@@ -358,6 +508,7 @@ void CoopStepTravelPrompts()
     }
 
     // Waehrend eine Zustimmung aussteht oder eine Reise laeuft, fragt niemand neu (hoechstens eine Reise zugleich).
+    // Wer in Tuer oder Brunnen wartet, kommt mit seinem eigenen Nein trotzdem heraus (task-11-review I3).
     bool frozen = sTravel.mPendingSlot >= 0;
     for (u32 slot = 0; slot < kTravelSlots; slot++)
     {
@@ -368,6 +519,10 @@ void CoopStepTravelPrompts()
         for (u32 slot = 0; slot < kTravelSlots; slot++)
         {
             sTravel.mSlots[slot] = TravelSlotState{};
+            if (in[slot].mNo && !sTravel.mGrant[slot] && TravelExitCanBackOut(in[slot].mExit.mKind))
+            {
+                sTravel.mBackOut[slot] = true;
+            }
         }
         return;
     }
@@ -389,21 +544,26 @@ void CoopStepTravelPrompts()
             sTravel.mDeclinedFrame[slot] = gnFrameCount_507670;
             LOG_INFO("COOPPROMPT Abgelehnt slot " << slot << " art " << KindName(e.mKind) << " frame " << gnFrameCount_507670);
         }
-        if (out[slot].mGrant)
-        {
-            sTravel.mGrant[slot] = true;
-            sTravel.mGrantExit[slot] = e;
-            LOG_INFO("COOPPROMPT Zustimmung slot " << slot << " art " << KindName(e.mKind) << " anderer lebt " << static_cast<s32>(in[1 - slot].mAlive)
-                     << " frame " << gnFrameCount_507670);
-        }
         if (out[slot].mBackOut)
         {
             sTravel.mBackOut[slot] = true;
         }
+        if (out[slot].mGrant)
+        {
+            sTravel.mGrant[slot] = true;
+            sTravel.mGrantExit[slot] = e;
+            sTravel.mGrantFrame[slot] = gnFrameCount_507670;
+            LOG_INFO("COOPPROMPT Zustimmung slot " << slot << " art " << KindName(e.mKind) << " anderer lebt " << static_cast<s32>(in[1 - slot].mAlive)
+                     << " frame " << gnFrameCount_507670);
+            if (e.mKind == TravelExitKind::eEdge)
+            {
+                TravelAtEdgeNow(slot);
+            }
+        }
     }
 }
 
-void CoopTravelOnScreenChange(bool pathChanged)
+void CoopTravelOnScreenChange(bool pathChanged, bool sliceCam)
 {
     if (!CoopFreeRoam() || !pathChanged)
     {
@@ -411,19 +571,56 @@ void CoopTravelOnScreenChange(bool pathChanged)
     }
     ClearPrompts();
     const s32 slot = sTravel.mPendingSlot;
-    if (slot < 0)
+    if (slot >= 0)
     {
-        return; // Neustart, besessener Gegner oder ohne Zustimmung: wie bisher
+        if (sTravel.mPendingKind == TravelExitKind::eEdge)
+        {
+            PlacePartnersBeside(static_cast<u32>(slot), OthersMask(static_cast<u32>(slot))); // der Ausloeser steht schon (VOnPathTransition)
+            sTravel.mPendingSlot = -1;
+            sTravel.mPendingKind = TravelExitKind::eNone;
+        }
+        else
+        {
+            ParkPartners(static_cast<u32>(slot));
+        }
+        return;
     }
-    if (sTravel.mPendingKind == TravelExitKind::eEdge)
+
+    // Pfadwechsel ohne Abfrage (oben/unten, in der Luft ueber den Rand, Respawn, Handstein, besessener Gegner). Wer in
+    // Tuer, Brunnen oder Portal wartet, verliert dabei TLV bzw. Portal: herausholen (task-11-review C1).
+    u32 released = 0;
+    for (u32 s = 0; s < kMaxCoopPlayers; s++)
     {
-        PlacePartnersBeside(static_cast<u32>(slot)); // der Ausloeser steht schon (VOnPathTransition)
-        sTravel.mPendingSlot = -1;
-        sTravel.mPendingKind = TravelExitKind::eNone;
+        Abe* pHero = Coop().mPlayers.HeroAt(s);
+        if (pHero && SelfControlled(s) && WaitingInExit(*pHero))
+        {
+            ReleaseFromExit(*pHero);
+            released |= (1u << s);
+            LOG_INFO("COOPPROMPT AusAusgangGeholt slot " << s << " frame " << gnFrameCount_507670);
+        }
     }
-    else
+
+    // Ein Held (oder Elum mit Reiter) wechselt ueber einen Rand, ohne dass gefragt werden konnte: gemeinsame Reise,
+    // niemand bleibt auf Koordinaten des alten Pfades stehen.
+    const s32 trigger = sliceCam ? SlotOfBody(gMap_507BA8.field_18_pAliveObj) : -1;
+    if (trigger >= 0)
     {
-        ParkPartners(static_cast<u32>(slot));
+        LOG_INFO("COOPPROMPT ReiseOhneFrage slot " << trigger << " pfad " << gMap_507BA8.field_2_current_path << " frame " << gnFrameCount_507670);
+        PlacePartnersBeside(static_cast<u32>(trigger), OthersMask(static_cast<u32>(trigger)));
+        return;
+    }
+    if (released == 0)
+    {
+        return;
+    }
+    // Sonst neben einen, der nicht gewartet hat (z. B. den Handstein-Benutzer); ohne ihn fallen sie, wo sie sind.
+    for (u32 s = 0; s < kMaxCoopPlayers; s++)
+    {
+        if (!(released & (1u << s)) && SelfControlled(s))
+        {
+            PlacePartnersBeside(s, released);
+            return;
+        }
     }
 }
 
@@ -434,7 +631,8 @@ bool CoopTravelArrived(const Abe& hero)
     {
         return false;
     }
-    PlacePartnersBeside(static_cast<u32>(slot));
+    PlacePartnersBeside(static_cast<u32>(slot), OthersMask(static_cast<u32>(slot)));
+    UnparkAll("reisenderAngekommen"); // wer nicht neben ihn passte (reitet, besitzt etwas), wird wenigstens sichtbar
     sTravel.mPendingSlot = -1;
     sTravel.mPendingKind = TravelExitKind::eNone;
     return true;

@@ -365,24 +365,27 @@ nimmt im freien Modus ebenso zuerst den Abe in der Zelle des Gegners.
 Nur mit `-coop_free` (`CoopFreeRoam()`), nur im Coop-Build. Jeder Weg eines Spielers (Held oder gerittener Elum) in einen
 **anderen Pfad oder ein anderes Level** fragt den anderen Spieler; Ziele im selben Pfad fragen nie. Logik engine-frei in
 `Source/AliveLibCommon/Netplay/TravelPrompts.hpp` (StepTravelPrompts, Unit-Tests `TravelPrompts.*`), Anbindung in
-`Source/AliveLibAO/CoopTravel.cpp`. Zeilen Stand Task-11-Commit.
+`Source/AliveLibAO/CoopTravel.cpp`. Zeilen Stand Task-11-Fix-1.
 
 | Weg | Datei:Zeile | Was passiert ohne Zustimmung |
 |---|---|---|
-| Bildschirmrand links/rechts (PathTransition-TLV) | Map.cpp:1171 (`SetActiveCameraDelayed_444CA0`, nur links/rechts), BaseAliveGameObject.cpp:578/635 (`CoopFreeRoamPathExit`, auch ausserhalb der Kamerazelle) | bleibt am Rand stehen (Bewegung des Frames zurueck); geht er weg, verschwindet die Frage |
-| Tuer (Door-TLV, Ziel anderer Pfad/Level) | Abe.cpp:10324 (`Motion_156_DoorEnter`, Zustand 4) | wartet unsichtbar in der Tuer; bei Nein (oder eigenem Nein) kommt er heraus |
-| Brunnen-Express (Ziel anderer Pfad/Level) | Abe.cpp:8435 (`Motion_81_InsideWellExpress`) | wartet im Brunnen; bei Nein schiesst er aus demselben Brunnen (wie der Lines-Rueckweg) |
-| Vogelportal | Abe.cpp:5798 (`IntoPortalStates_4262A0`, Zustand 1) | wartet im Portal; nach Nein fragt es nach 300 Frames erneut (kein Rueckweg) |
+| Bildschirmrand links/rechts auf einer Linie (PathTransition-TLV) | Map.cpp:1191 (`SetActiveCameraDelayed_444CA0`), BaseAliveGameObject.cpp:607/664 (`CoopFreeRoamPathExit`, auch ausserhalb der Kamerazelle) | bleibt am Rand stehen (Bewegung des Frames zurueck); die Frage bleibt offen, solange er auf dem Feld steht; bei Ja reist er sofort |
+| Tuer (Door-TLV, Ziel anderer Pfad/Level) | Abe.cpp:10290 (`Motion_156_DoorEnter`, Zustand 3, vor ResetPath) | wartet unsichtbar in der Tuer; bei Nein (oder eigenem Nein) kommt er heraus |
+| Brunnen-Express (Ziel anderer Pfad/Level) | Abe.cpp:8429 (`Motion_81_InsideWellExpress`) | wartet im Brunnen; bei Nein schiesst er aus demselben Brunnen (wie der Lines-Rueckweg) |
+| Vogelportal (Abe-Portal) | BaseAliveGameObject.cpp:223/236 (`CoopPortalAllowed` in `IntoBirdPortal_402350`, vor dem Sprung) | springt nicht hinein, wartet davor; die Frage bleibt offen, solange er beim offenen Portal steht |
 
 Ablauf: `CoopStepTravelPrompts` (Game.cpp:447, Anfang jedes Frames) liest Ausgang und Antworten beider Slots
-(`CoopNetplayAnswer`, Bits `kCoopYes`/`kCoopNo` aus dem Lockstep-Frame) und erteilt die Zustimmung; der Ausgang laesst den
-Spieler im naechsten Durchlauf durch (`CoopTravelGate` = eGo). Nach dem Wechsel (`CoopTravelOnScreenChange`, Map.cpp:808)
-landen die anderen lebenden Abes am Rand sofort neben dem Ausloeser; bei Tuer, Brunnen und Portal warten sie unsichtbar,
-bis der Reisende abgesetzt ist (`CoopTravelArrived`: Abe.cpp:10425 Tuer, 8567 Brunnen, 5819 Portal). Solange setzt
-`CoopSettleArrival` keine Speicherpunkte (CoopState.cpp:885, task-9-rereview Minor 2).
+(`CoopNetplayAnswer`, Bits `kCoopYes`/`kCoopNo` aus dem Lockstep-Frame, in Takten ohne Simulationsframe gemerkt) und
+erteilt die Zustimmung (verfaellt nach 120 Frames); der Ausgang laesst den Spieler im naechsten Durchlauf durch
+(`CoopTravelGate` = eGo). Nach dem Wechsel (`CoopTravelOnScreenChange`, Map.cpp:827) landen die anderen lebenden Abes am Rand
+sofort neben dem Ausloeser; bei Tuer, Brunnen und Portal warten sie unsichtbar, bis der Reisende abgesetzt ist
+(`CoopTravelArrived`: Abe.cpp:10441 Tuer, 8561 Brunnen, 5802 Portal). Solange setzt `CoopSettleArrival` keine
+Speicherpunkte (CoopState.cpp:885, task-9-rereview Minor 2). Ein PathTransition-Feld allein oeffnet keine Frage.
 
-Nicht gefragt (unveraendert): Respawn/Neustart (Abe.cpp:7437), Handstein-Vorschau (8783/8907/8917), Spielstand laden,
-Hochziehen und Fallen ueber eine PathTransition oben/unten (laesst sich nicht anhalten), Pfadwechsel besessener Gegner.
+Nicht gefragt: Hochziehen und Fallen ueber eine PathTransition oben/unten sowie ein Rand im Sprung oder Flug (laesst sich
+nicht anhalten) - die anderen reisen ohne Frage mit (`ReiseOhneFrage`). Respawn/Neustart (Abe.cpp:7420),
+Handstein-Vorschau (8777/8901/8911), Spielstand laden, Pfadwechsel besessener Gegner: unveraendert. Bei jedem Pfadwechsel
+ohne Abfrage wird geholt, wer in Tuer, Brunnen oder Portal wartet (task-11-review C1).
 
 ## Suche (b): `sControlledCharacter_50767C` / `sActiveHero_507678` in Regeln nach Naehe oder Vorhandensein eines Helden
 

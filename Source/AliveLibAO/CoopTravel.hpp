@@ -36,10 +36,12 @@ CoopGate CoopTravelGate(const BaseAliveGameObject& body, const TravelExit& exit)
 // COOP: Steht body auf einem PathTransition-Feld, das in einen anderen Pfad oder ein anderes Level fuehrt? Dann exit.
 bool CoopPathExitAt(const BaseAliveGameObject& body, TravelExit& exit);
 
-// COOP: Map::ScreenChange_Common nach dem Kamerawechsel. pathChanged: Pfad oder Level hat gewechselt. Am Rand stehen
-// die Mitreisenden sofort neben dem Ausloeser; bei Tuer, Brunnen und Portal warten sie unsichtbar, bis der Reisende
-// abgesetzt ist (CoopTravelArrived), denn bis dahin hat er noch Koordinaten des alten Pfades.
-void CoopTravelOnScreenChange(bool pathChanged);
+// COOP: Map::ScreenChange_Common nach dem Kamerawechsel. pathChanged: Pfad oder Level hat gewechselt; sliceCam: ueber
+// einen Rand (field_18_pAliveObj ist der Ausloeser). Am Rand stehen die Mitreisenden sofort neben dem Ausloeser; bei
+// Tuer, Brunnen und Portal warten sie unsichtbar, bis der Reisende abgesetzt ist (CoopTravelArrived), denn bis dahin hat
+// er noch Koordinaten des alten Pfades. Ohne Abfrage (oben/unten, in der Luft, Respawn, Handstein) werden Wartende aus
+// Tuer, Brunnen und Portal geholt; ueber einen Rand reisen alle gemeinsam.
+void CoopTravelOnScreenChange(bool pathChanged, bool sliceCam);
 
 // COOP: Der Reisende ist im neuen Pfad abgesetzt (Tuer, Brunnen, Portal): die anderen lebenden Abes landen neben ihm.
 // false, wenn keine Reise dieses Helden ansteht.

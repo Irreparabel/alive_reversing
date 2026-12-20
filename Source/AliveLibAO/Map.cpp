@@ -505,24 +505,42 @@ void Map::Handle_PathTransition_444DD0()
 
         GoTo_Camera_445050();
 
+        Abe* pScaledHero = sActiveHero_507678;
+#if NETPLAY_COOP
+        // COOP: den Helden skalieren, der den Rand ueberquert (bzw. den Reiter des Elum), nicht immer Abe 1
+        // (task-11-review I4). Besessene Gegner: wie bisher Abe 1.
+        if (field_18_pAliveObj->field_4_typeId == Types::eAbe_43)
+        {
+            pScaledHero = static_cast<Abe*>(field_18_pAliveObj);
+        }
+        else if (field_18_pAliveObj == static_cast<BaseAliveGameObject*>(gElum_507680))
+        {
+            const s32 riderSlot = CoopRiderSlot(gElum_507680);
+            if (riderSlot >= 0 && Coop().mPlayers.HeroAt(static_cast<u32>(riderSlot)))
+            {
+                pScaledHero = Coop().mPlayers.HeroAt(static_cast<u32>(riderSlot));
+            }
+        }
+#endif
+
         switch (next_path_scale)
         {
             case Scale_short::eFull_0:
-                sActiveHero_507678->field_BC_sprite_scale = FP_FromInteger(1);
-                sActiveHero_507678->field_10_anim.field_C_layer = Layer::eLayer_AbeMenu_32;
+                pScaledHero->field_BC_sprite_scale = FP_FromInteger(1);
+                pScaledHero->field_10_anim.field_C_layer = Layer::eLayer_AbeMenu_32;
                 if (gElum_507680)
                 {
-                    gElum_507680->field_BC_sprite_scale = sActiveHero_507678->field_BC_sprite_scale;
+                    gElum_507680->field_BC_sprite_scale = pScaledHero->field_BC_sprite_scale;
                     gElum_507680->field_10_anim.field_C_layer = Layer::eLayer_ZapLinesElum_28;
                 }
                 break;
 
             case Scale_short::eHalf_1:
-                sActiveHero_507678->field_BC_sprite_scale = FP_FromDouble(0.5);
-                sActiveHero_507678->field_10_anim.field_C_layer = Layer::eLayer_AbeMenu_Half_13;
+                pScaledHero->field_BC_sprite_scale = FP_FromDouble(0.5);
+                pScaledHero->field_10_anim.field_C_layer = Layer::eLayer_AbeMenu_Half_13;
                 if (gElum_507680)
                 {
-                    gElum_507680->field_BC_sprite_scale = sActiveHero_507678->field_BC_sprite_scale;
+                    gElum_507680->field_BC_sprite_scale = pScaledHero->field_BC_sprite_scale;
                     gElum_507680->field_10_anim.field_C_layer = Layer::eLayer_ZapLinesElum_Half_9;
                 }
                 break;
@@ -784,6 +802,7 @@ void Map::ScreenChange_Common()
 {
 #if NETPLAY_COOP
     const bool coopPathChange = field_6_state != CamChangeStates::eInactive_0 && (field_2_current_path != field_C_path || field_0_current_level != field_A_level);
+    const bool coopSliceCam = field_6_state == CamChangeStates::eSliceCam_1;
 #endif
     if (field_6_state == CamChangeStates::eSliceCam_1)
     {
@@ -805,7 +824,7 @@ void Map::ScreenChange_Common()
     }
     // COOP: Task 11, gemeinsamer Abschnittswechsel: Mitreisende neben den Ausloeser (Rand) bzw. warten lassen, bis der
     // Reisende durch Tuer, Brunnen oder Portal abgesetzt ist.
-    CoopTravelOnScreenChange(coopPathChange);
+    CoopTravelOnScreenChange(coopPathChange, coopSliceCam);
 #endif
 
     field_6_state = CamChangeStates::eInactive_0;
@@ -1157,9 +1176,10 @@ s16 Map::SetActiveCameraDelayed_444CA0(MapDirections direction, BaseAliveGameObj
 
 #if NETPLAY_COOP
     // COOP: Task 11, frei im Abschnitt - ein Rand in einen anderen Pfad oder ein anderes Level fragt den anderen Spieler.
-    // Ohne Zustimmung kein Wechsel (0); MapFollowMe_401D30 haelt den Spieler dann am Rand. Nur links/rechts: wer
-    // nach oben zieht oder nach unten faellt, laesst sich nicht anhalten (wechselt wie bisher ohne Abfrage).
-    if (pObj && pPathChangeTLV && CoopFreeRoam() && (direction == MapDirections::eMapLeft_0 || direction == MapDirections::eMapRight_1))
+    // Ohne Zustimmung kein Wechsel (0); MapFollowMe_401D30 haelt den Spieler dann am Rand. Nur links/rechts auf einer
+    // Linie: wer nach oben zieht, faellt oder durch die Luft ueber den Rand fliegt, laesst sich nicht anhalten; er
+    // wechselt ohne Abfrage, und die anderen reisen mit (CoopTravelOnScreenChange).
+    if (pObj && pPathChangeTLV && CoopFreeRoam() && pObj->field_F4_pLine && (direction == MapDirections::eMapLeft_0 || direction == MapDirections::eMapRight_1))
     {
         TravelExit coopExit;
         coopExit.mKind = TravelExitKind::eEdge;

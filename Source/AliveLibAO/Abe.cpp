@@ -5783,24 +5783,7 @@ void Abe::IntoPortalStates_4262A0()
                 CameraSwapEffects screenChangeEffect = {};
                 u16 movieId = 0;
                 field_1A0_portal->VGetMapChange(&level, &path, &camera, &screenChangeEffect, &movieId);
-#if NETPLAY_COOP
-                // COOP: Task 11, frei im Abschnitt - das Portal fragt den anderen Spieler. Abe wartet im Portal (es gibt
-                // keinen Rueckweg); bei Nein fragt es nach einer Pause erneut (TravelPrompts.hpp, kReaskFrames).
-                if (CoopFreeRoam())
-                {
-                    TravelExit coopExit;
-                    coopExit.mKind = TravelExitKind::ePortal;
-                    coopExit.mLevel = static_cast<s16>(level);
-                    coopExit.mPath = static_cast<s16>(path);
-                    coopExit.mCamera = static_cast<s16>(camera);
-                    coopExit.mSrcX = FP_GetExponent(field_1A0_portal->field_18_xpos);
-                    coopExit.mSrcY = 0;
-                    if (CoopTravelGate(*this, coopExit) != CoopGate::eGo)
-                    {
-                        break;
-                    }
-                }
-#endif
+                // COOP: Task 11 fragt schon vor dem Sprung ins Portal (BaseAliveGameObject::IntoBirdPortal_402350).
                 gMap_507BA8.SetActiveCam_444660(level, path, camera, screenChangeEffect, movieId, FALSE);
                 field_19E_portal_sub_state = PortalSubStates::eSetNewAbePosition_4;
             }
@@ -8397,6 +8380,17 @@ void Abe::Motion_81_InsideWellExpress_431320()
     }
 
     Path_WellExpress* pExpressWell = static_cast<Path_WellExpress*>(field_F0_pTlv);
+#if NETPLAY_COOP
+    // COOP: frei im Abschnitt - ohne Brunnen an dieser Stelle (fremder Pfadwechsel) nicht abstuerzen, sondern fallen
+    // (task-11-review C1).
+    if (!pExpressWell && CoopFreeRoam())
+    {
+        field_10_anim.field_4_flags.Set(AnimFlags::eBit3_Render);
+        field_F4_pLine = nullptr;
+        field_FC_current_motion = eAbeMotions::Motion_3_Fall_42E7F0;
+        return;
+    }
+#endif
     if (SwitchStates_Get(pExpressWell->field_1A_switch_id))
     {
         field_190_level = pExpressWell->field_2C_on_level;
@@ -10272,6 +10266,41 @@ void Abe::Motion_156_DoorEnter_42D370()
         {
             if (field_118_timer <= static_cast<s32>(gnFrameCount_507670))
             {
+#if NETPLAY_COOP
+                // COOP: Task 11, frei im Abschnitt - eine Tuer in einen anderen Pfad oder ein anderes Level fragt den
+                // anderen Spieler, bevor ResetPath Schalter und Objekte zuruecksetzt (task-11-review I1). Bis zur Antwort
+                // wartet Abe unsichtbar in der Tuer; bei Nein kommt er wieder heraus.
+                if (CoopFreeRoam())
+                {
+                    auto pCoopDoor = static_cast<Path_Door*>(gMap_507BA8.TLV_Get_At_446260(
+                        FP_GetExponent(field_A8_xpos),
+                        FP_GetExponent(field_AC_ypos),
+                        FP_GetExponent(field_A8_xpos),
+                        FP_GetExponent(field_AC_ypos),
+                        TlvTypes::Door_6));
+                    if (pCoopDoor)
+                    {
+                        TravelExit coopExit;
+                        coopExit.mKind = TravelExitKind::eDoor;
+                        coopExit.mLevel = static_cast<s16>(pCoopDoor->field_18_level);
+                        coopExit.mPath = pCoopDoor->field_1A_path;
+                        coopExit.mCamera = pCoopDoor->field_1C_camera;
+                        coopExit.mSrcX = pCoopDoor->field_10_top_left.field_0_x;
+                        coopExit.mSrcY = pCoopDoor->field_10_top_left.field_2_y;
+                        const CoopGate coopGate = CoopTravelGate(*this, coopExit);
+                        if (coopGate == CoopGate::eWait)
+                        {
+                            return;
+                        }
+                        if (coopGate == CoopGate::eBack)
+                        {
+                            field_110_state.door = AbeDoorStates::eAbeComesOut_6;
+                            field_118_timer = gnFrameCount_507670 + 3;
+                            return;
+                        }
+                    }
+                }
+#endif
                 field_110_state.door = AbeDoorStates::eSetNewActiveCamera_4;
                 auto pTlv = static_cast<Path_ResetPath*>(gMap_507BA8.TLV_Get_At_446260(
                     FP_GetExponent(field_A8_xpos),
@@ -10310,28 +10339,15 @@ void Abe::Motion_156_DoorEnter_42D370()
                 TlvTypes::Door_6));
             field_F0_pTlv = pDoorTlv;
 #if NETPLAY_COOP
-            // COOP: Task 11, frei im Abschnitt - eine Tuer in einen anderen Pfad oder ein anderes Level fragt den
-            // anderen Spieler. Bis zur Antwort wartet Abe unsichtbar in der Tuer; bei Nein kommt er wieder heraus.
-            if (CoopFreeRoam())
+            // COOP: frei im Abschnitt - ohne Tuer an dieser Stelle (fremder Pfadwechsel, CoopTravelOnScreenChange holt
+            // ihn sonst schon heraus) nicht abstuerzen, sondern fallen (task-11-review C1).
+            if (!pDoorTlv && CoopFreeRoam())
             {
-                TravelExit coopExit;
-                coopExit.mKind = TravelExitKind::eDoor;
-                coopExit.mLevel = static_cast<s16>(pDoorTlv->field_18_level);
-                coopExit.mPath = pDoorTlv->field_1A_path;
-                coopExit.mCamera = pDoorTlv->field_1C_camera;
-                coopExit.mSrcX = pDoorTlv->field_10_top_left.field_0_x;
-                coopExit.mSrcY = pDoorTlv->field_10_top_left.field_2_y;
-                const CoopGate coopGate = CoopTravelGate(*this, coopExit);
-                if (coopGate == CoopGate::eWait)
-                {
-                    return;
-                }
-                if (coopGate == CoopGate::eBack)
-                {
-                    field_110_state.door = AbeDoorStates::eAbeComesOut_6;
-                    field_118_timer = gnFrameCount_507670 + 3;
-                    return;
-                }
+                field_110_state.door = AbeDoorStates::eAbeComesIn_0;
+                field_10_anim.field_4_flags.Set(AnimFlags::eBit3_Render);
+                field_F4_pLine = nullptr;
+                field_FC_current_motion = eAbeMotions::Motion_3_Fall_42E7F0;
+                return;
             }
 #endif
             gMap_507BA8.field_1E_door = 1;
