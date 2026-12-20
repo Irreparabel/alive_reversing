@@ -184,7 +184,9 @@ void CoopCameraFallback()
         const BaseAliveGameObject* pDriver = (gElum_507680 && CoopControlled(slot) == static_cast<BaseAliveGameObject*>(gElum_507680))
             ? static_cast<const BaseAliveGameObject*>(gElum_507680)
             : pHero;
-        slots[slot].mDriving = (activeMask & (1u << slot)) != 0 && CoopOnActivePath(*pDriver);
+        // COOP: Im freien Modus haelt der Rueckfall die Kamera beim Eigner; der andere zaehlt nicht.
+        const bool counts = !CoopFreeRoam() || slot == CoopCameraOwnerSlot();
+        slots[slot].mDriving = counts && (activeMask & (1u << slot)) != 0 && CoopOnActivePath(*pDriver);
         if (slots[slot].mDriving)
         {
             slots[slot].mCell = CoopCellOf(*pDriver);

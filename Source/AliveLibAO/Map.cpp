@@ -792,8 +792,12 @@ void Map::ScreenChange_Common()
     }
 
 #if NETPLAY_COOP
-    // COOP: Variante A (Kamera): der andere Held wird zum Ausloeser nachgezogen, sobald die neue Kamera aktiv ist
-    CoopPullHeroesAlong();
+    // COOP: Variante A (Kamera): der andere Held wird zum Ausloeser nachgezogen, sobald die neue Kamera aktiv ist.
+    // Im freien Modus nicht: jeder bleibt, wo er ist.
+    if (!CoopFreeRoam())
+    {
+        CoopPullHeroesAlong();
+    }
 #endif
 
     field_6_state = CamChangeStates::eInactive_0;
@@ -830,6 +834,14 @@ void Map::ScreenChange_4444D0()
     }
 #endif
 
+#if NETPLAY_COOP
+    // COOP: frei im Abschnitt - Objekte in Zellen, die nach dem Wechsel aktiv sind, behalten ihren Zustand (kein
+    // VScreenChanged). Ohne -coop_free ist coopFree false und alles laeuft wie im Original.
+    const bool coopFree = CoopFreeRoam();
+    const bool coopSamePath = coopFree && CoopScreenChangeBegin();
+    s32 coopKept = 0;
+#endif
+
     for (s32 i = 0; i < 2; i++) // Not sure why this is done twice?
     {
         for (s32 j = 0; j < gBaseGameObject_list_9F2DF0->Size(); j++)
@@ -840,6 +852,13 @@ void Map::ScreenChange_4444D0()
                 break;
             }
 
+#if NETPLAY_COOP
+            if (coopFree && KeepsOnScreenChange(coopSamePath, CoopObjectCell(*pItem), CoopScreenChangeAfter()))
+            {
+                coopKept += (i == 0) ? 1 : 0;
+            }
+            else
+#endif
             pItem->VScreenChanged();
             if (pItem->field_6_flags.Get(BaseGameObject::eDead_Bit3))
             {
@@ -890,6 +909,13 @@ void Map::ScreenChange_4444D0()
             gSndChannels_507CA0 = 0;
         }
     }
+
+#if NETPLAY_COOP
+    if (coopFree)
+    {
+        CoopScreenChangeEnd(coopSamePath, coopKept);
+    }
+#endif
 
     ScreenChange_Common();
 }

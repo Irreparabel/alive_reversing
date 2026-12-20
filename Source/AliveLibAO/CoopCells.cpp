@@ -2,7 +2,10 @@
 // COOP: Zusatzzellen im freien Modus, siehe CoopCells.hpp.
 #include "CoopCells.hpp"
 
+#include <string>
 #include <vector>
+
+#include "../AliveLibCommon/Netplay/ObjectCell.hpp"
 
 #include "logger.hpp"
 #include "Map.hpp"
@@ -15,6 +18,7 @@
 #include "Function.hpp"
 #include "stdlib.hpp"
 #include "CoopState.hpp"
+#include "Events.hpp"
 
 namespace AO {
 
@@ -141,8 +145,13 @@ bool InGameLevel()
     return level != LevelIds::eMenu_0 && level != LevelIds::eCredits_10 && level != LevelIds::eNone && gMap_507BA8.field_D4_pPathData;
 }
 
-ActiveCells CollectActiveCells()
+// pMoved steht nach dem laufenden Bildwechsel in movedTo (der Ausloeser eines Schritts, VSetXSpawn/VSetYSpawn in
+// Map::Handle_PathTransition_444DD0); sonst nullptr.
+ActiveCells CollectActiveCells(CameraCell camera, const BaseAliveGameObject* pMoved, CameraCell movedTo)
 {
+    const auto cellOf = [&](const BaseAliveGameObject& obj) {
+        return (pMoved && &obj == pMoved) ? movedTo : CoopCellOf(obj);
+    };
     ActiveCells cells; // nur die Slot-Zellen; die Kamerazelle setzt ActiveCellsWithCamera davor
     const u32 activeMask = CoopActiveSlotMask();
     // Slot-Reihenfolge auf beiden PCs gleich: nie der lokale Spieler zuerst.
@@ -155,19 +164,266 @@ ActiveCells CollectActiveCells()
         }
         if (CoopOnActivePath(*pHero))
         {
-            AddIfCamera(cells, CoopCellOf(*pHero));
+            AddIfCamera(cells, cellOf(*pHero));
         }
         BaseAliveGameObject* pControlled = CoopControlled(slot);
         if (pControlled && pControlled != static_cast<BaseAliveGameObject*>(pHero) && CoopOnActivePath(*pControlled))
         {
-            AddIfCamera(cells, CoopCellOf(*pControlled));
+            AddIfCamera(cells, cellOf(*pControlled));
         }
     }
     // COOP: Kamerazelle zuerst, damit ein Ueberlauf sie nie verdraengt.
-    return ActiveCellsWithCamera(CoopCurrentCameraCell(), cells.mCells, cells.mCount);
+    return ActiveCellsWithCamera(camera, cells.mCells, cells.mCount);
+}
+
+ActiveCells CollectActiveCells()
+{
+    return CollectActiveCells(CoopCurrentCameraCell(), nullptr, CameraCell{});
+}
+
+// Zelle der Kamera mit dieser Nummer im aktiven Pfad (wie GoTo_Camera_445050 sie ueber den Namen sucht).
+bool CellOfCameraNumber(s32 camera, CameraCell& cell)
+{
+    for (s32 y = 0; y < gMap_507BA8.field_26_max_cams_y; y++)
+    {
+        for (s32 x = 0; x < gMap_507BA8.field_24_max_cams_x; x++)
+        {
+            if (CoopCameraNumberAt(CameraCell{x, y}) == camera)
+            {
+                cell = CameraCell{x, y};
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// Darf dieses Objekt die Zellwechsel-Aufraeumung bekommen? Helden nie (ihr VScreenChanged zieht sie auf den
+// Zielpfad, CoopHeroFollowsScreenChange), lebende Objekte nur auf dem aktiven Pfad (ein gestrandeter Held oder
+// Gegner auf einem anderen Pfad liegt nur zufaellig in derselben Zellnummer).
+bool LeaveCleanupApplies(BaseGameObject& obj)
+{
+    if (obj.field_4_typeId == Types::eAbe_43 && Coop().mPlayers.SlotOf(static_cast<Abe*>(&obj)) >= 0)
+    {
+        return false;
+    }
+    if (obj.field_6_flags.Get(BaseGameObject::eIsBaseAliveGameObject_Bit6) && !CoopOnActivePath(static_cast<BaseAliveGameObject&>(obj)))
+    {
+        return false;
+    }
+    return true;
+}
+
+// COOP: Zellen, die ohne Bildwechsel aus der aktiven Menge fallen (B geht allein weiter): ihre Objekte bekommen
+// VScreenChanged wie in Map::ScreenChange_4444D0 (dort zweimal je Objekt), tote ohne Referenz werden entfernt.
+void ScreenChangeLeftCells(const ActiveCells& left)
+{
+    s32 called = 0;
+    s32 removed = 0;
+    for (s32 pass = 0; pass < 2; pass++)
+    {
+        for (s32 j = 0; j < gBaseGameObject_list_9F2DF0->Size(); j++)
+        {
+            BaseGameObject* pItem = gBaseGameObject_list_9F2DF0->ItemAt(j);
+            if (!pItem)
+            {
+                break;
+            }
+            if (!left.Contains(CoopObjectCell(*pItem)) || !LeaveCleanupApplies(*pItem))
+            {
+                continue;
+            }
+            pItem->VScreenChanged();
+            if (pass == 0)
+            {
+                called++;
+            }
+            if (pItem->field_6_flags.Get(BaseGameObject::eDead_Bit3) && pItem->field_C_refCount == 0)
+            {
+                j = gBaseGameObject_list_9F2DF0->RemoveAt(j);
+                pItem->VDestructor(1);
+                removed++;
+            }
+        }
+    }
+
+    // Nur Ausgabe: was in den verlassenen Zellen weiterlaeuft (wie im Original nach einem Bildwechsel).
+    s32 survivors = 0;
+    std::string types;
+    for (s32 j = 0; j < gBaseGameObject_list_9F2DF0->Size(); j++)
+    {
+        BaseGameObject* pItem = gBaseGameObject_list_9F2DF0->ItemAt(j);
+        if (!pItem)
+        {
+            break;
+        }
+        if (!pItem->field_6_flags.Get(BaseGameObject::eDead_Bit3) && left.Contains(CoopObjectCell(*pItem)) && LeaveCleanupApplies(*pItem))
+        {
+            survivors++;
+            if (survivors <= 8)
+            {
+                types += " " + std::to_string(static_cast<s32>(pItem->field_4_typeId));
+            }
+        }
+    }
+    for (u32 i = 0; i < left.mCount; i++)
+    {
+        LOG_INFO("COOPCELL leave " << left.mCells[i].mX << " " << left.mCells[i].mY << " " << gnFrameCount_507670);
+    }
+    LOG_INFO("COOPDIAG CellLeave screenchanged " << called << " entfernt " << removed << " laufenWeiter " << survivors << " typen" << types);
+}
+
+bool sRebuildPending = false;   // Welt-Reset gesehen, Zusatzzellen nach seinem Ende neu bestuecken
+ActiveCells sScreenChangeAfter; // Menge nach dem laufenden Bildwechsel (CoopScreenChangeBegin)
+s32 sActiveLevel = -1;          // Level/Pfad, fuer die sActive gilt
+s32 sActivePath = -1;
+CameraCell sLastSlotCell[kMaxCoopPlayers] = {}; // nur fuer das Log
+bool sLastSlotCellValid[kMaxCoopPlayers] = {};
+
+void LogSlotCells()
+{
+    const CameraCell camera = CoopCurrentCameraCell();
+    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    {
+        Abe* pHero = Coop().mPlayers.HeroAt(slot);
+        if (!pHero || !CoopOnActivePath(*pHero))
+        {
+            sLastSlotCellValid[slot] = false;
+            continue;
+        }
+        const CameraCell cell = CoopCellOf(*pHero);
+        if (!sLastSlotCellValid[slot] || !SameCameraCell(cell, sLastSlotCell[slot]))
+        {
+            LOG_INFO("COOPDIAG SlotCell slot " << slot << " zelle " << cell.mX << "/" << cell.mY << " kamera " << camera.mX << "/" << camera.mY
+                     << " eigner " << CoopCameraOwnerSlot() << " frame " << gnFrameCount_507670);
+            sLastSlotCell[slot] = cell;
+            sLastSlotCellValid[slot] = true;
+        }
+    }
 }
 
 } // namespace
+
+bool CoopScreenChangeBegin()
+{
+    sScreenChangeAfter = ActiveCells{};
+    Map& map = gMap_507BA8;
+    if (!CoopFreeRoam() || !InGameLevel() || map.field_E0_save_data)
+    {
+        return false; // Spielstand zurueckgeschrieben (Tod): alles neu wie im Original
+    }
+
+    LevelIds level = map.field_A_level;
+    s32 path = map.field_C_path ? map.field_C_path : 1;
+    s32 camera = map.field_E_camera;
+    const BaseAliveGameObject* pMoved = nullptr;
+    CameraCell target = CoopCurrentCameraCell();
+    bool byNumber = true;
+
+    if (map.field_6_state == Map::CamChangeStates::eSliceCam_1)
+    {
+        // Wie Handle_PathTransition_444DD0: PathTransition unter dem Ausloeser, sonst ein Schritt in field_14_direction.
+        BaseAliveGameObject* pTrigger = map.field_18_pAliveObj;
+        const Path_Change* pTlv = pTrigger
+            ? static_cast<const Path_Change*>(map.TLV_Get_At_446260(FP_GetExponent(pTrigger->field_A8_xpos), FP_GetExponent(pTrigger->field_AC_ypos),
+                                                                    FP_GetExponent(pTrigger->field_A8_xpos), FP_GetExponent(pTrigger->field_AC_ypos),
+                                                                    TlvTypes::PathTransition_1))
+            : nullptr;
+        if (pTlv)
+        {
+            level = pTlv->field_18_level;
+            path = pTlv->field_1A_path ? pTlv->field_1A_path : 1;
+            camera = pTlv->field_1C_camera;
+        }
+        else
+        {
+            level = map.field_0_current_level;
+            path = map.field_2_current_path;
+            byNumber = false;
+            switch (map.field_14_direction)
+            {
+                case Map::MapDirections::eMapLeft_0:
+                    target.mX--;
+                    break;
+                case Map::MapDirections::eMapRight_1:
+                    target.mX++;
+                    break;
+                case Map::MapDirections::eMapTop_2:
+                    target.mY--;
+                    break;
+                case Map::MapDirections::eMapBottom_3:
+                    target.mY++;
+                    break;
+            }
+        }
+        pMoved = pTrigger; // VSetXSpawn/VSetYSpawn bzw. VOnPathTransition setzen ihn in die Zielzelle
+    }
+    else if (map.field_6_state != Map::CamChangeStates::eInstantChange_2)
+    {
+        return false;
+    }
+
+    if (level != map.field_0_current_level || path != map.field_2_current_path)
+    {
+        return false;
+    }
+    if (byNumber && !CellOfCameraNumber(camera, target))
+    {
+        return false;
+    }
+    if (CoopCameraNumberAt(target) < 0)
+    {
+        return false;
+    }
+    sScreenChangeAfter = CollectActiveCells(target, pMoved, target);
+    return true;
+}
+
+const ActiveCells& CoopScreenChangeAfter()
+{
+    return sScreenChangeAfter;
+}
+
+void CoopScreenChangeEnd(bool samePath, s32 kept)
+{
+    if (!CoopFreeRoam())
+    {
+        return;
+    }
+    Map& map = gMap_507BA8;
+    if (samePath)
+    {
+        // Die Menge gilt ab jetzt; faellt eine ihrer Zellen spaeter heraus, raeumt CoopUpdateActiveCells sie ab.
+        sActive = sScreenChangeAfter;
+        sActiveLevel = static_cast<s32>(map.field_0_current_level);
+        sActivePath = map.field_2_current_path;
+        std::string cells;
+        for (u32 i = 0; i < sActive.mCount; i++)
+        {
+            cells += " " + std::to_string(sActive.mCells[i].mX) + "/" + std::to_string(sActive.mCells[i].mY);
+        }
+        LOG_INFO("COOPDIAG ScreenChangeKeep behalten " << kept << " zellen" << cells << " frame " << gnFrameCount_507670);
+        return;
+    }
+
+    sActive = ActiveCells{};
+    sActiveLevel = -1;
+    sActivePath = -1;
+    if (map.field_A_level != map.field_0_current_level || (map.field_C_path ? map.field_C_path : 1) != map.field_2_current_path)
+    {
+        // Bauzellen tragen keinen Pfad: wer den Pfadwechsel ohne Position ueberlebt, zaehlt im neuen Pfad zu keiner
+        // Zelle und bekommt VScreenChanged wie heute. GoTo_Camera_445050 baut und stempelt danach neu.
+        for (s32 i = 0; i < gBaseGameObject_list_9F2DF0->Size(); i++)
+        {
+            BaseGameObject* pItem = gBaseGameObject_list_9F2DF0->ItemAt(i);
+            if (!pItem)
+            {
+                break;
+            }
+            pItem->field_E_padding = kNoHomeCell;
+        }
+    }
+}
 
 const ActiveCells& CoopActiveCells()
 {
@@ -190,6 +446,7 @@ void CoopCellsFreeAll()
         LOG_INFO("COOPCELL unload " << sBuilt.mCells[i].mX << " " << sBuilt.mCells[i].mY << " " << gnFrameCount_507670);
     }
     sBuilt = ActiveCells{};
+    sRebuildPending = false;
     FreeResourceCameras(sResCams);
     sBuiltLevel = -1;
     sBuiltPath = -1;
@@ -200,6 +457,8 @@ void CoopUpdateActiveCells()
     if (!CoopFreeRoam() || !InGameLevel())
     {
         sActive = ActiveCells{};
+        sActiveLevel = -1;
+        sActivePath = -1;
         if (sBuilt.mCount > 0 || !sResCams.empty())
         {
             CoopCellsFreeAll();
@@ -216,7 +475,18 @@ void CoopUpdateActiveCells()
     sBuiltLevel = level;
     sBuiltPath = path;
 
+    const ActiveCells before = (sActiveLevel == level && sActivePath == path) ? sActive : ActiveCells{};
     sActive = CollectActiveCells();
+    sActiveLevel = level;
+    sActivePath = path;
+    LogSlotCells();
+
+    // COOP: Zellen, die ohne Bildwechsel aus der Menge fallen, vor dem Freigeben ihrer Ressourcen abraeumen.
+    const ActiveCells left = DiffCells(before, sActive).mUnload;
+    if (left.mCount > 0)
+    {
+        ScreenChangeLeftCells(left);
+    }
 
     const CameraCell camera = CoopCurrentCameraCell();
     ActiveCells wanted;
@@ -228,7 +498,34 @@ void CoopUpdateActiveCells()
         }
     }
 
+    // COOP: Welt-Reset nach einem Tod (kEventDeathReset_4, sichtbar ab dem Frame nach dem Senden): die Objekte, die
+    // darauf hoeren, sterben in ihrem Update, ihre Dtors setzen die TLV-Flags zurueck. Map baut nur die Kamerazelle
+    // neu; die schon gebauten Zusatzzellen werden einmal neu bestueckt, sobald das Ereignis vorbei ist (Loader baut
+    // nur TLVs ohne lebendes Objekt, Ueberlebende werden nicht verdoppelt).
+    bool rebuild = false;
+    if (Event_Get_417250(kEventDeathReset_4))
+    {
+        sRebuildPending = true;
+    }
+    else if (sRebuildPending)
+    {
+        sRebuildPending = false;
+        rebuild = true;
+    }
+
     const CellDiff diff = DiffCells(sBuilt, wanted);
+    if (rebuild)
+    {
+        for (u32 i = 0; i < sBuilt.mCount; i++)
+        {
+            const CameraCell c = sBuilt.mCells[i];
+            if (wanted.Contains(c))
+            {
+                LOG_INFO("COOPCELL rebuild " << c.mX << " " << c.mY << " " << gnFrameCount_507670);
+                gMap_507BA8.Loader_446590(static_cast<s16>(c.mX), static_cast<s16>(c.mY), LoadMode::ConstructObject_0, TlvTypes::None_m1);
+            }
+        }
+    }
     if (diff.mLoad.mCount == 0 && diff.mUnload.mCount == 0)
     {
         return;

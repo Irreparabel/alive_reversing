@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Types.hpp"
+#include "ActiveCells.hpp"
 #include "CameraCell.hpp"
 
 // COOP: Zu welcher Kamerazelle gehoert ein Spielobjekt ("frei im Abschnitt")? Header-only, engine-frei.
@@ -29,4 +30,12 @@ constexpr CameraCell UnpackHomeCell(s16 packed, s32 maxCamsX)
 constexpr CameraCell ObjectCell(bool hasPosition, CameraCell positionCell, CameraCell homeCell)
 {
     return hasPosition ? positionCell : homeCell;
+}
+
+// COOP: Ueberspringt ein Objekt beim Bildwechsel VScreenChanged? Nur bei gleichem Level und Pfad (Bauzellen tragen
+// keinen Pfad), mit einer Zelle, und nur, wenn diese Zelle nach dem Wechsel aktiv ist. Alles andere bekommt
+// VScreenChanged wie im Original.
+inline bool KeepsOnScreenChange(bool samePath, CameraCell obj, const ActiveCells& after)
+{
+    return samePath && obj.mX != kNoCameraCell && obj.mY != kNoCameraCell && after.Contains(obj);
 }

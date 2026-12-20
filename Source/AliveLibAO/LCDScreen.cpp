@@ -15,6 +15,10 @@
 #include "Input.hpp"
 #include "Renderer/IRenderer.hpp"
 #include "../AliveLibCommon/PathDataExtensionsTypes.hpp"
+#if NETPLAY_COOP
+#include "Map.hpp"
+#include "CoopState.hpp"
+#endif
 
 namespace AO {
 
@@ -411,6 +415,18 @@ void LCDScreen::VRender(PrimHeader** ppOt)
 
 void LCDScreen::VRender_434400(PrimHeader** ppOt)
 {
+#if NETPLAY_COOP
+    // COOP: Im freien Modus laeuft eine Anzeige auch in einer Zusatzzelle weiter. Ihr Clip-Rechteck liegt dann ausserhalb
+    // des Bildes (Zelle ueber der Kamera: negatives y), und der Software-Renderer schreibt ungeprueft vor den
+    // Bildspeicher (Absturz in WriteSinglePixelOfXLine). Zu sehen ist sie dort ohnehin nicht: nur Darstellung.
+    if (CoopFreeRoam() && gMap_507BA8.field_D4_pPathData
+        && !SameCameraCell(CameraCellOf(field_2BC_tlv.field_10_top_left.field_0_x, field_2BC_tlv.field_10_top_left.field_2_y,
+                                        gMap_507BA8.field_D4_pPathData->field_C_grid_width, gMap_507BA8.field_D4_pPathData->field_E_grid_height),
+                           CoopCurrentCameraCell()))
+    {
+        return;
+    }
+#endif
     if (sNumCamSwappers_507668 == 0)
     {
         const FP_Point* camPos = pScreenManager_4FF7C8->field_10_pCamPos;

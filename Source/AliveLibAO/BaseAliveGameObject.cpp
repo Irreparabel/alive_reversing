@@ -540,7 +540,10 @@ static bool CoopMayStepCamera(BaseAliveGameObject& obj, s32 dx, s32 dy)
     }
     const CameraCell cell = CoopCellOf(obj);
     const CameraCell camera = CoopCurrentCameraCell();
-    if (HeroMayStepCamera(CoopOnActivePath(obj), cell, camera))
+    // COOP: Im freien Modus zieht nur der Kameraeigner die Kamera; der andere ueberquert Zellraender ueber den
+    // Sprung in MapFollowMe_401D30 (bzw. faellt/klettert vertikal ohne Wechsel) und bleibt, wo er ist.
+    const bool slotMayTrigger = !CoopFreeRoam() || static_cast<u32>(slot) == CoopCameraOwnerSlot();
+    if (slotMayTrigger && HeroMayStepCamera(CoopOnActivePath(obj), cell, camera))
     {
         return true;
     }
@@ -550,7 +553,7 @@ static bool CoopMayStepCamera(BaseAliveGameObject& obj, s32 dx, s32 dy)
     if (static_cast<u32>(slot) < kMaxCoopPlayers && memcmp(sLastLogged[slot], key, sizeof(key)) != 0)
     {
         memcpy(sLastLogged[slot], key, sizeof(key));
-        LOG_INFO("COOPDIAG CameraStepBlocked slot " << slot << " typ " << static_cast<s32>(obj.field_4_typeId) << " dx " << dx << " dy " << dy << " zelle " << cell.mX << "/" << cell.mY << " kamera " << camera.mX << "/" << camera.mY);
+        LOG_INFO("COOPDIAG CameraStepBlocked slot " << slot << (slotMayTrigger ? "" : " nichtEigner") << " typ " << static_cast<s32>(obj.field_4_typeId) << " dx " << dx << " dy " << dy << " zelle " << cell.mX << "/" << cell.mY << " kamera " << camera.mX << "/" << camera.mY);
     }
     return false;
 }

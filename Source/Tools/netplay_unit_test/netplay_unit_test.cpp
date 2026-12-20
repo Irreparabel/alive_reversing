@@ -2208,3 +2208,29 @@ TEST(ObjectCell, BauzelleGepacktUndEntpackt) {
     EXPECT_EQ(kNoCameraCell, UnpackHomeCell(kNoHomeCell, 7).mX);
     EXPECT_EQ(kNoCameraCell, UnpackHomeCell(5, 0).mX); // keine Pfaddaten
 }
+
+namespace {
+ActiveCells ZweiZellen()
+{
+    ActiveCells cells;
+    cells.Add(CameraCell{3, 0}); // Kamerazelle nach dem Wechsel
+    cells.Add(CameraCell{1, 0}); // Zelle des anderen Abe
+    return cells;
+}
+}
+
+TEST(ObjectCell, BleibtWennSeineZelleAktivBleibt) {
+    EXPECT_TRUE(KeepsOnScreenChange(true, CameraCell{1, 0}, ZweiZellen()));
+    EXPECT_TRUE(KeepsOnScreenChange(true, CameraCell{3, 0}, ZweiZellen()));
+}
+TEST(ObjectCell, VerlasseneZelleBekommtBildwechsel) {
+    EXPECT_FALSE(KeepsOnScreenChange(true, CameraCell{2, 0}, ZweiZellen()));
+}
+TEST(ObjectCell, OhneZelleBekommtBildwechsel) {
+    EXPECT_FALSE(KeepsOnScreenChange(true, CameraCell{kNoCameraCell, 0}, ZweiZellen()));
+    EXPECT_FALSE(KeepsOnScreenChange(true, CameraCell{1, kNoCameraCell}, ZweiZellen()));
+}
+TEST(ObjectCell, PfadwechselBekommtImmerBildwechsel) {
+    EXPECT_FALSE(KeepsOnScreenChange(false, CameraCell{1, 0}, ZweiZellen()));
+    EXPECT_FALSE(KeepsOnScreenChange(false, CameraCell{3, 0}, ZweiZellen()));
+}

@@ -8,7 +8,9 @@
 // nie der lokale Spieler zuerst) die Zelle des Abe und die des gesteuerten Koerpers, dazu die Kamerazelle.
 // Jede aktive Zelle ausser der Kamerazelle wird hier gebaut: eigene Kamera samt vier Nachbarn mit Ressourcen,
 // blockierend geladen, danach ihre Objekte. Die Kamerazelle und ihre Nachbarn verwaltet Map wie bisher.
-// Objekte verlassener Zellen raeumt diese Datei nicht ab (Task 6), sie gibt nur die Ressourcen frei.
+// Beim Bildwechsel (Map::ScreenChange_4444D0) behalten Objekte aktiver Zellen ihren Zustand (kein VScreenChanged,
+// ObjectCell.hpp KeepsOnScreenChange). Faellt eine Zelle ohne Bildwechsel aus der Menge, bekommen ihre Objekte hier
+// VScreenChanged wie beim Bildwechsel; wer ihn ueberlebt (Gegner, Fallen), laeuft wie im Original ausser Sicht weiter.
 
 namespace AO {
 
@@ -25,6 +27,16 @@ bool CoopCellActive(FP xpos, FP ypos);
 
 // Gibt alle Zusatzzellen frei (Pfad-/Levelwechsel, Spielstand zurueckgeschrieben, Map::Shutdown).
 void CoopCellsFreeAll();
+
+// COOP: Vor der VScreenChanged-Schleife in Map::ScreenChange_4444D0. true nur im freien Modus bei einem Wechsel im
+// selben Level und Pfad ohne zurueckgeschriebenen Spielstand; dann ist CoopScreenChangeAfter() die aktive Menge nach
+// dem Wechsel (Zielzelle der Kamera, der Ausloeser eines Schritts schon in der Zielzelle).
+bool CoopScreenChangeBegin();
+const ActiveCells& CoopScreenChangeAfter();
+
+// COOP: Nach der Schleife, vor GoTo_Camera_445050. Gleicher Pfad: die neue Menge gilt. Sonst leer; bei Pfad-/
+// Levelwechsel verlieren die Ueberlebenden ihre Bauzelle. kept = Objekte ohne VScreenChanged (nur Log).
+void CoopScreenChangeEnd(bool samePath, s32 kept);
 
 // COOP: Baukontext fuer Map::Loader_446590(ConstructObject_0) im freien Modus. Factories und Konstruktoren suchen
 // relativ zur aktuellen Kamera (Slig-Grenzen, Lift-Punkte, Honig, Vogelportal); fuer die Dauer des Baus zeigen
