@@ -1,4 +1,5 @@
 #include "stdafx_ao.h"
+#include "CoopCamera.hpp" // COOP: Task 8 (docs/KAMERA-ABFRAGEN.md)
 #include "Function.hpp"
 #include "Abe.hpp"
 #if NETPLAY_COOP
@@ -1419,7 +1420,7 @@ void Abe::vUpdate_41FDB0()
 
                 if (field_130_say >= 0 && static_cast<s32>(gnFrameCount_507670) >= field_134_auto_say_timer)
                 {
-                    if (gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+                    if (CoopInActiveCamera(
                             field_B2_lvl_number,
                             field_B0_path_number,
                             field_A8_xpos,
@@ -1773,7 +1774,9 @@ BaseAliveGameObject* CC Abe::FindObjectToPossess_421410()
         {
             if (pObj->field_10A_flags.Get(Flags_10A::e10A_Bit1_Can_Be_Possessed))
             {
-                if (pObj->field_4_typeId != Types::eSlig_88 || (pObj->Is_In_Current_Camera_417CC0() == CameraPos::eCamCurrent_0 && pObj->field_100_health > FP_FromInteger(0)))
+                // COOP: Task 8, im freien Modus nur ein Slig im Bild der Zelle des chantenden Abe (statisch, gerufen im
+                // Kontext dieses Abe: Abe-Update bzw. Vogelportal mit CoopPortalHero).
+                if (pObj->field_4_typeId != Types::eSlig_88 || ((sActiveHero_507678 ? CoopObjInCameraOf(sActiveHero_507678->field_A8_xpos, sActiveHero_507678->field_AC_ypos, *pObj) : CoopObjInActiveCamera(*pObj)) && pObj->field_100_health > FP_FromInteger(0)))
                 {
                     return pObj;
                 }
@@ -2935,7 +2938,7 @@ void Abe::BulletDamage_4220B0(Bullet* pBullet)
         || field_FC_current_motion == eAbeMotions::Motion_136_ElumMountEnd_42E110
         || field_FC_current_motion == eAbeMotions::Motion_138_ElumUnmountEnd_42E390
         || field_FC_current_motion == eAbeMotions::Motion_139_ElumMountBegin_42E090
-        || !gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+        || !CoopInActiveCamera(
             field_B2_lvl_number,
             field_B0_path_number,
             field_A8_xpos,
@@ -9771,7 +9774,7 @@ void Abe::Motion_147_ShotRolling_4295C0()
         field_AC_ypos += (field_BC_sprite_scale * FP_FromInteger(4));
     }
 
-    if (!gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+    if (!CoopInActiveCamera(
             field_B2_lvl_number,
             field_B0_path_number,
             field_A8_xpos,
@@ -9803,7 +9806,7 @@ void Abe::Motion_148_Shot_4296A0()
         field_AC_ypos += (field_BC_sprite_scale * FP_FromInteger(4));
     }
 
-    if (!gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+    if (!CoopInActiveCamera(
             field_B2_lvl_number,
             field_B0_path_number,
             field_A8_xpos,
@@ -9984,7 +9987,8 @@ void Abe::Motion_150_Chant_42FD50()
             }
             if (field_18C_pObjToPossess)
             {
-                if (field_18C_pObjToPossess->Is_In_Current_Camera_417CC0() == CameraPos::eCamCurrent_0)
+                // COOP: Task 8, das Ziel muss im Bild der Zelle des chantenden Abe bleiben.
+                if (CoopObjInCameraOf(field_A8_xpos, field_AC_ypos, *field_18C_pObjToPossess))
                 {
                     return;
                 }

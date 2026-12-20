@@ -1,4 +1,5 @@
 #include "stdafx_ao.h"
+#include "CoopCamera.hpp" // COOP: Task 8 (docs/KAMERA-ABFRAGEN.md)
 #include "Function.hpp"
 #include "Shrykull.hpp"
 #include "Map.hpp"
@@ -145,7 +146,7 @@ bool Shrykull::CanKill(BaseAnimatedWithPhysicsGameObject* pObj)
             || pObj->field_4_typeId == Types::SecurityOrb_53)
         && pObj->field_10_anim.field_4_flags.Get(AnimFlags::eBit3_Render)
         && !pObj->field_6_flags.Get(BaseGameObject::eDead_Bit3)
-        && gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+        && CoopInCameraOf(field_A8_xpos, field_AC_ypos, 
             pObj->field_B2_lvl_number,
             pObj->field_B0_path_number,
             pObj->field_A8_xpos,
