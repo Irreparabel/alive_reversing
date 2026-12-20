@@ -6,6 +6,8 @@
 #include <vector>
 
 #include "../AliveLibCommon/Netplay/ObjectCell.hpp"
+#include "../AliveLibCommon/Netplay/CellCamera.hpp"
+#include "CoopCamera.hpp"
 
 #include "logger.hpp"
 #include "Map.hpp"
@@ -437,6 +439,93 @@ bool CoopCellActive(FP xpos, FP ypos)
         return false;
     }
     return sActive.Contains(CameraCellOf(FP_GetExponent(xpos), FP_GetExponent(ypos), gMap_507BA8.field_D4_pPathData->field_C_grid_width, gMap_507BA8.field_D4_pPathData->field_E_grid_height));
+}
+
+// COOP: Task 8, siehe CoopCamera.hpp. Ohne freien Modus genau die Originalabfrage.
+namespace {
+
+bool CoopCameraQueryApplies(s32 level, s32 path)
+{
+    return static_cast<LevelIds>(level) == gMap_507BA8.field_0_current_level && path == gMap_507BA8.field_2_current_path
+        && gMap_507BA8.field_D4_pPathData && !Event_Get_417250(kEventDeathReset_4);
+}
+
+bool RectInCellCamera(CameraCell cell, const PSX_RECT& rect, s16 width)
+{
+    const auto* pPath = gMap_507BA8.field_D4_pPathData;
+    return RectRelativeToCellCamera(cell, pPath->field_C_grid_width, pPath->field_E_grid_height, rect.x, rect.y, rect.w, rect.h, width != 0) == CellCameraPos::eCurrent;
+}
+
+PSX_RECT PointRect(FP xpos, FP ypos)
+{
+    PSX_RECT rect = {};
+    rect.x = FP_GetExponent(xpos);
+    rect.w = FP_GetExponent(xpos);
+    rect.y = FP_GetExponent(ypos);
+    rect.h = FP_GetExponent(ypos);
+    return rect;
+}
+
+bool RectInActiveCamera(const PSX_RECT& rect, s16 width)
+{
+    for (u32 i = 0; i < sActive.mCount; i++)
+    {
+        if (RectInCellCamera(sActive.mCells[i], rect, width))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+s16 CoopInActiveCamera(s32 level, s32 path, FP xpos, FP ypos, s16 width)
+{
+    if (!CoopFreeRoam() || sActive.mCount == 0)
+    {
+        return gMap_507BA8.Is_Point_In_Current_Camera_4449C0(level, path, xpos, ypos, width);
+    }
+    if (!CoopCameraQueryApplies(level, path))
+    {
+        return FALSE;
+    }
+    return RectInActiveCamera(PointRect(xpos, ypos), width) ? TRUE : FALSE;
+}
+
+s16 CoopInCameraOf(FP obsX, FP obsY, s32 level, s32 path, FP xpos, FP ypos, s16 width)
+{
+    if (!CoopFreeRoam() || sActive.mCount == 0)
+    {
+        return gMap_507BA8.Is_Point_In_Current_Camera_4449C0(level, path, xpos, ypos, width);
+    }
+    if (!CoopCameraQueryApplies(level, path))
+    {
+        return FALSE;
+    }
+    const auto* pPath = gMap_507BA8.field_D4_pPathData;
+    const CameraCell obsCell = CameraCellOf(FP_GetExponent(obsX), FP_GetExponent(obsY), pPath->field_C_grid_width, pPath->field_E_grid_height);
+    if (!sActive.Contains(obsCell))
+    {
+        return FALSE;
+    }
+    return RectInCellCamera(obsCell, PointRect(xpos, ypos), width) ? TRUE : FALSE;
+}
+
+bool CoopObjInActiveCamera(BaseAnimatedWithPhysicsGameObject& obj)
+{
+    if (!CoopFreeRoam() || sActive.mCount == 0)
+    {
+        return obj.Is_In_Current_Camera_417CC0() == CameraPos::eCamCurrent_0;
+    }
+    // Wie upstream ohne Vergleich von Level/Pfad des Objekts.
+    if (!gMap_507BA8.field_D4_pPathData || Event_Get_417250(kEventDeathReset_4))
+    {
+        return false;
+    }
+    PSX_RECT rect = {};
+    obj.VGetBoundingRect(&rect, 1);
+    return RectInActiveCamera(rect, 0);
 }
 
 Camera* CoopCellResourceCamera(CameraCell cell)

@@ -243,6 +243,7 @@ SET(AliveLibSrcAO
    Game.cpp
    CoopState.hpp
    CoopState.cpp
+   CoopCamera.hpp
    stdlib.hpp
    stdlib.cpp
    EffectBase.hpp

@@ -1,4 +1,5 @@
 #include "stdafx_ao.h"
+#include "CoopCamera.hpp" // COOP: Task 8 (docs/KAMERA-ABFRAGEN.md)
 #include "Function.hpp"
 #include "Paramite.hpp"
 #include "Math.hpp"
@@ -769,13 +770,13 @@ s16 Paramite::AnotherParamiteNear_44AF80()
         if (pObjIter->field_4_typeId == Types::eParamite_62 && pObjIter != this)
         {
             Paramite* pOther = static_cast<Paramite*>(pObjIter);
-            if (gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+            if (CoopInCameraOf(field_A8_xpos, field_AC_ypos, 
                     pOther->field_B2_lvl_number,
                     pOther->field_B0_path_number,
                     pOther->field_A8_xpos,
                     pOther->field_AC_ypos,
                     0)
-                && gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+                && CoopInActiveCamera(
                     field_B2_lvl_number,
                     field_B0_path_number,
                     field_A8_xpos,
@@ -833,7 +834,7 @@ Meat* Paramite::FindMeat_44B160()
             auto pMeat = static_cast<Meat*>(pObjIter);
             if (pMeat->VCanEatMe())
             {
-                if (gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+                if (CoopInCameraOf(field_A8_xpos, field_AC_ypos, 
                         pMeat->field_B2_lvl_number,
                         pMeat->field_B0_path_number,
                         pMeat->field_A8_xpos,
@@ -1610,7 +1611,7 @@ s16 Paramite::Brain_1_SurpriseWeb_448D00()
         case Brain_1_SurpriseWeb::eBrain1_AppearingRight_1:
             if (pCoopTargetHero->field_A8_xpos <= field_A8_xpos
                 || field_BC_sprite_scale != pCoopTargetHero->field_BC_sprite_scale
-                || !gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+                || !CoopInActiveCamera(
                     field_B2_lvl_number,
                     field_B0_path_number,
                     field_A8_xpos,
@@ -1629,7 +1630,7 @@ s16 Paramite::Brain_1_SurpriseWeb_448D00()
         case Brain_1_SurpriseWeb::eBrain1_AppearingLeft_2:
             if (pCoopTargetHero->field_A8_xpos >= field_A8_xpos
                 || field_BC_sprite_scale != pCoopTargetHero->field_BC_sprite_scale
-                || !gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+                || !CoopInActiveCamera(
                     field_B2_lvl_number,
                     field_B0_path_number,
                     field_A8_xpos,

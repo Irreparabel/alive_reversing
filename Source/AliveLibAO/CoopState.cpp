@@ -3,6 +3,7 @@
 #include "../AliveLibCommon/Netplay/ElumSurvival.hpp"
 #include "../AliveLibCommon/Netplay/MudokonOwner.hpp"
 #include "../AliveLibCommon/Netplay/ObjectCell.hpp"
+#include "../AliveLibCommon/Netplay/CellCamera.hpp"
 #include <unordered_map>
 #include "Abe.hpp"
 #include "Elum.hpp"
@@ -208,6 +209,31 @@ void CoopCameraFallback()
              << " vorher zelle " << gMap_507BA8.field_20_camX_idx << "/" << gMap_507BA8.field_22_camY_idx << " cam " << gMap_507BA8.field_4_current_camera);
     gMap_507BA8.SetActiveCam_444660(gMap_507BA8.field_0_current_level, gMap_507BA8.field_2_current_path, static_cast<s16>(cam), CameraSwapEffects::eInstantChange_0, 0, 0);
 }
+
+s32 CoopSightSlot(FP xpos, FP ypos)
+{
+    if (!gMap_507BA8.field_D4_pPathData)
+    {
+        return -1;
+    }
+    const u32 activeMask = CoopActiveSlotMask();
+    SightCandidate slots[kMaxCoopPlayers] = {};
+    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    {
+        Abe* pHero = Coop().mPlayers.HeroAt(slot);
+        BaseAliveGameObject* pBody = CoopControlled(slot) ? CoopControlled(slot) : pHero;
+        // Anwesend: der Koerper steht (tot oder lebendig) auf dem aktiven Pfad; ein Held im Respawn zaehlt nicht.
+        const bool present = pHero && pBody && !pHero->field_6_flags.Get(BaseGameObject::eDead_Bit3)
+                          && pHero->field_FC_current_motion != eAbeMotions::Motion_61_Respawn_42CD20 && CoopOnActivePath(*pBody);
+        slots[slot].mPresent = present;
+        slots[slot].mAlive = present && (activeMask & (1u << slot)) != 0;
+        slots[slot].mCell = present ? CoopCellOf(*pBody) : CameraCell{kNoCameraCell, kNoCameraCell};
+        slots[slot].mX = present ? FP_GetExponent(pBody->field_A8_xpos) : 0;
+        slots[slot].mY = present ? FP_GetExponent(pBody->field_AC_ypos) : 0;
+    }
+    const CameraCell observerCell = CameraCellOf(FP_GetExponent(xpos), FP_GetExponent(ypos), gMap_507BA8.field_D4_pPathData->field_C_grid_width, gMap_507BA8.field_D4_pPathData->field_E_grid_height);
+    return SelectSightSlot(slots, kMaxCoopPlayers, observerCell, FP_GetExponent(xpos), FP_GetExponent(ypos));
+}
 #endif
 
 Abe* CoopSpawnSecondHero(FP xpos, FP ypos)
@@ -338,6 +364,25 @@ Abe* CoopNearestHeroTo(FP xpos, FP ypos)
 
 Abe* CoopAiTargetHero(FP xpos, FP ypos)
 {
+#if NETPLAY_COOP
+    // COOP: Task 8, im freien Modus zuerst der lebende Abe in der Zelle des Gegners (Netplay/CellCamera.hpp
+    // SelectSightSlot), sonst der naechste; upstream steht der Held immer im Bild des Gegners.
+    if (CoopFreeRoam() && gMap_507BA8.field_D4_pPathData)
+    {
+        const u32 activeMask = CoopActiveSlotMask();
+        SightCandidate heroes[kMaxCoopPlayers] = {};
+        for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+        {
+            const Abe* pHero = Coop().mPlayers.HeroAt(slot);
+            const bool alive = pHero && (activeMask & (1u << slot)) != 0;
+            heroes[slot] = SightCandidate{alive, alive, alive ? CoopCellOf(*pHero) : CameraCell{kNoCameraCell, kNoCameraCell},
+                                          alive ? FP_GetExponent(pHero->field_A8_xpos) : 0, alive ? FP_GetExponent(pHero->field_AC_ypos) : 0};
+        }
+        const CameraCell cell = CameraCellOf(FP_GetExponent(xpos), FP_GetExponent(ypos), gMap_507BA8.field_D4_pPathData->field_C_grid_width, gMap_507BA8.field_D4_pPathData->field_E_grid_height);
+        const s32 slot = SelectSightSlot(heroes, kMaxCoopPlayers, cell, FP_GetExponent(xpos), FP_GetExponent(ypos));
+        return slot >= 0 ? Coop().mPlayers.HeroAt(static_cast<u32>(slot)) : sActiveHero_507678;
+    }
+#endif
     Abe* pNearest = CoopNearestHeroTo(xpos, ypos);
     return pNearest ? pNearest : sActiveHero_507678;
 }

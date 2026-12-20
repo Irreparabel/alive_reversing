@@ -1,4 +1,5 @@
 #include "stdafx_ao.h"
+#include "CoopCamera.hpp" // COOP: Task 8 (docs/KAMERA-ABFRAGEN.md)
 #include "Scrab.hpp"
 #include "Function.hpp"
 #include "Map.hpp"
@@ -980,13 +981,13 @@ Scrab* Scrab::FindScrabToFight_45BE30()
             if (pOther != this
                 && !pOther->BrainIs(&Scrab::Brain_Death_45CB80)
                 && VOnSameYLevel(pOther)
-                && gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+                && CoopInCameraOf(field_A8_xpos, field_AC_ypos, 
                     pOther->field_B2_lvl_number,
                     pOther->field_B0_path_number,
                     pOther->field_A8_xpos,
                     pOther->field_AC_ypos,
                     0)
-                && gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+                && CoopInActiveCamera(
                     field_B2_lvl_number,
                     field_B0_path_number,
                     field_A8_xpos,
@@ -2388,7 +2389,7 @@ s16 Scrab::Brain_Fighting_45C370()
                 xpos = field_A8_xpos + FP_FromInteger(50);
             }
 
-            if (gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+            if (CoopInCameraOf(field_A8_xpos, field_AC_ypos, 
                     field_B2_lvl_number,
                     field_B0_path_number,
                     xpos,
@@ -2682,7 +2683,7 @@ s16 Scrab::Brain_ChasingEnemy_45CC90()
         || (field_13C_spotting_timer <= static_cast<s32>(gnFrameCount_507670)
             && !CanSeeAbe_45C100(field_120_pTarget)
             && field_120_pTarget->field_100_health > FP_FromInteger(0)
-            && gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+            && CoopInActiveCamera(
                 field_B2_lvl_number,
                 field_B0_path_number,
                 field_A8_xpos,
@@ -2735,7 +2736,7 @@ s16 Scrab::Brain_ChasingEnemy_45CC90()
         case 1:
         {
             if ((!CanSeeAbe_45C100(field_120_pTarget)
-                 && gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+                 && CoopInActiveCamera(
                      field_B2_lvl_number,
                      field_B0_path_number,
                      field_A8_xpos,
@@ -2756,7 +2757,7 @@ s16 Scrab::Brain_ChasingEnemy_45CC90()
 
             if (!VIsFacingMe(field_120_pTarget))
             {
-                if (gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+                if (CoopInActiveCamera(
                         field_B2_lvl_number,
                         field_B0_path_number,
                         field_A8_xpos,
@@ -2962,7 +2963,7 @@ s16 Scrab::Brain_ChasingEnemy_45CC90()
 
             if (!VIsFacingMe(field_120_pTarget))
             {
-                if (gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+                if (CoopInActiveCamera(
                         field_B2_lvl_number,
                         field_B0_path_number,
                         field_A8_xpos,
@@ -3043,7 +3044,7 @@ s16 Scrab::Brain_ChasingEnemy_45CC90()
         case 8:
         {
             if (!CanSeeAbe_45C100(field_120_pTarget)
-                && gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+                && CoopInActiveCamera(
                     field_B2_lvl_number,
                     field_B0_path_number,
                     field_A8_xpos,
@@ -3182,7 +3183,7 @@ s16 Scrab::Brain_ChasingEnemy_45CC90()
 
         case 11:
             if (!CanSeeAbe_45C100(field_120_pTarget)
-                && gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+                && CoopInActiveCamera(
                     field_B2_lvl_number,
                     field_B0_path_number,
                     field_A8_xpos,

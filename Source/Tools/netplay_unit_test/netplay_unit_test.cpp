@@ -12,6 +12,7 @@
 #include "Netplay/ActiveCells.hpp"
 #include "Netplay/BotInput.hpp"
 #include "Netplay/CameraCell.hpp"
+#include "Netplay/CellCamera.hpp"
 #include "Netplay/CameraOwner.hpp"
 #include "Netplay/CellLeash.hpp"
 #include "Netplay/ClipRect.hpp"
@@ -2290,4 +2291,57 @@ TEST(ViewSlot, NichtBereitBleibtBeimBisherigenBild) {
 TEST(ViewSlot, SonstSimulationskamera) {
     const CameraCell c = ChooseViewCell(false, CameraCell{3, 1}, false, CameraCell{2, 1}, CameraCell{1, 1});
     EXPECT_TRUE(SameCameraCell(c, CameraCell{1, 1}));
+}
+
+// COOP: Task 8 - "im Bild?" relativ zur Kamera einer Zelle (Map::Rect_Location_Relative_To_Active_Camera_4448C0)
+TEST(CellCamera, MitteDerZelleIstImBild) {
+    // Zelle 1/0 bei Raster 1024x480: Ursprung 1464/240, schmal +-184/120.
+    EXPECT_EQ(CellCameraPos::eCurrent, PointRelativeToCellCamera(CameraCell{1, 0}, 1024, 480, 1464, 240, false));
+}
+TEST(CellCamera, RandWieOriginal) {
+    // x > Ursprung + 184 ist rechts, x == Ursprung + 184 noch im Bild; breit (+234) reicht weiter.
+    EXPECT_EQ(CellCameraPos::eCurrent, PointRelativeToCellCamera(CameraCell{1, 0}, 1024, 480, 1464 + 184, 240, false));
+    EXPECT_EQ(CellCameraPos::eRight, PointRelativeToCellCamera(CameraCell{1, 0}, 1024, 480, 1464 + 185, 240, false));
+    EXPECT_EQ(CellCameraPos::eCurrent, PointRelativeToCellCamera(CameraCell{1, 0}, 1024, 480, 1464 + 230, 240, true));
+    EXPECT_EQ(CellCameraPos::eLeft, PointRelativeToCellCamera(CameraCell{1, 0}, 1024, 480, 1464 - 185, 240, false));
+    EXPECT_EQ(CellCameraPos::eBottom, PointRelativeToCellCamera(CameraCell{1, 0}, 1024, 480, 1464, 240 + 121, false));
+    EXPECT_EQ(CellCameraPos::eTop, PointRelativeToCellCamera(CameraCell{1, 0}, 1024, 480, 1464, 240 - 121, false));
+}
+TEST(CellCamera, NachbarzelleIstNichtImBild) {
+    EXPECT_EQ(CellCameraPos::eRight, PointRelativeToCellCamera(CameraCell{0, 0}, 1024, 480, 1464, 240, false));
+    EXPECT_EQ(CellCameraPos::eLeft, PointRelativeToCellCamera(CameraCell{2, 0}, 1024, 480, 1464, 240, false));
+}
+TEST(CellCamera, RechteckWieOriginal) {
+    // Rechteck ragt von links ins Bild: w >= Ursprung - 184 genuegt.
+    EXPECT_EQ(CellCameraPos::eCurrent, RectRelativeToCellCamera(CameraCell{1, 0}, 1024, 480, 1000, 200, 1464 - 184, 260, false));
+    EXPECT_EQ(CellCameraPos::eLeft, RectRelativeToCellCamera(CameraCell{1, 0}, 1024, 480, 1000, 200, 1464 - 185, 260, false));
+}
+
+// COOP: Task 8 - wen ein Gegner sieht: zuerst wer in seiner Zelle steht, sonst der naechste
+TEST(SightSlot, ZuerstDieEigeneZelle) {
+    const SightCandidate c[2] = {{true, true, CameraCell{1, 0}, 1100, 240}, {true, true, CameraCell{2, 0}, 2500, 240}};
+    // Slot 0 ist naeher (Abstand 300 gegen 1100), steht aber in der Nachbarzelle.
+    EXPECT_EQ(1, SelectSightSlot(c, 2, CameraCell{2, 0}, 1400, 240));
+}
+TEST(SightSlot, SonstDerNaechste) {
+    const SightCandidate c[2] = {{true, true, CameraCell{1, 0}, 1100, 240}, {true, true, CameraCell{3, 0}, 3500, 240}};
+    EXPECT_EQ(0, SelectSightSlot(c, 2, CameraCell{2, 0}, 2100, 240));
+}
+TEST(SightSlot, BeideInDerZelleDerNaechsteGleichstandKleinererSlot) {
+    const SightCandidate c[2] = {{true, true, CameraCell{2, 0}, 2000, 240}, {true, true, CameraCell{2, 0}, 2200, 240}};
+    EXPECT_EQ(1, SelectSightSlot(c, 2, CameraCell{2, 0}, 2150, 240));
+    EXPECT_EQ(0, SelectSightSlot(c, 2, CameraCell{2, 0}, 2100, 240));
+}
+TEST(SightSlot, LebenderInDerZelleVorToten) {
+    const SightCandidate c[2] = {{true, false, CameraCell{2, 0}, 2100, 240}, {true, true, CameraCell{2, 0}, 2600, 240}};
+    EXPECT_EQ(1, SelectSightSlot(c, 2, CameraCell{2, 0}, 2100, 240));
+}
+TEST(SightSlot, ToterInDerZelleVorLebendemWoanders) {
+    // Der Gegner hat Abe 2 in seiner Zelle erschossen; er sieht den Toten, nicht Abe 1 eine Zelle weiter.
+    const SightCandidate c[2] = {{true, true, CameraCell{1, 0}, 1500, 240}, {true, false, CameraCell{2, 0}, 2600, 240}};
+    EXPECT_EQ(1, SelectSightSlot(c, 2, CameraCell{2, 0}, 2100, 240));
+}
+TEST(SightSlot, NiemandDaKeinSlot) {
+    const SightCandidate c[2] = {{false, false, CameraCell{2, 0}, 2100, 240}, {true, false, CameraCell{0, 0}, 100, 240}};
+    EXPECT_EQ(-1, SelectSightSlot(c, 2, CameraCell{2, 0}, 2100, 240));
 }

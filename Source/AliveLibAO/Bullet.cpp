@@ -11,6 +11,10 @@
 #include "Elum.hpp"
 #include "Math.hpp"
 #include "Sparks.hpp"
+#include "CoopCamera.hpp" // COOP: Task 8 (docs/KAMERA-ABFRAGEN.md)
+#if NETPLAY_COOP
+#include "CoopState.hpp"
+#endif
 
 namespace AO {
 
@@ -45,12 +49,31 @@ BaseGameObject* Bullet::VDestructor(s32 flags)
 
 void Bullet::VUpdate()
 {
+#if NETPLAY_COOP
+    // COOP: Task 8, eine Z-Kugel (Slig schiesst in den Hintergrund) zielt ueber sActiveHero_507678 und
+    // sControlledCharacter_50767C; ausserhalb eines Kontexts meinen beide Slot 0. Im freien Modus laeuft sie daher im
+    // Kontext des Slots, den ihr Slig sah (CoopSightSlot an ihrer Position, wie der Slig im Spieltakt).
+    const s32 sightSlot = (CoopFreeRoam() && field_10_type == BulletType::eZBullet_2) ? CoopSightSlot(field_18_xpos, field_1C_ypos) : -1;
+    if (sightSlot >= 0)
+    {
+        BaseAliveGameObject* const pControlledBefore = sControlledCharacter_50767C;
+        Abe* const pHeroBefore = sActiveHero_507678;
+        Abe* const pSightHero = Coop().mPlayers.HeroAt(static_cast<u32>(sightSlot));
+        BaseAliveGameObject* const pSightBody = CoopControlled(static_cast<u32>(sightSlot));
+        sActiveHero_507678 = pSightHero;
+        sControlledCharacter_50767C = pSightBody ? pSightBody : pSightHero;
+        VUpdate_408E30();
+        sControlledCharacter_50767C = pControlledBefore;
+        sActiveHero_507678 = pHeroBefore;
+        return;
+    }
+#endif
     VUpdate_408E30();
 }
 
 void Bullet::VUpdate_408E30()
 {
-    if (!gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+    if (!CoopInActiveCamera(
             field_28_level,
             field_2A_path,
             field_18_xpos,
@@ -290,7 +313,12 @@ BaseAliveGameObject* Bullet::ShootObject_409400(PSX_RECT* pRect)
 
                     || pObjIter->field_4_typeId == Types::eMudokon_75
                     || pObjIter->field_4_typeId == Types::eAbe_43
+#if NETPLAY_COOP
+                    // COOP: Task 8, im freien Modus trifft die Kugel auch den besessenen Slig des anderen Slots.
+                    || (pObjIter->field_4_typeId == Types::eSlig_88 && (sControlledCharacter_50767C == pObjIter || (CoopFreeRoam() && CoopRiderSlot(pObjIter) >= 0))))
+#else
                     || (pObjIter->field_4_typeId == Types::eSlig_88 && sControlledCharacter_50767C == pObjIter))
+#endif
                 {
                     PSX_RECT bRect = {};
                     pObjIter->VGetBoundingRect(&bRect, 1);

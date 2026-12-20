@@ -33,6 +33,7 @@
 #include "SwitchStates.hpp"
 #include <algorithm>
 #include "Psx_common.hpp"
+#include "CoopCamera.hpp" // COOP: Task 8, "im Bild?" = in einer aktiven Zelle (docs/KAMERA-ABFRAGEN.md)
 #if NETPLAY_COOP
 #include "CoopState.hpp" // COOP:
 #endif
@@ -1313,7 +1314,7 @@ void Slig::ShouldStilBeAlive_46C0D0()
         // Check not falling and not in the current screen
         if (field_FC_current_motion != eSligMotions::Motion_7_Falling_46A1A0 && field_FC_current_motion != eSligMotions::Motion_39_OutToFall_46A9E0)
         {
-            if (!gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+            if (!CoopInActiveCamera(
                     field_B2_lvl_number,
                     field_B0_path_number,
                     field_A8_xpos,
@@ -1328,7 +1329,7 @@ void Slig::ShouldStilBeAlive_46C0D0()
                 else
                 {
                     s32 i = 0;
-                    while (!gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+                    while (!CoopInActiveCamera(
                         field_B2_lvl_number,
                         field_B0_path_number,
                         FP_FromInteger(field_1CC_points[i].field_0_x),
@@ -3512,7 +3513,7 @@ void Slig::Motion_33_Sleeping_46A410()
         {
             Slig_SoundEffect_46F310(SligSfx::eSnooze2_5);
 
-            if (gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+            if (CoopInActiveCamera(
                     field_B2_lvl_number,
                     field_B0_path_number,
                     field_A8_xpos,
@@ -3537,7 +3538,7 @@ void Slig::Motion_33_Sleeping_46A410()
     {
         Slig_SoundEffect_46F310(SligSfx::eSnooze1_4);
 
-        if (gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+        if (CoopInActiveCamera(
                 field_B2_lvl_number,
                 field_B0_path_number,
                 field_A8_xpos,
@@ -4149,7 +4150,7 @@ void Slig::Motion_52_Beat_46AA90()
 
 s16 Slig::Brain_SpottedEnemy_465EB0()
 {
-    if (gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+    if (CoopInActiveCamera(
             field_B2_lvl_number,
             field_B0_path_number,
             field_A8_xpos,
@@ -4255,7 +4256,7 @@ s16 Slig::Brain_Paused_466030()
             return Brain_Paused::eSetDead_4;
 
         case Brain_Paused::eSetDead_4:
-            if (!gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+            if (!CoopInActiveCamera(
                     field_B2_lvl_number,
                     field_B0_path_number,
                     field_A8_xpos,
@@ -4299,7 +4300,7 @@ s16 Slig::Brain_Paused_466030()
 s16 Slig::Brain_EnemyDead_466190()
 {
     if (Event_Get_417250(4)
-        && !gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+        && !CoopInActiveCamera(
             field_B2_lvl_number,
             field_B0_path_number,
             field_A8_xpos,
@@ -4365,7 +4366,7 @@ s16 Slig::Brain_Unknown_46B250()
         || !VIsFacingMe_4655B0(sControlledCharacter_50767C)
         || IsInInvisibleZone_418870(sControlledCharacter_50767C)
         || IsWallBetween_46BE60(this, sControlledCharacter_50767C)
-        || !gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+        || !CoopInActiveCamera(
             field_B2_lvl_number,
             field_B0_path_number,
             field_A8_xpos,
@@ -4380,7 +4381,7 @@ s16 Slig::Brain_Unknown_46B250()
             || !VIsFacingMe_4655B0(sControlledCharacter_50767C)
             || IsInInvisibleZone_418870(sControlledCharacter_50767C)
             || IsWallBetween_46BE60(this, sControlledCharacter_50767C)
-            || !gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+            || !CoopInActiveCamera(
                 field_B2_lvl_number,
                 field_B0_path_number,
                 field_A8_xpos,
@@ -4410,7 +4411,7 @@ s16 Slig::Brain_Unknown_46B250()
                              && sControlledCharacter_50767C != gElum_507680)
                          || !VIsFacingMe_4655B0(sControlledCharacter_50767C)
                          || IsInInvisibleZone_418870(sControlledCharacter_50767C)
-                         || !gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+                         || !CoopInActiveCamera(
                              field_B2_lvl_number,
                              field_B0_path_number,
                              field_A8_xpos,
@@ -4482,7 +4483,7 @@ s16 Slig::Brain_Sleeping_46B4E0()
         {
             const auto kScaleGrid = ScaleToGridSize_41FA30(field_BC_sprite_scale);
             const auto wake_up_dist_scaled = kScaleGrid * FP_FromInteger(field_174_tlv.field_52_noise_wake_up_distance);
-            if (VIsObjNearby(wake_up_dist_scaled, pEvent) && field_114_timer <= static_cast<s32>(gnFrameCount_507670) && gMap_507BA8.Is_Point_In_Current_Camera_4449C0(field_B2_lvl_number, field_B0_path_number, field_A8_xpos, field_AC_ypos, 0) && !Event_Get_417250(kEventResetting_6))
+            if (VIsObjNearby(wake_up_dist_scaled, pEvent) && field_114_timer <= static_cast<s32>(gnFrameCount_507670) && CoopInActiveCamera(field_B2_lvl_number, field_B0_path_number, field_A8_xpos, field_AC_ypos, 0) && !Event_Get_417250(kEventResetting_6))
             {
                 WakeUp();
                 return 102;
@@ -4492,14 +4493,14 @@ s16 Slig::Brain_Sleeping_46B4E0()
 
     if (Event_Get_417250(kEventSpeaking_1) || Event_Get_417250(kEvent_Alarm_17) || Event_Get_417250(kEvent_14))
     {
-        if (pEvent != this && field_114_timer <= static_cast<s32>(gnFrameCount_507670) && gMap_507BA8.Is_Point_In_Current_Camera_4449C0(field_B2_lvl_number, field_B0_path_number, field_A8_xpos, field_AC_ypos, 0) && !Event_Get_417250(kEventResetting_6))
+        if (pEvent != this && field_114_timer <= static_cast<s32>(gnFrameCount_507670) && CoopInActiveCamera(field_B2_lvl_number, field_B0_path_number, field_A8_xpos, field_AC_ypos, 0) && !Event_Get_417250(kEventResetting_6))
         {
             WakeUp();
             return 102;
         }
     }
 
-    if (SwitchStates_Get(120) && field_114_timer <= static_cast<s32>(gnFrameCount_507670) && gMap_507BA8.Is_Point_In_Current_Camera_4449C0(field_B2_lvl_number, field_B0_path_number, field_A8_xpos, field_AC_ypos, 0) && !Event_Get_417250(kEventResetting_6))
+    if (SwitchStates_Get(120) && field_114_timer <= static_cast<s32>(gnFrameCount_507670) && CoopInActiveCamera(field_B2_lvl_number, field_B0_path_number, field_A8_xpos, field_AC_ypos, 0) && !Event_Get_417250(kEventResetting_6))
     {
         LOG_WARNING("if this is a custom level consider changing all switch id's with the value 120"
                     " to something else. sleeping sligs will always wake up if this switch id is set.");
@@ -4699,7 +4700,7 @@ s16 Slig::Brain_Death_46C3A0()
 
     if (sControlledCharacter_50767C != this)
     {
-        if (!gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+        if (!CoopInActiveCamera(
                 field_B2_lvl_number,
                 field_B0_path_number,
                 field_A8_xpos,
@@ -4806,7 +4807,7 @@ s16 Slig::Brain_ReturnControlToAbeAndDie_46C760()
 s16 Slig::Brain_PanicTurning_46C7C0()
 {
     if (Event_Get_417250(kEventDeathReset_4)
-        && !gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+        && !CoopInActiveCamera(
             field_B2_lvl_number,
             field_B0_path_number,
             field_A8_xpos,
@@ -4892,13 +4893,13 @@ s16 Slig::Brain_PanicRunning_46CA20()
             && VIsFacingMe(sControlledCharacter_50767C)
             && !IsInInvisibleZone_418870(sControlledCharacter_50767C)
             && !IsWallBetween_46BE60(this, sControlledCharacter_50767C)
-            && gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+            && CoopInActiveCamera(
                 field_B2_lvl_number,
                 field_B0_path_number,
                 field_A8_xpos,
                 field_AC_ypos,
                 0)
-            && gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+            && CoopInActiveCamera(
                 field_B2_lvl_number,
                 field_B0_path_number,
                 field_A8_xpos,
@@ -4966,7 +4967,7 @@ s16 Slig::Brain_PanicYelling_46CC50()
 
 s16 Slig::Brain_Chasing_46CD60()
 {
-    if (gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+    if (CoopInActiveCamera(
             field_B2_lvl_number,
             field_B0_path_number,
             field_A8_xpos,
@@ -4995,7 +4996,7 @@ s16 Slig::Brain_Chasing_46CD60()
     if (field_B0_path_number != gMap_507BA8.field_2_current_path
         || field_B2_lvl_number != gMap_507BA8.field_0_current_level
         || (Event_Get_417250(kEventDeathReset_4)
-            && !gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+            && !CoopInActiveCamera(
                 field_B2_lvl_number,
                 field_B0_path_number,
                 field_A8_xpos,
@@ -5004,7 +5005,7 @@ s16 Slig::Brain_Chasing_46CD60()
     {
         field_6_flags.Set(BaseGameObject::eDead_Bit3);
     }
-    else if (gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+    else if (CoopInActiveCamera(
                  field_B2_lvl_number,
                  field_B0_path_number,
                  field_A8_xpos,
@@ -5041,7 +5042,7 @@ s16 Slig::Brain_StartChasing_46CF90()
 {
     if (field_114_timer > static_cast<s32>(gnFrameCount_507670))
     {
-        if (gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+        if (CoopInActiveCamera(
                 field_B2_lvl_number,
                 field_B0_path_number,
                 field_A8_xpos,
@@ -5089,7 +5090,7 @@ s16 Slig::Brain_Idle_46D6E0()
             || sControlledCharacter_50767C->field_4_typeId != Types::eSlig_88)
         && !IsAbeEnteringDoor_46BEE0(sControlledCharacter_50767C)
         && !Event_Get_417250(kEventResetting_6)
-        && gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+        && CoopInActiveCamera(
             field_B2_lvl_number,
             field_B0_path_number,
             field_A8_xpos,
@@ -5111,7 +5112,7 @@ s16 Slig::Brain_Idle_46D6E0()
         pEvent = static_cast<BaseAliveGameObject*>(Event_Get_417250(kEventSpeaking_1));
     }
 
-    if (!pEvent || pEvent->field_BC_sprite_scale != field_BC_sprite_scale || pEvent == this || !gMap_507BA8.Is_Point_In_Current_Camera_4449C0(field_B2_lvl_number, field_B0_path_number, field_A8_xpos, field_AC_ypos, 0) || Event_Get_417250(kEventResetting_6))
+    if (!pEvent || pEvent->field_BC_sprite_scale != field_BC_sprite_scale || pEvent == this || !CoopInActiveCamera(field_B2_lvl_number, field_B0_path_number, field_A8_xpos, field_AC_ypos, 0) || Event_Get_417250(kEventResetting_6))
     {
         if (sControlledCharacter_50767C->field_BC_sprite_scale > field_BC_sprite_scale
 #if NETPLAY_COOP
@@ -5122,7 +5123,7 @@ s16 Slig::Brain_Idle_46D6E0()
 #endif
                 || sControlledCharacter_50767C == gElum_507680))
         {
-            if (VIsFacingMe_4655B0(sControlledCharacter_50767C) && !IsInInvisibleZone_418870(sControlledCharacter_50767C) && gMap_507BA8.Is_Point_In_Current_Camera_4449C0(field_B2_lvl_number, field_B0_path_number, field_A8_xpos, field_AC_ypos, 0) && !IsInZCover_46BDA0(static_cast<Slig*>(sControlledCharacter_50767C)) && !IsInZCover_46BDA0(this) && !Event_Get_417250(kEventResetting_6))
+            if (VIsFacingMe_4655B0(sControlledCharacter_50767C) && !IsInInvisibleZone_418870(sControlledCharacter_50767C) && CoopInActiveCamera(field_B2_lvl_number, field_B0_path_number, field_A8_xpos, field_AC_ypos, 0) && !IsInZCover_46BDA0(static_cast<Slig*>(sControlledCharacter_50767C)) && !IsInZCover_46BDA0(this) && !Event_Get_417250(kEventResetting_6))
             {
                 ToZShoot_46F200();
                 return 104;
@@ -5213,7 +5214,7 @@ s16 Slig::Brain_Idle_46D6E0()
 s16 Slig::Brain_Turning_46DC70()
 {
     if (Event_Get_417250(kEventDeathReset_4)
-        && !gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+        && !CoopInActiveCamera(
             field_B2_lvl_number,
             field_B0_path_number,
             field_A8_xpos,
@@ -5306,7 +5307,7 @@ s16 Slig::Brain_Walking_46DE90()
         return 108;
     }
 
-    if (VOnSameYLevel(sControlledCharacter_50767C) && VIsFacingMe(sControlledCharacter_50767C) && !IsInInvisibleZone_418870(sControlledCharacter_50767C) && !IsWallBetween_46BE60(this, sControlledCharacter_50767C) && gMap_507BA8.Is_Point_In_Current_Camera_4449C0(field_B2_lvl_number, field_B0_path_number, field_A8_xpos, field_AC_ypos, 0))
+    if (VOnSameYLevel(sControlledCharacter_50767C) && VIsFacingMe(sControlledCharacter_50767C) && !IsInInvisibleZone_418870(sControlledCharacter_50767C) && !IsWallBetween_46BE60(this, sControlledCharacter_50767C) && CoopInActiveCamera(field_B2_lvl_number, field_B0_path_number, field_A8_xpos, field_AC_ypos, 0))
     {
         if (!field_20E_spotted_possessed_slig
             || sControlledCharacter_50767C->field_4_typeId != Types::eSlig_88)
@@ -5319,7 +5320,7 @@ s16 Slig::Brain_Walking_46DE90()
         }
     }
 
-    if (VOnSameYLevel(sControlledCharacter_50767C) && VIsFacingMe(sControlledCharacter_50767C) && !IsWallBetween_46BE60(this, sControlledCharacter_50767C) && Event_Get_417250(kEventAbeOhm_8) && gMap_507BA8.Is_Point_In_Current_Camera_4449C0(field_B2_lvl_number, field_B0_path_number, field_A8_xpos, field_AC_ypos, 0) && !Event_Get_417250(kEventResetting_6))
+    if (VOnSameYLevel(sControlledCharacter_50767C) && VIsFacingMe(sControlledCharacter_50767C) && !IsWallBetween_46BE60(this, sControlledCharacter_50767C) && Event_Get_417250(kEventAbeOhm_8) && CoopInActiveCamera(field_B2_lvl_number, field_B0_path_number, field_A8_xpos, field_AC_ypos, 0) && !Event_Get_417250(kEventResetting_6))
     {
         ToShoot_46F1D0();
         return 108;
@@ -5339,7 +5340,7 @@ s16 Slig::Brain_Walking_46DE90()
     {
         pEvent = static_cast<BaseAliveGameObject*>(Event_Get_417250(kEventSpeaking_1));
     }
-    if (pEvent && pEvent->field_BC_sprite_scale == field_BC_sprite_scale && pEvent != this && gMap_507BA8.Is_Point_In_Current_Camera_4449C0(field_B2_lvl_number, field_B0_path_number, field_A8_xpos, field_AC_ypos, 0) && !Event_Get_417250(kEventResetting_6))
+    if (pEvent && pEvent->field_BC_sprite_scale == field_BC_sprite_scale && pEvent != this && CoopInActiveCamera(field_B2_lvl_number, field_B0_path_number, field_A8_xpos, field_AC_ypos, 0) && !Event_Get_417250(kEventResetting_6))
     {
         if (VIsFacingMe(sControlledCharacter_50767C))
         {
@@ -5380,7 +5381,7 @@ s16 Slig::Brain_Walking_46DE90()
                  && sControlledCharacter_50767C != gElum_507680)
              || !VIsFacingMe(sControlledCharacter_50767C)
              || IsInInvisibleZone_418870(sControlledCharacter_50767C)
-             || !gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+             || !CoopInActiveCamera(
                  field_B2_lvl_number,
                  field_B0_path_number,
                  field_A8_xpos,
@@ -5494,7 +5495,7 @@ s16 Slig::Brain_GetAlerted_46E800()
         || !VIsFacingMe(sControlledCharacter_50767C)
         || IsInInvisibleZone_418870(sControlledCharacter_50767C)
         || IsWallBetween_46BE60(this, sControlledCharacter_50767C)
-        || !gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+        || !CoopInActiveCamera(
             field_B2_lvl_number,
             field_B0_path_number,
             field_A8_xpos,
@@ -5515,7 +5516,7 @@ s16 Slig::Brain_GetAlerted_46E800()
             if (pEvent && (pEvent == sControlledCharacter_50767C || pEvent->field_4_typeId == Types::eMudokon_75)
                 && VOnSameYLevel(pEvent)
                 && VIsFacingMe(pEvent)
-                && gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+                && CoopInActiveCamera(
                     field_B2_lvl_number,
                     field_B0_path_number,
                     field_A8_xpos,
@@ -5529,7 +5530,7 @@ s16 Slig::Brain_GetAlerted_46E800()
             {
                 if (pEvent && (pEvent == sControlledCharacter_50767C || pEvent->field_4_typeId != Types::eSlig_88)
                     && !VIsFacingMe(pEvent)
-                    && gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+                    && CoopInActiveCamera(
                         field_B2_lvl_number,
                         field_B0_path_number,
                         field_A8_xpos,
@@ -5695,7 +5696,7 @@ s16 Slig::Brain_ChaseAndDisappear_46EEE0()
     else
     {
         if (field_10E_brain_sub_state == Brain_ChaseAndDisappear::eReachedDestination_2
-            && gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+            && CoopInActiveCamera(
                 field_B2_lvl_number,
                 field_B0_path_number,
                 field_A8_xpos,
@@ -5743,13 +5744,13 @@ s16 Slig::Brain_Shooting_46EFD0()
             || !VIsFacingMe(sControlledCharacter_50767C)
             || IsInInvisibleZone_418870(sControlledCharacter_50767C)
             || IsWallBetween_46BE60(this, sControlledCharacter_50767C)
-            || !gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+            || !CoopInActiveCamera(
                 field_B2_lvl_number,
                 field_B0_path_number,
                 field_A8_xpos,
                 field_AC_ypos,
                 0)
-            || !gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+            || !CoopInActiveCamera(
                 field_B2_lvl_number,
                 field_B0_path_number,
                 field_A8_xpos,
@@ -5767,7 +5768,7 @@ s16 Slig::Brain_Shooting_46EFD0()
             return 111;
         }
 
-        if (!gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+        if (!CoopInActiveCamera(
                 field_B2_lvl_number,
                 field_B0_path_number,
                 field_A8_xpos,

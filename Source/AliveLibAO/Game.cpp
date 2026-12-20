@@ -527,6 +527,31 @@ EXPORT void CC Game_Loop_437630()
                                 ScopedSlotValue<BaseAliveGameObject*> coopControlled(sControlledCharacter_50767C, CoopControlled(static_cast<u32>(possessorSlot)));
                                 pObjIter->VUpdate();
                             }
+                            else if ((pObjIter->field_4_typeId == Types::eSlig_88 || pObjIter->field_4_typeId == Types::eSlog_89) && CoopFreeRoam())
+                            {
+                                // COOP: Task 8, Slig- und Slog-Sehen im freien Modus. Der Slig fragt an rund 90 Stellen
+                                // sControlledCharacter_50767C (wen sehe ich?) und sActiveHero_507678 (lebt er noch?), der Slog
+                                // waehlt so sein Ziel; ausserhalb eines Kontexts meinen beide Slot 0, also saehe ein Slig in der
+                                // Zelle von Abe 2 nur Abe 1. Beide laufen daher im Kontext des Slots, den sie sehen
+                                // (CoopSightSlot: wer in ihrer Zelle steht). Ohne Rueckschreiben: ein nicht besessener Slig und
+                                // ein Slog setzen keinen der beiden Werte.
+                                const BaseAliveGameObject* pSlig = static_cast<BaseAliveGameObject*>(pObjIter);
+                                const s32 sightSlot = CoopSightSlot(pSlig->field_A8_xpos, pSlig->field_AC_ypos);
+                                if (sightSlot >= 0)
+                                {
+                                    BaseAliveGameObject* const pControlledBefore = sControlledCharacter_50767C;
+                                    Abe* const pSightHero = Coop().mPlayers.HeroAt(static_cast<u32>(sightSlot));
+                                    BaseAliveGameObject* const pSightBody = CoopControlled(static_cast<u32>(sightSlot));
+                                    ScopedPlayerContext<Abe*, u16> coopContext(sActiveHero_507678, sCurrentControllerIndex_5076B8, pSightHero, sCurrentControllerIndex_5076B8);
+                                    sControlledCharacter_50767C = pSightBody ? pSightBody : pSightHero;
+                                    pObjIter->VUpdate();
+                                    sControlledCharacter_50767C = pControlledBefore;
+                                }
+                                else
+                                {
+                                    pObjIter->VUpdate();
+                                }
+                            }
                             else
                             {
                                 pObjIter->VUpdate();

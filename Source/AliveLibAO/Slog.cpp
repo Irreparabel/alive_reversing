@@ -1,4 +1,5 @@
 #include "stdafx_ao.h"
+#include "CoopCamera.hpp" // COOP: Task 8 (docs/KAMERA-ABFRAGEN.md)
 #include "Function.hpp"
 #include "Slog.hpp"
 #include "Abe.hpp"
@@ -25,6 +26,9 @@
 #include "Particle.hpp"
 #include "GameSpeak.hpp"
 #include "Grid.hpp"
+#if NETPLAY_COOP
+#include "CoopState.hpp" // COOP: Task 8, Zielwahl im freien Modus
+#endif
 
 void Slog_ForceLink()
 { }
@@ -175,9 +179,26 @@ Slog* Slog::ctor_473050(FP xpos, FP ypos, FP scale)
 
     field_116_brain_sub_state = 0;
 
+#if NETPLAY_COOP
+    // COOP: Task 8, im freien Modus zielt ein neuer Slog auf den Slot, den er sieht (wer in seiner Zelle steht), nicht
+    // fest auf Slot 0. Der Bau laeuft ausserhalb jedes Kontexts (Factory, SlogSpawner).
+    {
+        BaseAliveGameObject* pCoopTarget = sControlledCharacter_50767C;
+        const s32 sightSlot = CoopFreeRoam() ? CoopSightSlot(xpos, ypos) : -1;
+        if (sightSlot >= 0)
+        {
+            BaseAliveGameObject* const pBody = CoopControlled(static_cast<u32>(sightSlot));
+            pCoopTarget = pBody ? pBody : Coop().mPlayers.HeroAt(static_cast<u32>(sightSlot));
+        }
+        field_10C_pTarget = pCoopTarget;
+        field_176 = 0;
+        pCoopTarget->field_C_refCount++;
+    }
+#else
     field_10C_pTarget = sControlledCharacter_50767C;
     field_176 = 0;
     sControlledCharacter_50767C->field_C_refCount++;
+#endif
     field_17E_asleep = Choice_short::eNo_0;
     field_158_wake_up_anger = 0;
 
@@ -1590,7 +1611,7 @@ void Slog::Motion_16_Sleeping_4752E0()
         if (!((gnFrameCount_507670 - 20) % 60))
         {
             Sfx_475BD0(11);
-            if (gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+            if (CoopInActiveCamera(
                     field_B2_lvl_number,
                     field_B0_path_number,
                     field_A8_xpos,
@@ -1604,7 +1625,7 @@ void Slog::Motion_16_Sleeping_4752E0()
     else
     {
         Sfx_475BD0(10);
-        if (gMap_507BA8.Is_Point_In_Current_Camera_4449C0(
+        if (CoopInActiveCamera(
                 field_B2_lvl_number,
                 field_B0_path_number,
                 field_A8_xpos,

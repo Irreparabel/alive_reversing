@@ -98,6 +98,10 @@ s32 CoopCameraNumberAt(CameraCell cell);
 // die Zelle des ersten aktiven Slots mit Kamera. Nur im Coop-Build.
 void CoopCameraFallback();
 
+// COOP: Task 8, Slig-Sehen im freien Modus: Slot, den ein Gegner bei (xpos, ypos) sieht (Netplay/CellCamera.hpp
+// SelectSightSlot ueber die gesteuerten Koerper), -1 wenn keiner passt. Nur im Coop-Build.
+s32 CoopSightSlot(FP xpos, FP ypos);
+
 // COOP: Bit s ist gesetzt, wenn Slot s belegt ist UND sein Held nicht eDead_Bit3 ist.
 // Einzige Stelle, die entscheidet, ob ein Slot "aktiv" ist; 0, wenn niemand lebt.
 u32 CoopActiveSlotMask();
