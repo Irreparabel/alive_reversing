@@ -296,6 +296,34 @@ CoopViewRenderScope::~CoopViewRenderScope()
     }
 }
 
+namespace
+{
+// Blende je Held-Slot (nur Anzeige). Bleibt gueltig, bis das Objekt zerstoert wird, auch nach dem Respawn.
+const BaseGameObject* sHeroFade[kMaxCoopPlayers] = {};
+} // namespace
+
+void CoopViewTagHeroFade(const Abe& hero, const BaseGameObject* pFade)
+{
+    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    {
+        if (Coop().mPlayers.HeroAt(slot) == &hero)
+        {
+            sHeroFade[slot] = pFade;
+        }
+    }
+}
+
+void CoopViewUntagFade(const BaseGameObject* pFade)
+{
+    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    {
+        if (sHeroFade[slot] == pFade)
+        {
+            sHeroFade[slot] = nullptr;
+        }
+    }
+}
+
 bool CoopViewHidesPartnerFade(const BaseGameObject* pFade)
 {
     if (!CoopFreeRoam() || !pFade)
@@ -305,8 +333,7 @@ bool CoopViewHidesPartnerFade(const BaseGameObject* pFade)
     const u32 local = CoopNetplayLocalSlot();
     for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
     {
-        const Abe* pHero = Coop().mPlayers.HeroAt(slot);
-        if (slot != local && pHero && static_cast<const BaseGameObject*>(pHero->field_158_pDeathFadeout) == pFade)
+        if (slot != local && sHeroFade[slot] == pFade)
         {
             return true;
         }

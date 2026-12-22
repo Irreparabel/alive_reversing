@@ -66,6 +66,7 @@
 #if NETPLAY_COOP
 #include "CoopState.hpp" // COOP:
 #include "CoopTravel.hpp" // COOP: Task 11
+#include "CoopView.hpp" // COOP: Todesblende des Helden
 #endif
 
 namespace AO {
@@ -7252,6 +7253,9 @@ void Abe::Motion_60_Dead_42C4C0()
             }
 
             field_158_pDeathFadeout->field_C_refCount++;
+#if NETPLAY_COOP
+            CoopViewTagHeroFade(*this, field_158_pDeathFadeout); // COOP: Blende gehoert diesem Helden
+#endif
             if (field_164_pCircularFade)
             {
                 field_164_pCircularFade->field_6_flags.Set(Options::eDead_Bit3);
@@ -8809,6 +8813,9 @@ void Abe::Motion_88_HandstoneBegin_430590()
                             pDeathFadeOut->ctor_419DB0(Layer::eLayer_FadeFlash_40, 0, 0, 8, TPageAbr::eBlend_2);
                         }
                         field_158_pDeathFadeout = pDeathFadeOut;
+#if NETPLAY_COOP
+                        CoopViewTagHeroFade(*this, field_158_pDeathFadeout); // COOP: Blende gehoert diesem Helden
+#endif
                         field_190_level = gMap_507BA8.field_0_current_level;
                         field_192_path = gMap_507BA8.field_2_current_path;
                         field_194_camera = gMap_507BA8.field_4_current_camera;
@@ -8945,6 +8952,9 @@ void Abe::Motion_88_HandstoneBegin_430590()
                         pDeathFadeOutMem->ctor_419DB0(Layer::eLayer_FadeFlash_40, 0, 0, 8, TPageAbr::eBlend_2);
                     }
                     field_158_pDeathFadeout = pDeathFadeOutMem;
+#if NETPLAY_COOP
+                    CoopViewTagHeroFade(*this, field_158_pDeathFadeout); // COOP: Blende gehoert diesem Helden
+#endif
                     gMap_507BA8.SetActiveCam_444660(camera.level, camera.path, camera.camera, CameraSwapEffects::eInstantChange_0, 0, 0);
 #if NETPLAY_COOP
                     CoopNoteHandstoneCamRequest(*this); // COOP: Abschluss-Review B-I1
