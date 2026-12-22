@@ -1,3 +1,20 @@
+﻿# R.E.L.I.V.E. Coop (online co-op fork, work in progress)
+
+This fork adds **online two-player co-op for Oddworld: Abe's Oddysee (AO)** on top of R.E.L.I.V.E. (lockstep netplay, host + guest).
+Each player can walk in their own screen of the same path; going to another path or level is a joint decision with a Yes/No prompt
+(keyboard **J** / **N**, gamepad **L3** / **R3**). Use `-coop_leash` on both sides for the old shared-screen mode.
+
+**Status: early test build, not released.** Expect bugs. Please report them as issues (include `logs/myeasylog.log` of both players).
+
+- You need your own copy of the original game data; none is included here.
+- Build instructions: [docs/BUILD.md](docs/BUILD.md). Coop must be built with `NETPLAY_COOP=ON`.
+- Hosting/joining: `relive.exe -host=7777` (prints a session code), the other player runs `relive.exe -join=<host-ip>:7777 -code=<CODE>`.
+  `Scripts/CoopLauncher.cmd` is a small Windows window for this (copy it next to `relive.exe`). The host needs UDP port forwarding or a VPN such as Tailscale/ZeroTier.
+- Test checklist for the community: [docs/COOP-LOCAL.md](docs/COOP-LOCAL.md). Determinism notes: [docs/DETERMINISM.md](docs/DETERMINISM.md).
+
+The original R.E.L.I.V.E. README follows.
+
+---
 # R.E.L.I.V.E.
 An Open-Source Engine Replacement for Oddworld: Abe's Oddysee and Oddworld: Abe's Exoddus.
 

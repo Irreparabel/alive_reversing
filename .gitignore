@@ -25,3 +25,5 @@ SDL3.zip
 !docs/BUILD.md
 
 *.rec
+
+Scripts/CoopLauncher.settings.json
