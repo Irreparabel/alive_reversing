@@ -4,6 +4,10 @@ This fork adds **online two-player co-op for Oddworld: Abe's Oddysee (AO)** on t
 Each player can walk in their own screen of the same path; going to another path or level is a joint decision with a Yes/No prompt
 (keyboard **J** / **N**, gamepad **L3** / **R3**). Use `-coop_leash` on both sides for the old shared-screen mode.
 
+![Two players, two different screens of the same path](docs/media/abecoop.gif)
+
+*Left and right: the two players' own windows. Each Abe is in a different screen of the same path.*
+
 **Status: early test build, not released.** Expect bugs. Please report them as issues (include `logs/myeasylog.log` of both players).
 
 - You need your own copy of the original game data; none is included here.
