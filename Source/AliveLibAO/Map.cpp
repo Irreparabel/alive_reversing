@@ -51,6 +51,8 @@ struct CoopDeferredCam final
     CameraSwapEffects mEffect = CameraSwapEffects::eInstantChange_0;
     s16 mFmv = 0;
     s16 mForce = 0;
+    LevelIds mFromLevel = LevelIds::eNone; // Abschluss-Review N1: Stand beim Zurueckstellen
+    s16 mFromPath = 0;
 };
 CoopDeferredCam sCoopDeferredCam;
 } // namespace
@@ -449,6 +451,11 @@ void CoopReplayDeferredCam()
     }
     const CoopDeferredCam d = sCoopDeferredCam;
     sCoopDeferredCam = CoopDeferredCam{};
+    if (!CoopFreeRoam() || d.mFromLevel != gMap_507BA8.field_0_current_level || d.mFromPath != gMap_507BA8.field_2_current_path)
+    {
+        LOG_INFO("COOPDIAG SetActiveCam verworfen (Pfad/Level hat gewechselt) frame " << gnFrameCount_507670);
+        return;
+    }
     LOG_INFO("COOPDIAG SetActiveCam nachgeholt level " << static_cast<s32>(d.mLevel) << " path " << d.mPath << " cam " << d.mCam << " frame " << gnFrameCount_507670);
     gMap_507BA8.SetActiveCam_444660(d.mLevel, d.mPath, d.mCam, d.mEffect, d.mFmv, d.mForce);
 }
@@ -469,7 +476,7 @@ s16 Map::SetActiveCam_444660(LevelIds level, s16 path, s16 cam, CameraSwapEffect
     // Anforderung wird zurueckgestellt und am Anfang des naechsten Frames gestellt (CoopReplayDeferredCam).
     if (CoopFreeRoam() && field_6_state != CamChangeStates::eInactive_0)
     {
-        sCoopDeferredCam = CoopDeferredCam{true, level, path, cam, screenChangeEffect, fmvBaseId, forceChange};
+        sCoopDeferredCam = CoopDeferredCam{true, level, path, cam, screenChangeEffect, fmvBaseId, forceChange, field_0_current_level, field_2_current_path};
         LOG_INFO("COOPDIAG SetActiveCam zurueckgestellt level " << static_cast<s32>(level) << " path " << path << " cam " << cam
                  << " frame " << gnFrameCount_507670);
         return 0;

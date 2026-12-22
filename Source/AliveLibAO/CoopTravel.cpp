@@ -596,6 +596,21 @@ void CoopStepTravelPrompts()
         sTravel.mPendingKind = TravelExitKind::eNone;
     }
     // Die Kamera kehrt nicht in den Pfad des Ankers zurueck: nicht ewig unsichtbar warten.
+    // Abschluss-Review N2: Solange jemand den Handstein liest (Motion_88/89), wartet der Partner beliebig lange.
+    bool handstoneReading = false;
+    for (u32 s = 0; s < kTravelSlots; s++)
+    {
+        Abe* pReader = Coop().mPlayers.HeroAt(s);
+        if (pReader && (pReader->field_FC_current_motion == eAbeMotions::Motion_88_HandstoneBegin_430590
+                        || pReader->field_FC_current_motion == eAbeMotions::Motion_89_HandstoneEnd_430E80))
+        {
+            handstoneReading = true;
+        }
+    }
+    if (handstoneReading && sTravel.mHomeValid)
+    {
+        sTravel.mHomeFrame = gnFrameCount_507670;
+    }
     if (sTravel.mHomeValid && sTravel.mPendingSlot < 0 && gnFrameCount_507670 - sTravel.mHomeFrame > kPendingTimeoutFrames)
     {
         sTravel.mHomeValid = false;

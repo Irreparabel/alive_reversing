@@ -443,7 +443,12 @@ BaseGameObject* Slig::dtor_465320()
 #endif
         MusicController::PlayMusic_443810(MusicController::MusicTypes::eType0, this, 0, 0);
 
-        if (gMap_507BA8.field_A_level != LevelIds::eMenu_0 && gMap_507BA8.field_A_level != LevelIds::eNone)
+        if (gMap_507BA8.field_A_level != LevelIds::eMenu_0 && gMap_507BA8.field_A_level != LevelIds::eNone
+#if NETPLAY_COOP
+            // Abschluss-Review N1: laeuft schon ein Kartenwechsel, darf die Rueckkehr dessen Ziel nicht stoeren
+            && !(CoopFreeRoam() && gMap_507BA8.field_6_state != Map::CamChangeStates::eInactive_0)
+#endif
+            )
             gMap_507BA8.SetActiveCam_444660(
                 field_14E_level,
                 field_150_path,
