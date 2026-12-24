@@ -13,7 +13,8 @@
 namespace Netplay {
 
 constexpr u32 kMagic = 0x43454241; // "ABEC"
-constexpr u16 kProtocolVersion = 4; // 2: Sitzungscode (Challenge/Auth), Sitzungsnummer in Checksum/Desync; 3: freeRoam in StartSession;
+constexpr u16 kProtocolVersion = 5; // 5: Spielstand laden (SaveChunk, loadSave in StartSession)
+// // 2: Sitzungscode (Challenge/Auth), Sitzungsnummer in Checksum/Desync; 3: freeRoam in StartSession;
                                     // 4: frei ist Standard, ein Host ohne Schalter schickt freeRoam=1 (-coop_leash: 0)
 
 enum class MsgType : u8
@@ -27,7 +28,8 @@ enum class MsgType : u8
     Desync,
     Bye,
     Challenge, // Host -> Gast nach passendem Hello
-    Auth       // Gast -> Host: HMAC-SHA256(Sitzungscode, Nonce)
+    Auth,      // Gast -> Host: HMAC-SHA256(Sitzungscode, Nonce)
+    SaveChunk  // Host -> Gast vor StartSession: ein Stueck des zu ladenden Spielstands
 };
 
 enum class RejectReason : u8
@@ -69,6 +71,7 @@ struct StartSession
     u16 level, path, camera;
     s16 xpos, ypos;
     u8 freeRoam; // 1 frei (Standard), 0 bei -coop_leash: der Host entscheidet fuer beide
+    u8 loadSave; // 1: statt "Neues Spiel" den zuvor geschickten Spielstand laden
 };
 
 struct InputMsg
@@ -109,8 +112,16 @@ struct AuthMsg
     std::array<u8, kMacSize> mac; // HMAC-SHA256(Sitzungscode, nonce); der Code selbst geht nie ueber die Leitung
 };
 
+constexpr size_t kSaveChunkSize = 192; // passt mit Kopf in ein Paket (NetSession: 256 Bytes)
+
+struct SaveChunk
+{
+    u16 index; // ab 0, lueckenlos
+    std::array<u8, kSaveChunkSize> data;
+};
+
 // Reihenfolge wie MsgType.
-using Message = std::variant<Hello, Welcome, Reject, StartSession, InputMsg, ChecksumMsg, DesyncMsg, Bye, Challenge, AuthMsg>;
+using Message = std::variant<Hello, Welcome, Reject, StartSession, InputMsg, ChecksumMsg, DesyncMsg, Bye, Challenge, AuthMsg, SaveChunk>;
 
 namespace Detail {
 
@@ -214,6 +225,7 @@ inline std::vector<u8> Encode(const Message& m)
                 w.Put(msg.xpos);
                 w.Put(msg.ypos);
                 w.Put(msg.freeRoam);
+                w.Put(msg.loadSave);
             }
             else if constexpr (std::is_same_v<T, InputMsg>)
             {
@@ -242,6 +254,14 @@ inline std::vector<u8> Encode(const Message& m)
             else if constexpr (std::is_same_v<T, AuthMsg>)
             {
                 for (const u8 value : msg.mac)
+                {
+                    w.Put(value);
+                }
+            }
+            else if constexpr (std::is_same_v<T, SaveChunk>)
+            {
+                w.Put(msg.index);
+                for (const u8 value : msg.data)
                 {
                     w.Put(value);
                 }
@@ -309,6 +329,7 @@ inline bool Decode(const u8* data, size_t len, Message& out)
             r.Get(msg.xpos);
             r.Get(msg.ypos);
             r.Get(msg.freeRoam);
+            r.Get(msg.loadSave);
             result = msg;
             break;
         }
@@ -359,6 +380,17 @@ inline bool Decode(const u8* data, size_t len, Message& out)
         {
             AuthMsg msg{};
             for (u8& value : msg.mac)
+            {
+                r.Get(value);
+            }
+            result = msg;
+            break;
+        }
+        case MsgType::SaveChunk:
+        {
+            SaveChunk msg{};
+            r.Get(msg.index);
+            for (u8& value : msg.data)
             {
                 r.Get(value);
             }

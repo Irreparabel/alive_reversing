@@ -22,6 +22,7 @@
 #include "Netplay/ElumSurvival.hpp"
 #include "Netplay/EventSlots.hpp"
 #include "Netplay/ExclusiveLock.hpp"
+#include "Netplay/SaveTransfer.hpp"
 #include "Netplay/FirstMatchingHero.hpp"
 #include "Netplay/Handshake.hpp"
 #include "Netplay/HeroAlive.hpp"
@@ -897,13 +898,13 @@ TEST(Protocol, HelloRundreise) {
 
 static Netplay::StartSession BeispielStartSession()
 {
-    return {3, 30, 0x01020304u, {1, 37, 8, 0, 4}, 1, 0x0102, 2, 3, -5, -32768, 1};
+    return {3, 30, 0x01020304u, {1, 37, 8, 0, 4}, 1, 0x0102, 2, 3, -5, -32768, 1, 1};
 }
 
 TEST(Protocol, StartSessionRundreiseMitNegativenKoordinaten) {
     const Netplay::StartSession a = BeispielStartSession();
     const auto bytes = Netplay::Encode(a);
-    EXPECT_EQ(1u + 1u + 2u + 4u + 5u + 1u + 3u * 2u + 2u * 2u + 1u, bytes.size());
+    EXPECT_EQ(1u + 1u + 2u + 4u + 5u + 1u + 3u * 2u + 2u * 2u + 1u + 1u, bytes.size());
     Netplay::Message m;
     ASSERT_TRUE(Netplay::Decode(bytes.data(), bytes.size(), m));
     const auto& b = std::get<Netplay::StartSession>(m);
@@ -918,6 +919,7 @@ TEST(Protocol, StartSessionRundreiseMitNegativenKoordinaten) {
     EXPECT_EQ(-5, b.xpos);
     EXPECT_EQ(-32768, b.ypos);
     EXPECT_EQ(1, b.freeRoam); // -coop_free des Hosts gilt fuer beide
+    EXPECT_EQ(1, b.loadSave);
 }
 
 TEST(Protocol, InputRundreiseVolleBreite) {
@@ -958,8 +960,8 @@ TEST(Protocol, UebrigeNachrichtenRundreise) {
     EXPECT_EQ(2, std::get<Netplay::Bye>(m).reason);
 }
 
-TEST(Protocol, ProtokollVersionVierFreiIstStandard) {
-    EXPECT_EQ(4, Netplay::kProtocolVersion);
+TEST(Protocol, ProtokollVersionFuenfMitSpielstand) {
+    EXPECT_EQ(5, Netplay::kProtocolVersion);
 }
 
 TEST(Protocol, ChallengeUndAuthRundreise) {
@@ -994,7 +996,8 @@ static std::vector<Netplay::Message> EineNachrichtJeTyp()
             Netplay::DesyncMsg{30, 5},
             Netplay::Bye{0},
             Netplay::Challenge{},
-            Netplay::AuthMsg{}};
+            Netplay::AuthMsg{},
+            Netplay::SaveChunk{}};
 }
 
 TEST(Protocol, ErstesByteIstDerNachrichtentyp) {
@@ -1017,7 +1020,7 @@ TEST(Protocol, AbgeschnittenerPufferWirdAbgelehnt) {
 
 TEST(Protocol, UnbekannterTypWirdAbgelehnt) {
     Netplay::Message m;
-    for (const u8 typ : {u8{0}, u8{11}, u8{255}}) {
+    for (const u8 typ : {u8{0}, u8{12}, u8{255}}) {
         const u8 bytes[2] = {typ, 0};
         EXPECT_FALSE(Netplay::Decode(bytes, 1, m));
         EXPECT_FALSE(Netplay::Decode(bytes, 2, m));
@@ -2548,4 +2551,59 @@ TEST(NetplayArgs, BotAnswer) {
     EXPECT_EQ(2, ParseOk("-join=127.0.0.1:7777 -code=ABCDEFGH -netbot_answer=no").botAnswer);
     EXPECT_EQ("netbot_answer erwartet yes oder no.", ParseErr("-host=7777 -netbot_answer=ja"));
     EXPECT_EQ("Netzwerk-Schalter ohne -host= oder -join=.", ParseErr("-netbot_answer=yes"));
+}
+
+static std::vector<u8> BeispielSpielstand()
+{
+    std::vector<u8> data(Netplay::kSaveSize);
+    for (size_t i = 0; i < data.size(); ++i)
+    {
+        data[i] = static_cast<u8>(i * 7 + i / 251);
+    }
+    return data;
+}
+
+TEST(SaveTransfer, TeileErgebenWiederDenSpielstand) {
+    const auto data = BeispielSpielstand();
+    Netplay::SaveAssembler a;
+    for (const auto& chunk : Netplay::SplitSave(data.data(), data.size()))
+    {
+        EXPECT_FALSE(a.Complete());
+        // Ueber die Leitung: passt in ein Paket und kommt unveraendert an.
+        const auto bytes = Netplay::Encode(chunk);
+        EXPECT_LE(bytes.size(), 256u);
+        Netplay::Message m;
+        ASSERT_TRUE(Netplay::Decode(bytes.data(), bytes.size(), m));
+        ASSERT_TRUE(a.Add(std::get<Netplay::SaveChunk>(m)));
+    }
+    ASSERT_TRUE(a.Complete());
+    EXPECT_EQ(data, a.Data());
+}
+
+TEST(SaveTransfer, FalscheReihenfolgeUndUeberzaehligeTeileWerdenAbgelehnt) {
+    const auto data = BeispielSpielstand();
+    const auto chunks = Netplay::SplitSave(data.data(), data.size());
+    Netplay::SaveAssembler a;
+    EXPECT_FALSE(a.Add(chunks[1])); // Teil 0 fehlt
+    for (const auto& c : chunks)
+    {
+        ASSERT_TRUE(a.Add(c));
+    }
+    EXPECT_FALSE(a.Add(chunks.back()));
+    a.Clear();
+    EXPECT_FALSE(a.Complete());
+    EXPECT_TRUE(a.Add(chunks[0]));
+}
+
+TEST(SaveTransfer, Teil0BeginntVonVorn) {
+    const auto data = BeispielSpielstand();
+    const auto chunks = Netplay::SplitSave(data.data(), data.size());
+    Netplay::SaveAssembler a;
+    ASSERT_TRUE(a.Add(chunks[0]));
+    ASSERT_TRUE(a.Add(chunks[1]));
+    for (const auto& c : chunks) // neuer Versuch nach abgebrochener Uebertragung
+    {
+        ASSERT_TRUE(a.Add(c));
+    }
+    EXPECT_EQ(data, a.Data());
 }

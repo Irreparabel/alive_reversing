@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdio>
+#include <vector>
 
 #include "../AliveLibCommon/Netplay/NetplayArgs.hpp"
 
@@ -34,8 +35,11 @@ void CoopNetplayAnswer(u32 slot, bool& yes, bool& no);
 // -netbatch ohne -netfmv: FMVs ueberspringen.
 bool CoopNetplaySkipFmv();
 
-// Laden eines Spielstands ist im Netzwerkspiel gesperrt (offene Entscheidung 2).
+// Laden waehlen darf nur der Host; beim Gast ist es gesperrt, er bekommt den Spielstand vom Host.
 bool CoopNetplayBlocksLoad();
+
+// Host: der im Menue gewaehlte Spielstand (kSaveSize Bytes), geht mit dem naechsten CoopNetplayBeginSession raus.
+void CoopNetplaySetSaveToLoad(const void* data, size_t len);
 
 // Meldet die Sperre in Log und Fenstertitel.
 void CoopNetplayReportLoadBlocked();
@@ -50,7 +54,8 @@ bool CoopNetplayAutoStartNewGame();
 // vor SetActiveCam_444660. Blockiert (mit Event-Pumpe) bis zum Sitzungsstart.
 // Host: sendet StartSession mit RNG-Indizes, gnFrameCount und fields.
 // Gast: uebernimmt die Werte des Hosts und ueberschreibt fields (ApplyStartSession).
-void CoopNetplayBeginSession(Netplay::MenuStartFields& fields);
+// save: auf beiden Seiten der zu ladende Spielstand, leer bei "Neues Spiel".
+void CoopNetplayBeginSession(Netplay::MenuStartFields& fields, std::vector<u8>& save);
 
 // Pause im Netzwerkspiel (Task 10): protokolliert "NETPLAY-PAUSE open|close slot=S tick=T".
 // slot: das Pad (0 Host, 1 Gast), das die Pause geoeffnet hat; tick: Lockstep-Frame, dessen Pad

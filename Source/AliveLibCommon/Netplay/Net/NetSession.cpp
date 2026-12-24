@@ -79,7 +79,7 @@ void SendRaw(ENetPeer* peer, const Message& m)
 // der Sitzungsstart in der Engine, die die gueltigen Bereiche kennt.
 bool ValidStartSession(const StartSession& s)
 {
-    return s.inputDelay >= 1 && s.inputDelay <= 10 && s.checksumInterval != 0 && s.startInMap <= 1;
+    return s.inputDelay >= 1 && s.inputDelay <= 10 && s.checksumInterval != 0 && s.startInMap <= 1 && s.loadSave <= 1;
 }
 
 } // namespace
@@ -242,6 +242,10 @@ struct NetSession::Impl
         else if (const auto* s = std::get_if<StartSession>(&m))
         {
             allowed = mRole == Role::Guest && ValidStartSession(*s);
+        }
+        else if (std::holds_alternative<SaveChunk>(m))
+        {
+            allowed = mRole == Role::Guest;
         }
 
         if (!allowed)

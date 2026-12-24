@@ -29,6 +29,8 @@
 #include "../AliveLibCommon/Netplay/DataHash.hpp"
 #include "../AliveLibCommon/Netplay/DesyncReport.hpp"
 #include "../AliveLibCommon/Netplay/Handshake.hpp"
+#include "../AliveLibCommon/Netplay/SaveTransfer.hpp"
+#include "SaveGame.hpp"
 #include "../AliveLibCommon/Netplay/Lockstep.hpp"
 #include "../AliveLibCommon/Netplay/NetplayInput.hpp"
 #include "../AliveLibCommon/Netplay/SessionEnd.hpp"
@@ -68,7 +70,7 @@ static_assert(kBotMask == (1u << 19) - 1, "Bot-Maske: Bits 0..18 der AE-Eingabe"
 constexpr const char* kTextLost = "Verbindung zum Mitspieler verloren.";
 constexpr const char* kTextInvalid = "Ungueltige Daten vom Mitspieler.";
 constexpr const char* kTextNoFinal = "Der Mitspieler hat das Sitzungsende nicht bestaetigt (keine Abschlusspruefsumme nach 60 s).";
-constexpr const char* kTextLoadBlocked = "Laden ist im Netzwerkspiel noch nicht m\xc3\xb6glich.";
+constexpr const char* kTextLoadBlocked = "Nur der Host kann laden \xe2\x80\x93 w\xc3\xa4hle \"Begin\", der Spielstand kommt vom Host.";
 
 std::filesystem::path RunningExePath()
 {
@@ -216,6 +218,24 @@ void WalkState(Netplay::StateHasher* hash, std::string* text)
         hash->AddU32(gnFrameCount_507670);
     }
     put(std::snprintf(line, sizeof(line), "rng=%u,%u,%u,%u,%u frameCount=%u\n", rng[0], rng[1], rng[2], rng[3], rng[4], gnFrameCount_507670));
+}
+
+// Spielstand der Gegenstelle: Groesse, Pruefsumme und Startkarte wie beim eigenen Laden.
+bool ValidSave(const std::vector<u8>& bytes)
+{
+    static_assert(sizeof(SaveData) == Netplay::kSaveSize, "SaveTransfer passt nicht zu SaveData");
+    if (bytes.size() != sizeof(SaveData))
+    {
+        return false;
+    }
+    auto pSave = std::make_unique<SaveData>();
+    std::memcpy(pSave.get(), bytes.data(), sizeof(SaveData));
+    Netplay::StartSession s{};
+    s.startInMap = 1;
+    s.level = static_cast<u16>(pSave->field_212_saved_level);
+    s.path = static_cast<u16>(pSave->field_214_saved_path);
+    s.camera = static_cast<u16>(pSave->field_216_saved_camera);
+    return SaveGame::Hash(pSave.get()) == pSave->field_200_hashValue && ValidStartMap(s);
 }
 
 class CoopNetplayDriver final : public Netplay::INetplayDriver
@@ -448,7 +468,19 @@ public:
         return mNet->State() == Netplay::NetState::Connected;
     }
 
-    void BeginSession(Netplay::MenuStartFields& fields)
+    void SetSaveToLoad(const void* data, size_t len)
+    {
+        const u8* bytes = static_cast<const u8*>(data);
+        mSaveToLoad.assign(bytes, bytes + len);
+    }
+
+    // Gast: der Host hat schon eine Sitzung mit Spielstand begonnen, also ohne Tastendruck "Neues Spiel".
+    bool HostLoadsSave() const
+    {
+        return !IsHost() && !mInSession && mPendingStart && mPendingStart->loadSave != 0;
+    }
+
+    void BeginSession(Netplay::MenuStartFields& fields, std::vector<u8>& save)
     {
         Netplay::StartSession s{};
         if (IsHost())
@@ -503,6 +535,16 @@ public:
             s.xpos = fields.xpos;
             s.ypos = fields.ypos;
             s.freeRoam = mArgs.freeRoam ? 1 : 0;
+            save = std::move(mSaveToLoad);
+            mSaveToLoad.clear();
+            s.loadSave = save.empty() ? 0 : 1;
+            if (s.loadSave)
+            {
+                for (const auto& chunk : Netplay::SplitSave(save.data(), save.size()))
+                {
+                    mNet->Send(chunk);
+                }
+            }
             mNet->Send(s);
             // Die eigenen Werte bleiben, wie sie sind.
         }
@@ -529,6 +571,19 @@ public:
             sSlogRndSeed_9F11C4 = s.rng[3];
             sWellRndSeed_4D1488 = s.rng[4];
             Netplay::ApplyStartSession(s, fields);
+
+            save.clear();
+            if (s.loadSave)
+            {
+                if (!mAssembler.Complete() || !ValidSave(mAssembler.Data()))
+                {
+                    LOG_ERROR("NETPLAY: Spielstand vom Host unvollstaendig oder ungueltig");
+                    mNet->Close(0);
+                    Fail(kTextInvalid);
+                }
+                save = mAssembler.Data();
+            }
+            mAssembler.Clear();
 
             if ((s.freeRoam != 0) != mArgs.freeRoam)
             {
@@ -693,6 +748,12 @@ private:
             {
                 Desync(ds->simFrame, false);
             }
+            else if (std::holds_alternative<Netplay::SaveChunk>(m))
+            {
+                LOG_ERROR("NETPLAY: Spielstand mitten in der Sitzung");
+                mNet->Close(0);
+                Fail(kTextInvalid);
+            }
             else if (std::holds_alternative<Netplay::StartSession>(m))
             {
                 // Der Host beginnt erst nach dem Sitzungsende eine neue Sitzung.
@@ -717,6 +778,14 @@ private:
                 if (!IsHost())
                 {
                     mPendingStart = std::make_unique<Netplay::StartSession>(*s);
+                }
+            }
+            else if (const auto* chunk = std::get_if<Netplay::SaveChunk>(&m))
+            {
+                if (!mAssembler.Add(*chunk))
+                {
+                    mNet->Close(0);
+                    Fail(kTextInvalid);
                 }
             }
             else if (!mEnded)
@@ -870,6 +939,8 @@ private:
     std::unique_ptr<Netplay::Lockstep> mLockstep;
     std::unique_ptr<Netplay::BotInput> mBot;
     std::unique_ptr<Netplay::StartSession> mPendingStart;
+    std::vector<u8> mSaveToLoad;      // Host: im Menue gewaehlt, noch nicht gestartet
+    Netplay::SaveAssembler mAssembler; // Gast: Spielstand des Hosts
     bool mInSession = false;
     bool mFreeRoam = false; // aus StartSession, auf beiden Seiten gleich
     bool mEnded = false;       // eine Sitzung ist beendet, die naechste noch nicht gestartet
@@ -999,7 +1070,15 @@ bool CoopNetplaySkipFmv()
 
 bool CoopNetplayBlocksLoad()
 {
-    return sDriver != nullptr;
+    return sDriver != nullptr && !sDriver->IsHost();
+}
+
+void CoopNetplaySetSaveToLoad(const void* data, size_t len)
+{
+    if (sDriver)
+    {
+        sDriver->SetSaveToLoad(data, len);
+    }
 }
 
 void CoopNetplayReportLoadBlocked()
@@ -1017,14 +1096,15 @@ bool CoopNetplayBotMenuLoad()
 
 bool CoopNetplayAutoStartNewGame()
 {
-    return sDriver && sDriver->Args().batch && !sDriver->InSession() && sDriver->Connected();
+    // COOP: auch beim Gast, sobald der Host einen Spielstand geladen hat (er muss nichts druecken).
+    return sDriver && (sDriver->HostLoadsSave() || (sDriver->Args().batch && !sDriver->InSession() && sDriver->Connected()));
 }
 
-void CoopNetplayBeginSession(Netplay::MenuStartFields& fields)
+void CoopNetplayBeginSession(Netplay::MenuStartFields& fields, std::vector<u8>& save)
 {
     if (sDriver)
     {
-        sDriver->BeginSession(fields);
+        sDriver->BeginSession(fields, save);
     }
 }
 

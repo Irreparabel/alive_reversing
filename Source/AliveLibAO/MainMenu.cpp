@@ -2164,6 +2164,7 @@ void Menu::NewGameStart_47B9C0()
 #if NETPLAY_COOP
         // COOP: Sitzungsschranke des Netzwerkspiels. Abe 1 steht schon, die Kamera noch nicht.
         // Der Gast uebernimmt hier RNG-Indizes, gnFrameCount und die Startparameter des Hosts.
+        std::vector<u8> coopSave;
         if (CoopNetplayActive())
         {
             Netplay::MenuStartFields startFields{
@@ -2173,7 +2174,7 @@ void Menu::NewGameStart_47B9C0()
                 static_cast<u16>(field_212_camera),
                 field_214_abe_xpos,
                 field_216_abe_ypos};
-            CoopNetplayBeginSession(startFields);
+            CoopNetplayBeginSession(startFields, coopSave);
             field_20C_bStartInSpecificMap = startFields.startInMap ? 1 : 0;
             field_20E_level = static_cast<LevelIds>(startFields.level);
             field_210_path = static_cast<s16>(startFields.path);
@@ -2188,6 +2189,21 @@ void Menu::NewGameStart_47B9C0()
             pPauseMenu_5080E0 = ao_new<PauseMenu>();
             pPauseMenu_5080E0->ctor_44DEA0();
         }
+
+#if NETPLAY_COOP
+        if (!coopSave.empty())
+        {
+            // COOP: Spielstand statt neuem Spiel. Apply raeumt alle Objekte ab, auch dieses Menue (refCount wie bei der Demo).
+            auto pSave = std::make_unique<SaveData>();
+            memcpy(pSave.get(), coopSave.data(), sizeof(SaveData));
+            field_C_refCount++;
+            SaveGame::Apply(*pSave);
+            field_C_refCount--;
+            CoopSetUpHeroes(sActiveHero_507678, FP_FromInteger(gSaveBuffer_505668.field_224_xpos), FP_FromInteger(static_cast<s32>(gSaveBuffer_505668.field_228_ypos)));
+            field_6_flags.Set(BaseGameObject::eDead_Bit3);
+            return;
+        }
+#endif
 
         if (field_20C_bStartInSpecificMap)
         {
@@ -3508,6 +3524,21 @@ void Menu::LoadSave_Update_47DB40()
     {
         ProgressInProgressFilesLoading();
     }
+
+#if NETPLAY_COOP
+    // COOP: Im Netzwerkspiel (nur der Host kommt hierher) laedt NewGameStart, damit Host und Gast ab der
+    // Sitzungsschranke denselben Weg gehen. Ein defekter Spielstand zeigt den Fehler wie bisher.
+    if (CoopNetplayActive() && !gAttract_507698)
+    {
+        auto pSave = std::make_unique<SaveData>();
+        if (SaveGame::ReadFile(sSaveNames_9F1DD8[field_1E0_selected_index.raw].field_0_mName, *pSave))
+        {
+            CoopNetplaySetSaveToLoad(pSave.get(), sizeof(SaveData));
+            field_1CC_fn_update = &Menu::NewGameStart_47B9C0;
+            return;
+        }
+    }
+#endif
 
     if (!pPauseMenu_5080E0)
     {

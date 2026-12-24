@@ -450,7 +450,7 @@ s32 SaveGame::Hash(SaveData* sData)
     return counter;
 }
 
-s16 CC SaveGame::LoadFromFile_459D30(const char_type* name)
+bool SaveGame::ReadFile(const char_type* name, SaveData& out)
 {
     char_type buffer[40] = {};
 
@@ -460,30 +460,31 @@ s16 CC SaveGame::LoadFromFile_459D30(const char_type* name)
     const auto file = fopen(buffer, "rb");
     if (!file)
     {
-        return 0;
+        return false;
     }
-    const auto readVar = fread(&gSaveBuffer_500A18, 1, sizeof(SaveData), file);
+    const auto readVar = fread(&out, 1, sizeof(SaveData), file);
     fclose(file);
-    if (readVar != sizeof(SaveData))
-    {
-        return 0;
-    }
+    return readVar == sizeof(SaveData) && Hash(&out) == out.field_200_hashValue;
+}
 
-    auto hashVal = Hash(&gSaveBuffer_500A18);
-    if (hashVal == gSaveBuffer_500A18.field_200_hashValue)
-    {
-        gSaveBuffer_505668 = gSaveBuffer_500A18;
-        LoadFromMemory_459970(&gSaveBuffer_505668, 1);
-        gSaveBuffer_505668.field_238_current_camera = gSaveBuffer_505668.field_216_saved_camera;
-        Input().SetCurrentController(InputObject::PadIndex::First);
-        gSaveBuffer_505668.field_234_current_level = gSaveBuffer_505668.field_212_saved_level;
-        gSaveBuffer_505668.field_236_current_path = gSaveBuffer_505668.field_214_saved_path;
-        return 1;
-    }
-    else
+void SaveGame::Apply(const SaveData& data)
+{
+    gSaveBuffer_505668 = data;
+    LoadFromMemory_459970(&gSaveBuffer_505668, 1);
+    gSaveBuffer_505668.field_238_current_camera = gSaveBuffer_505668.field_216_saved_camera;
+    Input().SetCurrentController(InputObject::PadIndex::First);
+    gSaveBuffer_505668.field_234_current_level = gSaveBuffer_505668.field_212_saved_level;
+    gSaveBuffer_505668.field_236_current_path = gSaveBuffer_505668.field_214_saved_path;
+}
+
+s16 CC SaveGame::LoadFromFile_459D30(const char_type* name)
+{
+    if (!ReadFile(name, gSaveBuffer_500A18))
     {
         return 0;
     }
+    Apply(gSaveBuffer_500A18);
+    return 1;
 }
 
 Bool32 CC SaveGame::SaveToFile_45A110(const char_type* name)

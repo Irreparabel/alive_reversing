@@ -296,6 +296,26 @@ TEST(NetSession, StartSessionOhneChecksummenabstandWirdAbgelehnt) {
     EXPECT_EQ("Ung\xc3\xbcltige Daten vom Mitspieler.", p.guest->CloseReason());
 }
 
+TEST(NetSession, SpielstandTeilKommtBeimGastAn) {
+    Pair p = Connect();
+    ASSERT_TRUE(IsConnected(*p.guest));
+    Netplay::SaveChunk c{};
+    c.index = 3;
+    c.data[0] = 42;
+    p.host->Send(c);
+    const auto got = WaitForMsg<Netplay::SaveChunk>(*p.guest, 2000);
+    ASSERT_TRUE(got.has_value());
+    EXPECT_EQ(3, got->index);
+    EXPECT_EQ(42, got->data[0]);
+}
+
+TEST(NetSession, SpielstandVomGastTrenntVerbindung) {
+    Pair p = Connect();
+    ASSERT_TRUE(IsConnected(*p.guest));
+    p.guest->Send(Netplay::SaveChunk{});
+    ASSERT_TRUE(WaitFor([&] { return IsClosed(*p.host); }, 2000));
+}
+
 TEST(NetSession, AltesInputNachStartSessionWirdVerworfen) {
     Pair p = Connect();
     ASSERT_TRUE(IsConnected(*p.guest));
