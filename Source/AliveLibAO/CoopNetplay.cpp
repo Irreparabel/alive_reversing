@@ -70,6 +70,7 @@ static_assert(kBotMask == (1u << 19) - 1, "Bot-Maske: Bits 0..18 der AE-Eingabe"
 constexpr const char* kTextLost = "Verbindung zum Mitspieler verloren.";
 constexpr const char* kTextInvalid = "Ungueltige Daten vom Mitspieler.";
 constexpr const char* kTextNoFinal = "Der Mitspieler hat das Sitzungsende nicht bestaetigt (keine Abschlusspruefsumme nach 60 s).";
+constexpr const char* kTextSaveDeclined = "Spielstand abgelehnt, die Verbindung wird beendet.";
 constexpr const char* kTextLoadBlocked = "Nur der Host kann laden \xe2\x80\x93 w\xc3\xa4hle \"Begin\", der Spielstand kommt vom Host.";
 
 std::filesystem::path RunningExePath()
@@ -236,6 +237,22 @@ bool ValidSave(const std::vector<u8>& bytes)
     s.path = static_cast<u16>(pSave->field_214_saved_path);
     s.camera = static_cast<u16>(pSave->field_216_saved_camera);
     return SaveGame::Hash(pSave.get()) == pSave->field_200_hashValue && ValidStartMap(s);
+}
+
+// Ja/Nein mit "Nein" als Vorauswahl (Sys_MessageBox waehlt "Ja" vor). Nein, Schliessen und Fehler lehnen ab.
+bool AskTrustSave()
+{
+#ifdef _WIN32
+    return ::MessageBoxW(nullptr,
+                         L"Der Host will einen Spielstand laden und schickt ihn an deinen PC.\n\n"
+                         L"Ein manipulierter Spielstand kann deinem PC schaden. Stimme nur zu, "
+                         L"wenn du den Host kennst und ihm vertraust.\n\nSpielstand annehmen?",
+                         L"R.E.L.I.V.E. Netzwerkspiel",
+                         MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND)
+        == IDYES;
+#else
+    return false;
+#endif
 }
 
 class CoopNetplayDriver final : public Netplay::INetplayDriver
@@ -580,6 +597,12 @@ public:
                     LOG_ERROR("NETPLAY: Spielstand vom Host unvollstaendig oder ungueltig");
                     mNet->Close(0);
                     Fail(kTextInvalid);
+                }
+                // Die Pruefung oben deckt nicht jeden Wert des Spielstands ab: nur von einem Host annehmen,
+                // dem der Spieler vertraut. -netbatch (Testlaeufe) fragt nicht.
+                if (!mArgs.batch && !AskTrustSave())
+                {
+                    Fail(kTextSaveDeclined);
                 }
                 save = mAssembler.Data();
             }
