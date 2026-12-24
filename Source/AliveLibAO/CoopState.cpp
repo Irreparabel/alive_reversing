@@ -314,7 +314,6 @@ void CoopResetState()
     Coop().mCameraFallbackLastFrame = 0;
     Coop().mArrivalPending = false;
     Coop().mArrivalSlot = -1;
-    Coop().mPossession.ForceRelease();
     Coop().mElum.ForceRelease();
     sMudokons.clear();
     sSpeakerSlot = -1;
@@ -509,6 +508,20 @@ s32 CoopRiderSlot(const BaseGameObject* pObj)
         }
     }
     return SelectFirstMatchingSlot(mask);
+}
+
+bool CoopPossessionTaken(const BaseGameObject* pObj, const Abe* hero)
+{
+    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    {
+        const Abe* pOther = Coop().mPlayers.HeroAt(slot);
+        if (pOther && pOther != hero
+            && (static_cast<const BaseGameObject*>(CoopControlled(slot)) == pObj || static_cast<const BaseGameObject*>(pOther->field_18C_pObjToPossess) == pObj))
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool CoopElumSurvivesDeath()
@@ -1177,10 +1190,6 @@ void CoopRelease(ExclusiveLock& lock, const Abe* hero)
 
 void CoopOnHeroGone(u32 slot)
 {
-    if (Coop().mPossession.IsHeldBy(slot))
-    {
-        Coop().mPossession.ForceRelease();
-    }
     if (Coop().mElum.IsHeldBy(slot))
     {
         Coop().mElum.ForceRelease();

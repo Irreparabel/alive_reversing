@@ -1776,6 +1776,13 @@ BaseAliveGameObject* CC Abe::FindObjectToPossess_421410()
         {
             if (pObj->field_10A_flags.Get(Flags_10A::e10A_Bit1_Can_Be_Possessed))
             {
+#if NETPLAY_COOP
+                // COOP: Hat oder nimmt der andere Abe diesen Slig schon, gilt der naechste freie.
+                if (CoopPossessionTaken(pObj, sActiveHero_507678))
+                {
+                    continue;
+                }
+#endif
                 // COOP: Task 8, im freien Modus nur ein Slig im Bild der Zelle des chantenden Abe (statisch, gerufen im
                 // Kontext dieses Abe: Abe-Update bzw. Vogelportal mit CoopPortalHero).
                 if (pObj->field_4_typeId != Types::eSlig_88 || ((sActiveHero_507678 ? CoopObjInCameraOf(sActiveHero_507678->field_A8_xpos, sActiveHero_507678->field_AC_ypos, *pObj) : CoopObjInActiveCamera(*pObj)) && pObj->field_100_health > FP_FromInteger(0)))
@@ -2778,7 +2785,6 @@ void Abe::SetActiveControlledCharacter_421480()
 #if NETPLAY_COOP
     // COOP: dieser Held bekommt seine Steuerung zurueck. Die Ablage seines Slots immer; das Global nur in seinem eigenen
     // Kontext (sActiveHero_507678 == this), sonst wuerde ein Aufruf von aussen (ChimeLock) den Ruhewert von Abe 1 verbiegen.
-    // Die Possession-Sperre gibt nur der Halter frei: der Tod oder das Ende eines Spielers beendet nicht die des anderen.
     const s32 coopSlot = Coop().mPlayers.SlotOf(this);
     if (coopSlot >= 0)
     {
@@ -2792,7 +2798,6 @@ void Abe::SetActiveControlledCharacter_421480()
     {
         sControlledCharacter_50767C = this;
     }
-    CoopRelease(Coop().mPossession, this);
 #else
     sControlledCharacter_50767C = this;
 #endif
@@ -4038,7 +4043,6 @@ s16 Abe::VTakeDamage_4214E0(BaseGameObject* pFrom)
             {
                 sControlledCharacter_50767C = this;
             }
-            CoopRelease(Coop().mPossession, this);
         }
     }
     else if (Coop().mPlayers.SlotOf(this) < 0 && sControlledCharacter_50767C->field_10A_flags.Get(Flags_10A::e10A_Bit2_bPossesed))
@@ -10176,9 +10180,9 @@ void Abe::Motion_150_Chant_42FD50()
                 }
             }
 #if NETPLAY_COOP
-            // COOP: Possession nur fuer den ersten Chanter. Scheitert die Sperre, verhaelt sich das wie bei
+            // COOP: Je Opfer nur ein Abe. Ist es inzwischen vergeben, verhaelt sich das wie bei
             // einem toten Opfer: Referenz abgeben, der Chant laeuft ueber den Zweig darunter zu Ende.
-            if (field_18C_pObjToPossess && !CoopTryAcquire(Coop().mPossession, this))
+            if (field_18C_pObjToPossess && CoopPossessionTaken(field_18C_pObjToPossess, this))
             {
                 field_18C_pObjToPossess->field_C_refCount--;
                 field_18C_pObjToPossess = nullptr;

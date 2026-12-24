@@ -32,9 +32,8 @@ struct CoopState final
     s32 mBorderIntent[kMaxCoopPlayers] = {};
     // Pruefpunkt-Schnappschuss pro Slot; ersetzt beim Coop-Respawn den SaveData-Rueckgriff.
     std::array<HeroSnapshot, kMaxCoopPlayers> mSnapshots = {};
-    // Einhalter-Sperren: sControlledCharacter_50767C bleibt einwertig, also darf Possession bzw. das
-    // Reiten auf Elum nur ein Held zur Zeit haben. Sie reglementieren nur die Zuweisung, nicht die Steuerung.
-    ExclusiveLock mPossession;
+    // Einhalter-Sperre: Auf Elum reitet nur ein Held zur Zeit. Sie reglementiert nur die Zuweisung, nicht die
+    // Steuerung. Possession braucht keine Sperre: je Opfer ein Held (CoopPossessionTaken).
     ExclusiveLock mElum;
     // Gesteuerter Charakter pro Slot: der eigene Abe, oder bei Possession das besessene Objekt bzw.
     // der Elum. sControlledCharacter_50767C ist einwertig, also braucht jeder Slot seine eigene
@@ -55,6 +54,9 @@ CoopState& Coop();
 // COOP: Freies Bewegen innerhalb eines Pfads: Netzwerksitzung und kein -coop_leash beim Host (frei ist Standard).
 // Einzelspieler, lokaler Koop und ohne NETPLAY_COOP immer false.
 bool CoopFreeRoam();
+
+// COOP: Besitzt ein anderer Held pObj, oder chantet er gerade darauf? Jeder Held darf ein eigenes Opfer haben.
+bool CoopPossessionTaken(const BaseGameObject* pObj, const Abe* hero);
 
 // COOP: Raeumt den Zustand einer Vorsitzung: Pruefpunkt-Schnappschuesse, Grenzabsichten, beide Sperren und die
 // Ablage des gesteuerten Charakters pro Slot. Die Spielertabelle bleibt unberuehrt (die Helden registrieren und

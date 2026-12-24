@@ -416,7 +416,6 @@ BaseGameObject* Slig::dtor_465320()
         {
             LOG_INFO("COOPDIAG SligDtor gibt Slot " << possessorSlot << " frei");
             CoopControlled(static_cast<u32>(possessorSlot)) = Coop().mPlayers.HeroAt(static_cast<u32>(possessorSlot));
-            Coop().mPossession.ForceRelease();
             MusicController::PlayMusic_443810(MusicController::MusicTypes::eType0, this, 0, 0);
             // Laeuft schon ein Kartenwechsel (VScreenChanged, etwa weil der Partner den Pfad wechselt), darf die
             // Rueckkehr zum Besitzer dessen Ziel nicht ueberschreiben.
@@ -438,9 +437,6 @@ BaseGameObject* Slig::dtor_465320()
         }
 
         sControlledCharacter_50767C = sActiveHero_507678;
-#if NETPLAY_COOP
-        Coop().mPossession.ForceRelease(); // COOP: Possession endet, die Sperre ist frei
-#endif
         MusicController::PlayMusic_443810(MusicController::MusicTypes::eType0, this, 0, 0);
 
         if (gMap_507BA8.field_A_level != LevelIds::eMenu_0 && gMap_507BA8.field_A_level != LevelIds::eNone
@@ -4671,9 +4667,6 @@ s16 Slig::Brain_Death_46C3A0()
             }
 
             sControlledCharacter_50767C = sActiveHero_507678;
-#if NETPLAY_COOP
-            Coop().mPossession.ForceRelease(); // COOP: Possession endet, die Sperre ist frei
-#endif
             MusicController::PlayMusic_443810(MusicController::MusicTypes::eType0, this, 0, 0);
             gMap_507BA8.SetActiveCam_444660(
                 field_14E_level,
@@ -4753,9 +4746,6 @@ s16 Slig::Brain_DeathDropDeath_46C5A0()
                 {
                     MusicController::PlayMusic_443810(MusicController::MusicTypes::eType0, this, 0, 0);
                     sControlledCharacter_50767C = sActiveHero_507678;
-#if NETPLAY_COOP
-                    Coop().mPossession.ForceRelease(); // COOP: Possession endet, die Sperre ist frei
-#endif
                     gMap_507BA8.SetActiveCam_444660(field_14E_level, field_150_path, field_152_camera, CameraSwapEffects::eInstantChange_0, 0, 0);
                 }
                 field_6_flags.Set(BaseGameObject::eDead_Bit3);
@@ -4775,9 +4765,6 @@ s16 Slig::Brain_ReturnControlToAbeAndDie_46C760()
     if (sControlledCharacter_50767C == this)
     {
         sControlledCharacter_50767C = sActiveHero_507678;
-#if NETPLAY_COOP
-        Coop().mPossession.ForceRelease(); // COOP: Possession endet, die Sperre ist frei
-#endif
         MusicController::PlayMusic_443810(MusicController::MusicTypes::eType0, this, 0, 0);
         gMap_507BA8.SetActiveCam_444660(
             field_14E_level,
