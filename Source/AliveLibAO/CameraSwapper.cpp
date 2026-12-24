@@ -203,7 +203,7 @@ void CameraSwapper::Init_48C830(u8** ppCamRes, CameraSwapEffects changeEffect)
 #if NETPLAY_COOP
     // COOP: reine Anzeige (freier Modus, kein FMV): das Bild der neuen Kamera laedt CoopUpdateView, und nur auf dem PC,
     // der diese Zelle anzeigt.
-    const bool coopDisplayOnly = CoopFreeRoam() && !CoopIsFmvEffect(changeEffect);
+    const bool coopDisplayOnly = CoopViewOwnsBackground() && !CoopIsFmvEffect(changeEffect);
 #else
     const bool coopDisplayOnly = false;
 #endif

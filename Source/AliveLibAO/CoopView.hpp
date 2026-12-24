@@ -22,6 +22,10 @@ class CameraSwapper;
 // stellt den Umgebungston auf die Nachbarn der angezeigten Zelle. Ohne CoopFreeRoam() ohne Wirkung.
 void CoopUpdateView();
 
+// COOP: Laedt CoopUpdateView gerade das Hintergrundbild? Nur im freien Modus in einem Level; im Menue und Abspann
+// bleibt der freie Modus der Sitzung an, das Bild muss dort aber wie im Original geladen werden.
+bool CoopViewOwnsBackground();
+
 // COOP: Rahmen um das Zeichnen aller Objekte und des Hintergrunds. Im freien Modus:
 // - vorher erhaelt jeder lebende Koerper auf dem aktiven Pfad die Animationsskalierung, die das Zeichnen sonst nur im
 //   Bild setzt (BaseAliveGameObject liest sie in der Simulation) - fuer alle, unabhaengig vom Bild (Abe setzt sie

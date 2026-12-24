@@ -127,6 +127,11 @@ void SetAmbience(CameraCell view)
 
 } // namespace
 
+bool CoopViewOwnsBackground()
+{
+    return CoopFreeRoam() && InGameLevel();
+}
+
 Camera* CoopViewCameraOf(CameraCell cell)
 {
     for (Camera* pCam : gMap_507BA8.field_34_camera_array)
