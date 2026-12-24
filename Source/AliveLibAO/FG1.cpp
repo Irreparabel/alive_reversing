@@ -16,6 +16,7 @@
 #include "FG1Reader.hpp"
 #if NETPLAY_COOP
     #include "CoopView.hpp"
+    #include "CoopState.hpp"
     #include "../AliveLibCommon/Netplay/ObjectCell.hpp"
 #endif
 
@@ -52,12 +53,7 @@ public:
         // For some reason the screen manage doesn't work the same as in AE and this won't
         // result in full blocks getting drawn. Therefore we should never see this get called
         // as all blocks are partial (full blocks are "fake" partial blocks).
-        pScreenManager_4FF7C8->InvalidateRect_406D80(
-            rChunk.field_4_xpos_or_compressed_size,
-            rChunk.field_6_ypos,
-            rChunk.field_8_width + rChunk.field_4_xpos_or_compressed_size - 1,
-            rChunk.field_A_height + rChunk.field_6_ypos - 1,
-            rChunk.field_2_layer_or_decompressed_size);
+        mFg1.MarkFullChunk(rChunk);
     }
 
     u8** Allocate(u32 len) override
@@ -96,12 +92,7 @@ public:
 
     void OnFullChunk(const Fg1Chunk& rChunk) override
     {
-        pScreenManager_4FF7C8->InvalidateRect_406D80(
-            rChunk.field_4_xpos_or_compressed_size,
-            rChunk.field_6_ypos,
-            rChunk.field_8_width + rChunk.field_4_xpos_or_compressed_size - 1,
-            rChunk.field_A_height + rChunk.field_6_ypos - 1,
-            rChunk.field_2_layer_or_decompressed_size);
+        mFg1.MarkFullChunk(rChunk);
     }
 
     u8** Allocate(u32 len) override
@@ -123,6 +114,24 @@ private:
     FG1& mFg1;
     u32 mIdx = 0;
 };
+
+void FG1::MarkFullChunk(const Fg1Chunk& rChunk)
+{
+    const s32 x = rChunk.field_4_xpos_or_compressed_size;
+    const s32 y = rChunk.field_6_ypos;
+    const s32 right = rChunk.field_8_width + x - 1;
+    const s32 bottom = rChunk.field_A_height + y - 1;
+    const s32 layer = rChunk.field_2_layer_or_decompressed_size;
+
+    pScreenManager_4FF7C8->InvalidateRect_406D80(x, y, right, bottom, layer);
+
+#if NETPLAY_COOP
+    if (layer < 2)
+    {
+        MarkDirtyTiles(mCoopFullTiles[layer], x, y, right, bottom);
+    }
+#endif
+}
 
 static const Layer sFg1_layer_to_bits_layer_4BC024[] = {Layer::eLayer_FG1_37, Layer::eLayer_FG1_Half_18};
 
@@ -231,6 +240,11 @@ FG1* FG1::ctor_4539C0(u8** ppRes)
 
     SetVTable(this, 0x4BC028);
 
+#if NETPLAY_COOP
+    mCoopFullTiles[0] = {};
+    mCoopFullTiles[1] = {};
+#endif
+
     field_6_flags.Set(Options::eDrawable_Bit4);
     field_6_flags.Set(Options::eSurviveDeathReset_Bit9);
     field_6_flags.Set(Options::eUpdateDuringCamSwap_Bit10);
@@ -308,6 +322,10 @@ void FG1::VRender_453D50(PrimHeader** ppOt)
     if (CoopViewHidesCell(UnpackHomeCell(field_E_padding, gMap_507BA8.field_24_max_cams_x)))
     {
         return;
+    }
+    if (CoopFreeRoam())
+    {
+        pScreenManager_4FF7C8->CoopAddFullTiles(mCoopFullTiles[0], mCoopFullTiles[1]);
     }
 #endif
     for (s32 i = 0; i < field_18_render_block_count; i++)

@@ -57,6 +57,24 @@ struct DirtyBits final
 };
 ALIVE_ASSERT_SIZEOF(DirtyBits, 0x28);
 
+// Kacheln (32x16) eines Rechtecks in PSX-Bildschirmpunkten markieren; width/height sind die rechte/untere Kante.
+inline void MarkDirtyTiles(DirtyBits& bits, s32 x, s32 y, s32 width, s32 height)
+{
+    x = x < 0 ? 0 : x;
+    y = y < 0 ? 0 : y;
+
+    width = width > 639 ? 639 : width;
+    height = height > 239 ? 239 : height;
+
+    for (s32 tileX = x / 32; tileX <= width / 32; tileX++)
+    {
+        for (s32 tileY = y / 16; tileY <= height / 16; tileY++)
+        {
+            bits.SetTile(tileX, tileY, true);
+        }
+    }
+}
+
 struct SprtTPage final
 {
     Prim_Sprt mSprt;
@@ -85,6 +103,10 @@ public:
     // benutzt) und ohne die Schmutzbits anzufassen: reine Anzeige des lokalen Bildes (CoopView), der Heap bleibt auf
     // beiden PCs gleich.
     void CoopUploadCameraToVRam(u16** ppBits);
+
+    // COOP: ganze Vordergrundkacheln (Schmutzbits 4/5) des angezeigten Bildes: vor dem Zeichnen leeren, dann traegt
+    // jedes gezeichnete FG1 seine ein.
+    void CoopAddFullTiles(const DirtyBits& front, const DirtyBits& half);
 #endif
 
     EXPORT void UnsetDirtyBits_FG1_406EF0();

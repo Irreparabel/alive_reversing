@@ -224,6 +224,9 @@ CoopViewRenderScope::CoopViewRenderScope()
         return;
     }
 
+    // Ganze Vordergrundkacheln gelten je Bild: nur die FG1s der angezeigten Zelle tragen sich beim Zeichnen ein.
+    pScreenManager_4FF7C8->UnsetDirtyBits_FG1_406EF0();
+
     // Zufallsindizes sichern: was beim Zeichnen gezogen wird, faellt danach weg (auf beiden PCs gleich).
     mRng = true;
     mRngState[0] = AE_GetRndSeed();

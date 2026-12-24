@@ -91,6 +91,17 @@ void ScreenManager::CoopUploadCameraToVRam(u16** ppBits)
 }
 #endif
 
+#if NETPLAY_COOP
+void ScreenManager::CoopAddFullTiles(const DirtyBits& front, const DirtyBits& half)
+{
+    for (s32 i = 0; i < 20; i++)
+    {
+        field_58_20x16_dirty_bits[4].mData[i] |= front.mData[i];
+        field_58_20x16_dirty_bits[5].mData[i] |= half.mData[i];
+    }
+}
+#endif
+
 void ScreenManager::DecompressCameraToVRam_407110(u16** ppBits)
 {
 #if NETPLAY_COOP
@@ -203,19 +214,7 @@ void ScreenManager::UnsetDirtyBits_FG1_406EF0()
 
 void ScreenManager::InvalidateRect_406E40(s32 x, s32 y, s32 width, s32 height, s32 idx)
 {
-    x = std::max(x, 0);
-    y = std::max(y, 0);
-
-    width = std::min(width, 639);
-    height = std::min(height, 239);
-
-    for (s32 tileX = x / 32; tileX <= width / 32; tileX++)
-    {
-        for (s32 tileY = y / 16; tileY <= height / 16; tileY++)
-        {
-            field_58_20x16_dirty_bits[idx].SetTile(tileX, tileY, true);
-        }
-    }
+    MarkDirtyTiles(field_58_20x16_dirty_bits[idx], x, y, width, height);
 }
 
 void ScreenManager::InvalidateRect_Layer3_406F20(s32 x, s32 y, s32 width, s32 height)

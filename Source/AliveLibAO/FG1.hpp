@@ -2,6 +2,7 @@
 
 #include "../AliveLibCommon/FunctionFwd.hpp"
 #include "BaseGameObject.hpp"
+#include "ScreenManager.hpp"
 
 struct Fg1Chunk;
 
@@ -35,6 +36,9 @@ public:
 
     EXPORT BaseGameObject* dtor_453DF0();
 
+    // Ganze Kacheln zeichnet der ScreenManager als Stueck des Hintergrunds ueber die Objekte (Schmutzbits 4/5).
+    void MarkFullChunk(const Fg1Chunk& rChunk);
+
     s16 field_10_cam_pos_x;
     s16 field_12_cam_pos_y;
     LevelIds field_14_current_level;
@@ -43,7 +47,14 @@ public:
     s16 field_1A_pad;
     u8** field_1C_ptr;
     Fg1Block* field_20_chnk_res;
+
+#if NETPLAY_COOP
+    // COOP: Im freien Modus leben FG1s mehrerer Zellen gleichzeitig; jedes merkt sich seine ganzen Kacheln selbst.
+    DirtyBits mCoopFullTiles[2];
+#endif
 };
+#if !NETPLAY_COOP
 ALIVE_ASSERT_SIZEOF(FG1, 0x24);
+#endif
 
 } // namespace AO
