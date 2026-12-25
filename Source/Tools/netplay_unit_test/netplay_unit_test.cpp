@@ -12,6 +12,7 @@
 #include "Netplay/ActiveCells.hpp"
 #include "Netplay/BotInput.hpp"
 #include "Netplay/CameraCell.hpp"
+#include "Netplay/WorldResetPrompt.hpp"
 #include "Netplay/CellCamera.hpp"
 #include "Netplay/CameraOwner.hpp"
 #include "Netplay/CellLeash.hpp"
@@ -765,6 +766,61 @@ TEST(CameraCell, HochziehenInDenBildschirmDarueber) {
     EXPECT_FALSE(OffScreenHoistMovesCamera(true, true, guest, CameraCell{1, 0})); // Eigner ausserhalb der Kamerazelle
     EXPECT_TRUE(OffScreenHoistMovesCamera(true, true, guest, guest));
     EXPECT_TRUE(OffScreenHoistMovesCamera(false, false, guest, CameraCell{1, 0})); // ohne freien Modus wie Upstream
+}
+
+TEST(WorldReset, FragtNachMudTodUndBrauchtBeideJa) {
+    WorldResetState s;
+    WorldResetIn in;
+    EXPECT_EQ(WorldResetAction::eNone, StepWorldReset(s, in));
+    in.mKilled = 1;
+    in.mYes[0] = true; // Tasten im Takt der Frage zaehlen nicht
+    EXPECT_EQ(WorldResetAction::eAsk, StepWorldReset(s, in));
+    EXPECT_FALSE(s.mYes[0]);
+    EXPECT_EQ(WorldResetAction::eNone, StepWorldReset(s, in)); // nur Slot 0 hat Ja
+    in.mYes[0] = false;
+    in.mYes[1] = true;
+    EXPECT_EQ(WorldResetAction::eReset, StepWorldReset(s, in));
+    EXPECT_FALSE(s.mOpen);
+}
+
+TEST(WorldReset, NeinSchliesstBisZumNaechstenTod) {
+    WorldResetState s;
+    WorldResetIn in;
+    StepWorldReset(s, in);
+    in.mKilled = 1;
+    StepWorldReset(s, in);
+    in.mNo[1] = true;
+    EXPECT_EQ(WorldResetAction::eDeclined, StepWorldReset(s, in));
+    in.mNo[1] = false;
+    EXPECT_EQ(WorldResetAction::eNone, StepWorldReset(s, in));
+    in.mKilled = 2;
+    EXPECT_EQ(WorldResetAction::eAsk, StepWorldReset(s, in));
+}
+
+TEST(WorldReset, KeineFrageWennDerSpeicherpunktDenTodEnthaelt) {
+    WorldResetState s;
+    WorldResetIn in;
+    StepWorldReset(s, in);
+    in.mKilled = 1;
+    EXPECT_EQ(WorldResetAction::eAsk, StepWorldReset(s, in));
+    in.mCheckpointKilled = 1; // Speicherpunkt nach dem Tod beruehrt
+    in.mYes[0] = in.mYes[1] = true;
+    EXPECT_EQ(WorldResetAction::eNone, StepWorldReset(s, in));
+    EXPECT_FALSE(s.mOpen);
+}
+
+TEST(WorldReset, WartetSolangeBlockiert) {
+    WorldResetState s;
+    WorldResetIn in;
+    StepWorldReset(s, in);
+    in.mKilled = 1;
+    in.mBlocked = true; // Reiseabfrage offen oder ein Abe gerade tot
+    EXPECT_EQ(WorldResetAction::eNone, StepWorldReset(s, in));
+    in.mBlocked = false;
+    EXPECT_EQ(WorldResetAction::eAsk, StepWorldReset(s, in));
+    in.mBlocked = true;
+    in.mYes[0] = in.mYes[1] = true;
+    EXPECT_EQ(WorldResetAction::eNone, StepWorldReset(s, in));
 }
 
 TEST(CameraCell, SteinNurInDerAktuellenKamerazelle) {

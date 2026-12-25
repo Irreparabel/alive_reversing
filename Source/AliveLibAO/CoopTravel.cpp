@@ -16,9 +16,14 @@
 #include "BaseGameObject.hpp"
 #include "CoopState.hpp"
 #include "CoopNetplay.hpp"
+#include "SaveGame.hpp"
+#include "../AliveLibCommon/Netplay/WorldResetPrompt.hpp"
 #include "../AliveLibAE/Renderer/IRenderer.hpp"
 
 namespace AO {
+
+ALIVE_VAR_EXTERN(SaveData, gSaveBuffer_505668);
+ALIVE_VAR_EXTERN(s16, sKilledMudokons_5076BC);
 
 namespace {
 
@@ -49,6 +54,9 @@ struct TravelState final
     u32 mPendingFrame = 0;
     TravelExit mPendingExit = {};
     u32 mParkedMask = 0;
+    // Abfrage nach einem toten Mudokon; mReloading: der Spielstand laedt, Slot 1 wartet unsichtbar.
+    WorldResetState mReset = {};
+    bool mReloading = false;
     // Ohne Ausloeser Herausgeholte warten auf die Rueckkehr in den Pfad des Ankers (Handstein-Vorschau).
     bool mHomeValid = false;
     s16 mHomeLevel = 0;
@@ -557,6 +565,107 @@ CoopGate CoopTravelGate(const BaseAliveGameObject& body, const TravelExit& exit)
     return CoopGate::eWait;
 }
 
+namespace {
+
+bool HeroIsUp(u32 slot)
+{
+    const Abe* pHero = Coop().mPlayers.HeroAt(slot);
+    return pHero && pHero->field_100_health > FP_FromInteger(0)
+        && pHero->field_FC_current_motion != eAbeMotions::Motion_59_DeathDropFall_42CBE0
+        && pHero->field_FC_current_motion != eAbeMotions::Motion_60_Dead_42C4C0
+        && pHero->field_FC_current_motion != eAbeMotions::Motion_61_Respawn_42CD20;
+}
+
+// Wie ein geladener Spielstand (SaveGame::Apply): Objekte weg, Welt und Slot 0 aus dem Speicherpunkt. Nur ausserhalb
+// der Objekt-Updates aufrufen (Kill_Objects_451720 aendert die Liste).
+void ReloadCheckpoint()
+{
+    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    {
+        Abe* pHero = Coop().mPlayers.HeroAt(slot);
+        if (pHero)
+        {
+            CoopDropHeldThrowable(*pHero);
+            CoopOnHeroGone(slot); // Sperren frei, jeder steuert wieder seinen Abe
+            pHero->field_19C_throwable_count = 0;
+        }
+    }
+    const WorldResetState reset = sTravel.mReset;
+    CoopResetState(); // Schnappschuesse, Mudokon-Besitzer, Reisen: alles aus der alten Welt
+    sTravel.mReset = reset;
+    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    {
+        if (Coop().mPlayers.HeroAt(slot))
+        {
+            CoopControlled(slot) = Coop().mPlayers.HeroAt(slot); // CoopResetState hat auch das geleert
+        }
+    }
+
+    SaveGame::LoadFromMemory_459970(&gSaveBuffer_505668, 1);
+    gSaveBuffer_505668.field_238_current_camera = gSaveBuffer_505668.field_216_saved_camera;
+    gSaveBuffer_505668.field_234_current_level = gSaveBuffer_505668.field_212_saved_level;
+    gSaveBuffer_505668.field_236_current_path = gSaveBuffer_505668.field_214_saved_path;
+    sTravel.mReset.mSeenKilled = sKilledMudokons_5076BC;
+
+    ParkInPlace(1, false);
+    sTravel.mReloading = true;
+}
+
+// Slot 0 steht: Slot 1 daneben, beide bekommen dort ihren Speicherpunkt.
+void FinishReload()
+{
+    const Abe* pFirst = Coop().mPlayers.HeroAt(0);
+    if (!pFirst || pFirst->field_FC_current_motion == eAbeMotions::Motion_62_LoadedSaveSpawn_45ADD0
+        || gMap_507BA8.field_6_state != Map::CamChangeStates::eInactive_0)
+    {
+        return;
+    }
+    sTravel.mReloading = false;
+    Coop().mPlayers.HeroAt(1)->field_100_health = FP_FromInteger(1);
+    PlacePartnersBeside(0, OthersMask(0));
+    Coop().mArrivalPending = true;
+    Coop().mArrivalSlot = 0;
+}
+
+// true: die Antworten dieses Takts gehoeren der Mudokon-Abfrage.
+bool StepWorldResetPrompt()
+{
+    if (sTravel.mReloading)
+    {
+        FinishReload();
+        return true;
+    }
+
+    WorldResetIn in;
+    in.mKilled = sKilledMudokons_5076BC;
+    // Ohne Speicherpunkt (Pfad 0) gibt es nichts zu laden.
+    in.mCheckpointKilled = gSaveBuffer_505668.field_236_current_path ? gSaveBuffer_505668.field_2A2_killed_mudokons : sKilledMudokons_5076BC;
+    in.mBlocked = !Coop().mPlayers.HeroAt(1) || !HeroIsUp(0) || !HeroIsUp(1) || sTravel.mPendingSlot >= 0 || sTravel.mHomeValid
+                  || TravelPromptAsks(sTravel.mSlots, 0) || TravelPromptAsks(sTravel.mSlots, 1)
+                  || gMap_507BA8.field_6_state != Map::CamChangeStates::eInactive_0;
+    for (u32 slot = 0; slot < kTravelSlots; slot++)
+    {
+        in.mYes[slot] = sTravel.mLatchYes[slot];
+        in.mNo[slot] = sTravel.mLatchNo[slot];
+    }
+
+    const bool wasOpen = sTravel.mReset.mOpen;
+    const WorldResetAction action = StepWorldReset(sTravel.mReset, in);
+    if (action != WorldResetAction::eNone)
+    {
+        LOG_INFO("COOPRESET " << (action == WorldResetAction::eAsk ? "Frage" : action == WorldResetAction::eReset ? "Neustart" : "Abgelehnt")
+                              << " tote " << in.mKilled << " frame " << gnFrameCount_507670);
+    }
+    if (action == WorldResetAction::eReset)
+    {
+        ReloadCheckpoint();
+        return true;
+    }
+    return !in.mBlocked && (wasOpen || sTravel.mReset.mOpen);
+}
+
+} // namespace
+
 void CoopStepTravelPrompts()
 {
     if (!CoopFreeRoam())
@@ -586,6 +695,16 @@ void CoopStepTravelPrompts()
     }
     sTravel.mStepped = true;
     sTravel.mLastStepFrame = gnFrameCount_507670;
+
+    if (CoopNetplayInSession() && StepWorldResetPrompt())
+    {
+        for (u32 slot = 0; slot < kTravelSlots; slot++)
+        {
+            sTravel.mLatchYes[slot] = false;
+            sTravel.mLatchNo[slot] = false;
+        }
+        return;
+    }
 
     // Verwaiste Reise aufloesen: der Reisende kam nie an (z. B. unterwegs gestorben).
     if (sTravel.mPendingSlot >= 0 && gnFrameCount_507670 - sTravel.mPendingFrame > kPendingTimeoutFrames)
@@ -873,7 +992,8 @@ bool CoopTravelPending()
 
 bool CoopTravelPromptAsks(u32 slot)
 {
-    return CoopFreeRoam() && slot < kTravelSlots && TravelPromptAsks(sTravel.mSlots, slot);
+    return CoopFreeRoam() && slot < kTravelSlots
+        && (TravelPromptAsks(sTravel.mSlots, slot) || (sTravel.mReset.mOpen && !sTravel.mReset.mYes[slot]));
 }
 
 bool CoopCamRequestPending()
@@ -1038,6 +1158,15 @@ void CoopDrawTravelPrompt(PrimHeader** ppOt)
     if (TravelPromptAsks(sTravel.mSlots, local))
     {
         line1 = "Dein Freund will weiter. Mitkommen?";
+        line2 = "J oder L3 = Ja     N oder R3 = Nein";
+    }
+    else if (sTravel.mReset.mOpen && sTravel.mReset.mYes[local])
+    {
+        line1 = "Warte auf deinen Freund ...";
+    }
+    else if (sTravel.mReset.mOpen)
+    {
+        line1 = "Mudokon gestorben. Neu versuchen?";
         line2 = "J oder L3 = Ja     N oder R3 = Nein";
     }
     else if (sTravel.mDeclined[local] && gnFrameCount_507670 - sTravel.mDeclinedFrame[local] < kDeclinedTextFrames)
