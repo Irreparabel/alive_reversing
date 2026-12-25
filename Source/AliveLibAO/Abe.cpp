@@ -5169,6 +5169,25 @@ void Abe::Motion_17_HoistIdle_4269E0()
             {
                 if (pHoist->field_18_hoist_type == Path_Hoist::Type::eOffScreen)
                 {
+#if NETPLAY_COOP
+                    // COOP: Ohne Kamerawechsel denselben Sprung an den unteren Rand des Bildschirms darueber machen
+                    // (Map::ScreenChange: VSetYSpawn), sonst faellt und greift Abe endlos. Siehe CameraCell.hpp.
+                    // Pfadwechsel (PathTransition am Helden) laufen weiter ueber den Kamerawechsel, der alle mitnimmt.
+                    const s32 coopSlot = Coop().mPlayers.SlotOf(this);
+                    const CameraCell heroCell = CoopCellOf(*this);
+                    const CameraCell aboveCell{heroCell.mX, heroCell.mY - 1};
+                    if (coopSlot >= 0
+                        && !OffScreenHoistMovesCamera(CoopFreeRoam(), static_cast<u32>(coopSlot) == CoopCameraOwnerSlot(), heroCell, CoopCurrentCameraCell())
+                        && CoopCameraNumberAt(aboveCell) >= 0
+                        && !gMap_507BA8.TLV_Get_At_446260(FP_GetExponent(field_A8_xpos), FP_GetExponent(field_AC_ypos),
+                                                          FP_GetExponent(field_A8_xpos), FP_GetExponent(field_AC_ypos), TlvTypes::PathTransition_1))
+                    {
+                        LOG_INFO("COOPDIAG OffScreenHoist slot " << coopSlot << " ohne Kamerawechsel, zelle " << heroCell.mX << "/" << heroCell.mY);
+                        VSetYSpawn(aboveCell.mY * gMap_507BA8.field_D4_pPathData->field_E_grid_height, 1);
+                        field_FC_current_motion = eAbeMotions::Motion_67_ToOffScreenHoist_428C50;
+                        return;
+                    }
+#endif
                     if (gMap_507BA8.SetActiveCameraDelayed_444CA0(Map::MapDirections::eMapTop_2, this, -1))
                     {
                         PSX_Prevent_Rendering_44FFB0();

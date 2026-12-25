@@ -49,6 +49,14 @@ constexpr bool HeroMayStepCamera(bool onActivePath, CameraCell hero, CameraCell 
     return onActivePath && SameCameraCell(hero, camera);
 }
 
+// Hochziehen an einer Kante in den Bildschirm darueber (Path_Hoist eOffScreen): Darf dieser Held dabei die Kamera
+// mitnehmen? Map::SetActiveCameraDelayed_444CA0 sucht den Bildschirm ueber der KAMERA, nicht ueber dem Helden. Im freien
+// Modus gilt das daher nur fuer den Kameraeigner in der Kamerazelle; jeder andere klettert ohne Kamerawechsel.
+constexpr bool OffScreenHoistMovesCamera(bool freeRoam, bool isCameraOwner, CameraCell hero, CameraCell camera)
+{
+    return !freeRoam || (isCameraOwner && SameCameraCell(hero, camera));
+}
+
 // COOP: Rueckfall, damit die Kamera nicht auf einem leeren Raum festsitzt. Weil nur noch ein Held in der Kamerazelle
 // ausloesen darf, bewegte sich die Kamera nie mehr, sobald keiner mehr darin steht (Respawn neben einem Partner
 // ausserhalb, Aufzug ohne Kamerawechsel, beide in anderen Zeilen) - PullAlong braucht einen Anker im Bild.

@@ -757,6 +757,16 @@ TEST(CameraCell, NegativeKoordinatenRundenAb) {
     EXPECT_EQ(-2, CameraCellOf(-1025, 0, 1024, 480).mX);
 }
 
+TEST(CameraCell, HochziehenInDenBildschirmDarueber) {
+    // Spieltest 2026-12-25: Gast bei x 1564 y 581 (Zelle 1/1), Kamera beim Host auf 1/0 -> Endlosschleife.
+    const CameraCell guest = CameraCellOf(1564, 581, 1024, 480);
+    EXPECT_FALSE(OffScreenHoistMovesCamera(true, false, guest, CameraCell{1, 0}));
+    EXPECT_FALSE(OffScreenHoistMovesCamera(true, false, guest, guest)); // der Gast zieht die Kamera nie
+    EXPECT_FALSE(OffScreenHoistMovesCamera(true, true, guest, CameraCell{1, 0})); // Eigner ausserhalb der Kamerazelle
+    EXPECT_TRUE(OffScreenHoistMovesCamera(true, true, guest, guest));
+    EXPECT_TRUE(OffScreenHoistMovesCamera(false, false, guest, CameraCell{1, 0})); // ohne freien Modus wie Upstream
+}
+
 TEST(CameraCell, SteinNurInDerAktuellenKamerazelle) {
     // Lauf 2: Slot 0 benutzt bei x 2369 y 314 (Zelle 2/0) einen Handstein, die Kamera steht auf Zelle 1/2 -> Absturz.
     EXPECT_FALSE(HeroMayUseStone(true, CameraCellOf(2369, 314, 1024, 480), CameraCell{1, 2}));
