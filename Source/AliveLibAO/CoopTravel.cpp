@@ -17,6 +17,11 @@
 #include "CoopState.hpp"
 #include "CoopNetplay.hpp"
 #include "SaveGame.hpp"
+#include "LiftPoint.hpp"
+#include "PullRingRope.hpp"
+#include "OrbWhirlWind.hpp"
+#include "CircularFade.hpp"
+#include "DeathFadeOut.hpp"
 #include "../AliveLibCommon/Netplay/WorldResetPrompt.hpp"
 #include "../AliveLibAE/Renderer/IRenderer.hpp"
 
@@ -576,6 +581,38 @@ bool HeroIsUp(u32 slot)
         && pHero->field_FC_current_motion != eAbeMotions::Motion_61_Respawn_42CD20;
 }
 
+// Was der Abe aus der alten Welt festhaelt, wie beim Zerstoeren freigeben. Kill_Objects_451720 laesst Objekte mit
+// Referenz stehen; sonst blieben Seil, Gesang, Aufzug oder Blende am neu geladenen Abe haengen.
+void ReleaseHeroRefs(Abe& hero)
+{
+    const auto release = [](auto*& pObj)
+    {
+        if (pObj)
+        {
+            pObj->field_C_refCount--;
+            pObj->field_6_flags.Set(BaseGameObject::eDead_Bit3);
+            pObj = nullptr;
+        }
+    };
+    if (hero.field_F8_pLiftPoint)
+    {
+        hero.field_F8_pLiftPoint->VRemove_451680(&hero);
+        hero.field_F8_pLiftPoint->field_C_refCount--;
+        hero.field_F8_pLiftPoint = nullptr;
+    }
+    if (hero.field_18C_pObjToPossess)
+    {
+        hero.field_18C_pObjToPossess->field_C_refCount--; // das Ziel selbst raeumt Kill_Objects weg
+        hero.field_18C_pObjToPossess = nullptr;
+    }
+    release(hero.field_188_pOrbWhirlWind);
+    release(hero.field_160_pRope);
+    release(hero.field_158_pDeathFadeout);
+    release(hero.field_164_pCircularFade);
+    hero.field_15C_pThrowable = nullptr;
+    hero.field_198_pThrowable = nullptr;
+}
+
 // Wie ein geladener Spielstand (SaveGame::Apply): Objekte weg, Welt und Slot 0 aus dem Speicherpunkt. Nur ausserhalb
 // der Objekt-Updates aufrufen (Kill_Objects_451720 aendert die Liste).
 void ReloadCheckpoint()
@@ -588,6 +625,7 @@ void ReloadCheckpoint()
             CoopDropHeldThrowable(*pHero);
             CoopOnHeroGone(slot); // Sperren frei, jeder steuert wieder seinen Abe
             pHero->field_19C_throwable_count = 0;
+            ReleaseHeroRefs(*pHero);
         }
     }
     const WorldResetState reset = sTravel.mReset;
