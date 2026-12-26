@@ -1,24 +1,95 @@
-﻿# R.E.L.I.V.E. Coop (online co-op fork, work in progress)
+<div align="center">
 
-This fork adds **online two-player co-op for Oddworld: Abe's Oddysee (AO)** on top of R.E.L.I.V.E. (lockstep netplay, host + guest).
-Each player can walk in their own screen of the same path; going to another path or level is a joint decision with a Yes/No prompt
-(keyboard **J** / **N**, gamepad **L3** / **R3**). Use `-coop_leash` on both sides for the old shared-screen mode.
+# Oddworld: Abe's Oddysee – Online-Koop
 
-![Two players, two different screens of the same path](docs/media/abecoop.gif)
+**Zwei Abes. Zwei PCs. Ein Abenteuer.**
 
-*Left and right: the two players' own windows. Each Abe is in a different screen of the same path.*
+Ein Fan-Mod, der *Abe's Oddysee* um Online-Koop für zwei Spieler erweitert – auf Basis von [R.E.L.I.V.E.](https://github.com/AliveTeam/alive_reversing)
 
-**Status: early test build, not released.** Expect bugs. Please report them as issues (include `logs/myeasylog.log` of both players).
+### [⬇ Testversion herunterladen](https://github.com/Irreparabel/oddworld-abes-oddysee-coop/releases) · [🐞 Fehler melden](https://github.com/Irreparabel/oddworld-abes-oddysee-coop/issues)
 
-- You need your own copy of the original game data; none is included here.
-- Build instructions: [docs/BUILD.md](docs/BUILD.md). Coop must be built with `NETPLAY_COOP=ON`.
-- Hosting/joining: `relive.exe -host=7777` (prints a session code), the other player runs `relive.exe -join=<host-ip>:7777 -code=<CODE>`.
-  `Scripts/CoopLauncher.cmd` is a small Windows window for this (copy it next to `relive.exe`). The host needs UDP port forwarding or a VPN such as Tailscale/ZeroTier.
-- Test checklist for the community: [docs/COOP-LOCAL.md](docs/COOP-LOCAL.md). Determinism notes: [docs/DETERMINISM.md](docs/DETERMINISM.md).
+![Zwei Spieler in zwei verschiedenen Bildschirmen](docs/media/abecoop.gif)
 
-The original R.E.L.I.V.E. README follows.
+*Links und rechts die Fenster der beiden Spieler: Jeder Abe ist in einem anderen Bildschirm desselben Abschnitts.*
+
+</div>
+
+> [!WARNING]
+> **Frühe Testversion.** Vieles ist noch wenig im Spiel erprobt, und es gibt bekannte Fehler. Du brauchst deine **eigene Kopie** von Abe's Oddysee – Spieldaten sind nicht enthalten.
 
 ---
+
+## 🎮 Was alles geht
+
+### Gemeinsam spielen
+- **Online zu zweit**: Einer hostet, der andere tritt mit einem Sitzungscode bei.
+- **Frei im selben Abschnitt**: Jeder kann in seinem eigenen Bildschirm unterwegs sein.
+- **Gemeinsamer Bildschirm** als Option, wenn ihr lieber zusammenbleibt.
+- **Zusammen weiterreisen**: Vor Türen, Brunnen, Vogelportalen und Bildschirmrändern wird der andere gefragt. Beim Wechsel kommen immer beide mit.
+- **Spielstand laden**: Der Host wählt „Load“, der Mitspieler muss dem Empfang zustimmen.
+
+### Mudokons und Gegner
+- **Zwei Gruppen**: Ein „Hallo“ holt alle freien Mudokons im Bild, jeder Abe führt und kommandiert seine eigenen. Zum Übergeben „Warte“, dann sagt der andere „Hallo“.
+- **Zwei Sligs gleichzeitig**: Beide Abes können je einen übernehmen.
+
+### Tod und Neustart
+| Was passiert | Ergebnis |
+| --- | --- |
+| Ein Abe stirbt | Er kommt zurück, der andere spielt weiter. Die Welt bleibt, wie sie ist. |
+| Beide sind gleichzeitig tot | Der ganze Speicherpunkt wird neu geladen (nicht bei gemeinsamem Bildschirm). |
+| Ein Mudokon stirbt | Beide werden gefragt, ob es zurück zum Speicherpunkt gehen soll. |
+
+---
+
+## 🚀 Loslegen in 4 Schritten
+
+1. **Herunterladen:** die neueste `OddworldCoop-testN.zip` unter [Releases](https://github.com/Irreparabel/oddworld-abes-oddysee-coop/releases).
+2. **Entpacken:** alle Dateien in deinen installierten *Abe's Oddysee*-Ordner.
+3. **Starten:** `CoopLauncher.cmd` öffnen.
+4. **Verbinden:**
+   - **Host:** Port eingeben (z. B. `7777`), „Hosten“ klicken und IP, Port und Code an den Mitspieler schicken.
+   - **Mitspieler:** diese drei Angaben unter „Beitreten“ eintragen.
+
+**Wichtig**
+- Beide brauchen **exakt dieselbe Version** und dieselbe Bildschirm-Option.
+- Der Host braucht eine **UDP-Portweiterleitung**, ein VPN (z. B. Tailscale, ZeroTier) oder einen eigenen Server als Weiterleitung.
+- Nur Windows. Zum Ausprobieren allein gibt es im Launcher den **Selbsttest**.
+
+## ⌨️ Abfragen beantworten
+
+| Antwort | Tastatur | Gamepad |
+| --- | :---: | :---: |
+| Ja | **J** | **L3** |
+| Nein | **N** | **R3** |
+
+---
+
+## 🐞 Bekannte Probleme
+- Der Sound kann sich aufhängen, z. B. nach dem Betreten eines geheimen Raums. Wird untersucht.
+- Die Level sind für einen Abe gebaut. Rätsel können sich anders verhalten als gewohnt.
+- Mudokon-Gruppen und die neuesten Neustart- und Reiseregeln sind noch kaum im Spiel getestet.
+
+**Fehler melden:** Bitte ein [Issue](https://github.com/Irreparabel/oddworld-abes-oddysee-coop/issues) anlegen, mit Uhrzeit und `logs/myeasylog.log` von **beiden** Spielern. Das Log kann persönliche Angaben wie IP-Adressen enthalten – vor dem Hochladen kurz durchsehen.
+
+---
+
+## 🛠 Für Entwickler
+Das Netzwerkspiel läuft im Lockstep: Beide PCs rechnen dieselbe Simulation und tauschen nur Eingaben aus.
+
+- [Bauen](docs/BUILD.md) (Koop mit `NETPLAY_COOP=ON`)
+- [Test-Checkliste](docs/COOP-LOCAL.md)
+- [Notizen zum Determinismus](docs/DETERMINISM.md)
+
+## 🇬🇧 In short
+Unofficial two-player online co-op for *Oddworld: Abe's Oddysee*, built on R.E.L.I.V.E. Early test build. You need your own copy of the game. Download from Releases, unzip into the game folder, run `CoopLauncher.cmd`.
+
+---
+
+*Inoffizielles Fanprojekt, ohne Verbindung zu Oddworld Inhabitants. Alle Rechte an Oddworld liegen bei den jeweiligen Inhabern. Die Engine stammt vom R.E.L.I.V.E.-Team.*
+
+<details>
+<summary><b>Ursprüngliche R.E.L.I.V.E.-Beschreibung</b></summary>
+
 # R.E.L.I.V.E.
 An Open-Source Engine Replacement for Oddworld: Abe's Oddysee and Oddworld: Abe's Exoddus.
 
@@ -108,5 +179,7 @@ make -j$(nproc)
 
 4. Once the build has finished successfully, you'll find the relive executable in `build/Source/relive/Debug`.
 5. You can optionally install the package using `make install` or create a Debian-compatible package using `cpack -G DEB`.
+
+</details>
 
 </details>
