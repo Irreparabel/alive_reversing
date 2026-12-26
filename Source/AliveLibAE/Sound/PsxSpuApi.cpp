@@ -1,3 +1,4 @@
+#include "logger.hpp"
 #include "stdafx.h"
 #include "PsxSpuApi.hpp"
 #include "Function.hpp"
@@ -1371,6 +1372,29 @@ EXPORT void CC SsSeqCalledTbyT_4FDC80()
                 }
             }
             MIDI_ADSR_Update_4FDCE0();
+
+            // COOPSND: alle 5 s festhalten, was noch klingt; eine Luecke im Takt zeigt, dass niemand getickt hat.
+            static u32 sLastDump = 0;
+            static u32 sLastTick = 0;
+            if (sLastTick && currentTime - sLastTick > 1000)
+            {
+                LOG_INFO("COOPSND takt stand " << currentTime - sLastTick << " ms");
+            }
+            sLastTick = currentTime;
+            if (currentTime - sLastDump >= 5000)
+            {
+                sLastDump = currentTime;
+                for (s32 i = 0; i < kNumChannels; i++)
+                {
+                    const MIDI_Channel& c = gSpuVars->sMidi_Channels().channels[i];
+                    const s32 age = static_cast<s32>(currentTime - c.field_14_time);
+                    if (c.field_1C_adsr.field_3_state && age > 3000)
+                    {
+                        LOG_INFO("COOPSND ton kanal " << i << " programm " << static_cast<s32>(c.field_1C_adsr.field_1_program)
+                                 << " stufe " << static_cast<s32>(c.field_1C_adsr.field_3_state) << " seit " << age << " ms");
+                    }
+                }
+            }
         }
     }
 }

@@ -989,6 +989,8 @@ void MusicController::UpdateMusic_442C20()
 
         if (idx >= 0)
         {
+            LOG_INFO("COOPSND musik typ " << static_cast<s32>(field_3A_type) << " seq " << static_cast<s32>(rec2s_4CD5A8[idx].field_0_idx)
+                     << " vol " << field_4C_current_vol << " zeit " << counterVal << " frame " << gnFrameCount_507670);
             field_38_music_seq = rec2s_4CD5A8[idx].field_0_idx;
             field_3C_music_seq_duration = (counterVal) + rec2s_4CD5A8[idx].field_2_duration;
             SND_SEQ_Play_477760(field_38_music_seq, 1, field_4C_current_vol, field_4C_current_vol);
