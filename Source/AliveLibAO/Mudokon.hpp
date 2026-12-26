@@ -210,6 +210,8 @@ public:
     EXPORT GameSpeakEvents LastGameSpeak_4400B0();
 
     void AddAlerted();
+    bool CoopMayAnswerHello(); // COOP:
+    bool CoopIsWaiting() const; // COOP:
 
     void RemoveAlerted();
 

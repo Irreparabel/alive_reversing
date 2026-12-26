@@ -38,6 +38,7 @@
 #include "GameAutoPlayer.hpp"
 #if NETPLAY_COOP
 #include "CoopState.hpp"
+#include "Mudokon.hpp"
 #include "../AliveLibCommon/Netplay/ScopedPlayerContext.hpp"
 #include "../AliveLibCommon/Netplay/CoopPadSplit.hpp"
 #include "CoopNetplay.hpp"
@@ -516,7 +517,7 @@ EXPORT void CC Game_Loop_437630()
                             else if (pObjIter->field_4_typeId == Types::eMudokon_52 || pObjIter->field_4_typeId == Types::eMudokon_75)
                             {
                                 // COOP: Der Mudokon liest an 45 Stellen sActiveHero_507678; er handelt im Namen seines Besitzers.
-                                Abe* pOwner = CoopMudokonHero(*static_cast<BaseAliveGameObject*>(pObjIter));
+                                Abe* pOwner = CoopMudokonHero(*static_cast<Mudokon*>(pObjIter));
                                 ScopedPlayerContext<Abe*, u16> coopContext(sActiveHero_507678, sCurrentControllerIndex_5076B8, pOwner, sCurrentControllerIndex_5076B8);
                                 pObjIter->VUpdate();
                             }

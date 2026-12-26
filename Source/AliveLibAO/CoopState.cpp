@@ -6,6 +6,8 @@
 #include "../AliveLibCommon/Netplay/CellCamera.hpp"
 #include <unordered_map>
 #include "Abe.hpp"
+#include "Mudokon.hpp"
+#include "GameSpeak.hpp"
 #include "Elum.hpp"
 #include "Throwable.hpp"
 #include "Grenade.hpp" // gInfiniteGrenades_5076EC
@@ -562,7 +564,12 @@ void CoopNoteAbeSpeech()
     sSpeechCount++;
 }
 
-Abe* CoopMudokonHero(BaseAliveGameObject& mud)
+bool CoopMudokonGroups()
+{
+    return Coop().mPlayers.Count() > 1;
+}
+
+Abe* CoopMudokonHero(Mudokon& mud)
 {
     // Ein neu gesehener Mudokon kennt aeltere Rufe nicht.
     MudokonEntry& entry = sMudokons.emplace(&mud, MudokonEntry{-1, sSpeechCount}).first->second;
@@ -576,7 +583,15 @@ Abe* CoopMudokonHero(BaseAliveGameObject& mud)
 #endif
     entry.mHeardSpeech = sSpeechCount;
 
-    const s32 owner = MudokonOwnerAfterSpeech(entry.mOwnerSlot, sSpeakerSlot, heard);
+    const bool refused = heard
+        && MudokonRefusesSpeaker(entry.mOwnerSlot, sSpeakerSlot, CoopActiveSlotMask(), mud.field_144_flags.Get(Mudokon::e144_Bit9),
+                                 mud.CoopIsWaiting(), pEventSystem_4FF954->field_10_last_event == GameSpeakEvents::eHello_9);
+    if (refused)
+    {
+        // Als gehoert abhaken, damit sein Gehirn den Befehl des anderen Abe nicht ausfuehrt.
+        mud.field_128 = pEventSystem_4FF954->field_18_last_event_index;
+    }
+    const s32 owner = MudokonOwnerAfterSpeech(entry.mOwnerSlot, sSpeakerSlot, heard && !refused);
     if (owner != entry.mOwnerSlot)
     {
         entry.mOwnerSlot = owner;

@@ -1222,6 +1222,20 @@ void Mudokon::RemoveAlerted()
     }
 }
 
+bool Mudokon::CoopMayAnswerHello()
+{
+    // COOP: Mit zwei Abes antwortet jeder freie Mudokon im Bild.
+    return CoopMudokonGroups() || (sAlertedMudCount_507B90 == 0 && IAmNearestToAbe_440120());
+}
+
+bool Mudokon::CoopIsWaiting() const
+{
+    // Zuhoeren-Gehirn: 6 = wartet, 8 = haelt gerade an, 10 = sagt "okay" und wartet danach.
+    return field_1B8_brain_idx == 10
+        && (field_1BA_brain_sub_state == 6 || field_1BA_brain_sub_state == 8
+            || (field_1BA_brain_sub_state == 10 && field_1B0 == 6));
+}
+
 s16 Mudokon::IAmNearestToAbe_440120()
 {
     for (s32 i = 0; i < gBaseAliveGameObjects_4FC8A0->Size(); i++)
@@ -3415,7 +3429,7 @@ s16 Mudokon::Brain_StandScrub_8_441F40()
             return 1;
 
         case 1:
-            if (last_speak == GameSpeakEvents::eHello_9 && sAlertedMudCount_507B90 == 0 && IAmNearestToAbe_440120())
+            if (last_speak == GameSpeakEvents::eHello_9 && CoopMayAnswerHello())
             {
                 AddAlerted();
                 field_FE_next_motion = eMudMotions::Motion_21_StandScrubToIdle_43D8F0;
@@ -3437,7 +3451,7 @@ s16 Mudokon::Brain_StandScrub_8_441F40()
             return field_1BA_brain_sub_state;
 
         case 2:
-            if (last_speak == GameSpeakEvents::eHello_9 && sAlertedMudCount_507B90 == 0 && IAmNearestToAbe_440120())
+            if (last_speak == GameSpeakEvents::eHello_9 && CoopMayAnswerHello())
             {
                 AddAlerted();
                 field_FE_next_motion = eMudMotions::Motion_21_StandScrubToIdle_43D8F0;
@@ -3547,7 +3561,7 @@ s16 Mudokon::Brain_CrouchScrub_9_4422A0()
             return 2;
 
         case 1:
-            if (last_speak == GameSpeakEvents::eHello_9 && sAlertedMudCount_507B90 == 0 && IAmNearestToAbe_440120())
+            if (last_speak == GameSpeakEvents::eHello_9 && CoopMayAnswerHello())
             {
                 AddAlerted();
                 field_1C0_timer = gnFrameCount_507670 + 15;
@@ -3573,7 +3587,7 @@ s16 Mudokon::Brain_CrouchScrub_9_4422A0()
             return 2;
 
         case 2:
-            if (last_speak != GameSpeakEvents::eHello_9 || sAlertedMudCount_507B90 || !IAmNearestToAbe_440120())
+            if (last_speak != GameSpeakEvents::eHello_9 || !CoopMayAnswerHello())
             {
                 if (field_FC_current_motion == eMudMotions::Motion_23_CrouchIdle_43E590)
                 {
@@ -3623,7 +3637,7 @@ s16 Mudokon::Brain_CrouchScrub_9_4422A0()
             break;
 
         case 4:
-            if (last_speak != GameSpeakEvents::eHello_9 || sAlertedMudCount_507B90 || !IAmNearestToAbe_440120())
+            if (last_speak != GameSpeakEvents::eHello_9 || !CoopMayAnswerHello())
             {
                 if (static_cast<s32>(gnFrameCount_507670) > field_1C0_timer)
                 {
@@ -4042,7 +4056,7 @@ s16 Mudokon::Brain_ListeningToAbe_10_440300()
                     field_A8_xpos,
                     field_AC_ypos,
                     1)
-                && sAlertedMudCount_507B90 <= 1)
+                && (CoopMudokonGroups() || sAlertedMudCount_507B90 <= 1))
             {
                 if (!VIsFacingMe(sActiveHero_507678))
                 {
@@ -4489,7 +4503,7 @@ s16 Mudokon::Brain_Chant_14_442710()
                 return 3;
             }
 
-            if (lastSpeak == GameSpeakEvents::eHello_9 && sAlertedMudCount_507B90 == 0 && IAmNearestToAbe_440120())
+            if (lastSpeak == GameSpeakEvents::eHello_9 && CoopMayAnswerHello())
             {
                 AddAlerted();
                 field_1C0_timer = gnFrameCount_507670 + 15;

@@ -721,6 +721,23 @@ TEST(MudokonOwner, OhneLebendenBesitzerZaehltDerNaechste) {
     EXPECT_EQ(0, MudokonEffectiveSlot(1, 0, 0b01u));
 }
 
+TEST(MudokonOwner, FolgenderHoertNurAufSeinenAbe) {
+    EXPECT_TRUE(MudokonRefusesSpeaker(0, 1, 0b11u, true, false, false));
+    EXPECT_TRUE(MudokonRefusesSpeaker(0, 1, 0b11u, true, false, true));
+    EXPECT_FALSE(MudokonRefusesSpeaker(0, 0, 0b11u, true, false, false));
+}
+
+TEST(MudokonOwner, WartendenUebernimmtDerAndereNurMitHallo) {
+    EXPECT_FALSE(MudokonRefusesSpeaker(0, 1, 0b11u, true, true, true));
+    EXPECT_TRUE(MudokonRefusesSpeaker(0, 1, 0b11u, true, true, false));
+}
+
+TEST(MudokonOwner, FreierOderVerwaisterHoertAufJeden) {
+    EXPECT_FALSE(MudokonRefusesSpeaker(0, 1, 0b11u, false, false, true));
+    EXPECT_FALSE(MudokonRefusesSpeaker(-1, 1, 0b11u, true, false, false));
+    EXPECT_FALSE(MudokonRefusesSpeaker(0, 1, 0b10u, true, false, false));
+}
+
 TEST(OutOfMap, HeldUnterDemKartenbodenStirbt) {
     // Lauf 4 (netbot 7/8): Abe faellt nach dem Teleport aus MapFollowMe unter den Pfad (Boden 1440) und faellt ewig.
     EXPECT_TRUE(HeroFellOutOfMap(1441, 1440, true, true, false, false));

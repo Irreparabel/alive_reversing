@@ -22,6 +22,7 @@ class BaseAliveGameObject;
 class BaseAnimatedWithPhysicsGameObject;
 class BaseGameObject;
 class BirdPortal;
+class Mudokon;
 
 // COOP: einziger neuer Zustandshalter des Zwei-Spieler-Coop in AO
 struct CoopState final
@@ -117,11 +118,13 @@ u32 CoopActiveSlotMask();
 // COOP: true, wenn der laufende Heldentod den Elum in Ruhe lassen muss (Regel: Netplay/ElumSurvival.hpp).
 bool CoopElumSurvivesDeath();
 
+// COOP: Mit zwei Abes hoeren mehrere Mudokons gleichzeitig (Upstream: hoechstens einer).
+bool CoopMudokonGroups();
 // COOP: Mudokon-Besitz (Regel: Netplay/MudokonOwner.hpp).
 // CoopNoteAbeSpeech merkt sich im Helden- bzw. Reiter-Kontext, welcher Abe gerade gesprochen hat.
 void CoopNoteAbeSpeech();
 // Held, in dessen Namen dieser Mudokon jetzt handelt; aktualisiert dabei den Besitzer. Lebt niemand, sActiveHero_507678.
-Abe* CoopMudokonHero(BaseAliveGameObject& mud);
+Abe* CoopMudokonHero(Mudokon& mud);
 // COOP: Task 8, hoert der Zuhoerer GameSpeak? Upstream: er steht im Bild (Map::Is_Point_In_Current_Camera_4449C0 mit
 // width). Im freien Modus: er steht im Bild der Zelle des zuletzt sprechenden Abe (der Ruf geht nicht durch Waende
 // anderer Bildschirme); ist kein Sprecher bekannt, im Bild einer aktiven Zelle. Nur im Coop-Build.
