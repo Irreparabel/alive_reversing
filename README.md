@@ -6,7 +6,7 @@
 
 Ein Fan-Mod, der *Abe's Oddysee* um Online-Koop für zwei Spieler erweitert – auf Basis von [R.E.L.I.V.E.](https://github.com/AliveTeam/alive_reversing)
 
-### [⬇ Testversion herunterladen](https://github.com/Irreparabel/oddworld-abes-oddysee-coop/releases) · [🐞 Fehler melden](https://github.com/Irreparabel/oddworld-abes-oddysee-coop/issues)
+### [Testversion herunterladen](https://github.com/Irreparabel/oddworld-abes-oddysee-coop/releases) · [Fehler melden](https://github.com/Irreparabel/oddworld-abes-oddysee-coop/issues)
 
 ![Zwei Spieler in zwei verschiedenen Bildschirmen](docs/media/abecoop.gif)
 
@@ -19,7 +19,7 @@ Ein Fan-Mod, der *Abe's Oddysee* um Online-Koop für zwei Spieler erweitert – 
 
 ---
 
-## 🎮 Was alles geht
+## Was alles geht
 
 ### Gemeinsam spielen
 - **Online zu zweit**: Einer hostet, der andere tritt mit einem Sitzungscode bei.
@@ -41,7 +41,7 @@ Ein Fan-Mod, der *Abe's Oddysee* um Online-Koop für zwei Spieler erweitert – 
 
 ---
 
-## 🚀 Loslegen in 4 Schritten
+## Loslegen in 4 Schritten
 
 1. **Herunterladen:** die neueste `OddworldCoop-testN.zip` unter [Releases](https://github.com/Irreparabel/oddworld-abes-oddysee-coop/releases).
 2. **Entpacken:** alle Dateien in deinen installierten *Abe's Oddysee*-Ordner.
@@ -55,7 +55,7 @@ Ein Fan-Mod, der *Abe's Oddysee* um Online-Koop für zwei Spieler erweitert – 
 - Der Host braucht eine **UDP-Portweiterleitung**, ein VPN (z. B. Tailscale, ZeroTier) oder einen eigenen Server als Weiterleitung.
 - Nur Windows. Zum Ausprobieren allein gibt es im Launcher den **Selbsttest**.
 
-## ⌨️ Abfragen beantworten
+## Abfragen beantworten
 
 | Antwort | Tastatur | Gamepad |
 | --- | :---: | :---: |
@@ -64,7 +64,7 @@ Ein Fan-Mod, der *Abe's Oddysee* um Online-Koop für zwei Spieler erweitert – 
 
 ---
 
-## 🐞 Bekannte Probleme
+## Bekannte Probleme
 - Der Sound kann sich aufhängen, z. B. nach dem Betreten eines geheimen Raums. Wird untersucht.
 - Die Level sind für einen Abe gebaut. Rätsel können sich anders verhalten als gewohnt.
 - Mudokon-Gruppen und die neuesten Neustart- und Reiseregeln sind noch kaum im Spiel getestet.
@@ -73,14 +73,14 @@ Ein Fan-Mod, der *Abe's Oddysee* um Online-Koop für zwei Spieler erweitert – 
 
 ---
 
-## 🛠 Für Entwickler
+## Für Entwickler
 Das Netzwerkspiel läuft im Lockstep: Beide PCs rechnen dieselbe Simulation und tauschen nur Eingaben aus.
 
 - [Bauen](docs/BUILD.md) (Koop mit `NETPLAY_COOP=ON`)
 - [Test-Checkliste](docs/COOP-LOCAL.md)
 - [Notizen zum Determinismus](docs/DETERMINISM.md)
 
-## 🇬🇧 In short
+## In short
 Unofficial two-player online co-op for *Oddworld: Abe's Oddysee*, built on R.E.L.I.V.E. Early test build. You need your own copy of the game. Download from Releases, unzip into the game folder, run `CoopLauncher.cmd`.
 
 ---
