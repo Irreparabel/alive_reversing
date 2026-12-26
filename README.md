@@ -55,6 +55,77 @@ A fan mod that adds two-player online co-op to *Abe's Oddysee*, built on [R.E.L.
 - The host needs **UDP port forwarding**, a VPN (e.g. Tailscale, ZeroTier) or their own server as a relay.
 - Windows only. To try it on your own, use the self-test button ("Selbsttest") in the launcher.
 
+## How we host: through our own server
+
+We do not forward any ports on a home router. Instead, a small Ubuntu server with a public IP passes the game traffic on to the host's PC through a [WireGuard](https://www.wireguard.com/) tunnel.
+
+```
+Joining player  --UDP 7777-->  our server  ==WireGuard tunnel==>  host PC (runs the game)
+```
+
+The server does **not** run the game. It only forwards packets, so a very small one is enough. The joining player installs nothing extra and just enters the server's address.
+
+<details>
+<summary><b>Set it up yourself</b></summary>
+
+Replace everything in `<...>`. Never publish your private keys.
+
+**1. Server (Ubuntu):** install WireGuard and create one key pair for the server and one for the host PC.
+
+```bash
+sudo apt install wireguard-tools
+wg genkey | tee server.key | wg pubkey > server.pub
+wg genkey | tee host.key | wg pubkey > host.pub
+```
+
+**2. Server:** create `/etc/wireguard/wg0.conf`. `<interface>` is the network interface with the public IP (see `ip route`).
+
+```ini
+[Interface]
+Address = 10.77.0.1/24
+ListenPort = 51820
+PrivateKey = <server.key>
+PostUp = sysctl -q -w net.ipv4.ip_forward=1
+PostUp = iptables -t nat -A PREROUTING -i <interface> -p udp --dport 7777 -j DNAT --to-destination 10.77.0.2:7777
+PostUp = iptables -t nat -A POSTROUTING -o %i -p udp --dport 7777 -j MASQUERADE
+PostDown = iptables -t nat -D PREROUTING -i <interface> -p udp --dport 7777 -j DNAT --to-destination 10.77.0.2:7777
+PostDown = iptables -t nat -D POSTROUTING -o %i -p udp --dport 7777 -j MASQUERADE
+
+[Peer]
+PublicKey = <host.pub>
+AllowedIPs = 10.77.0.2/32
+```
+
+```bash
+sudo systemctl enable --now wg-quick@wg0
+```
+
+If your server's firewall drops forwarded packets by default, also allow forwarding to `wg0`.
+
+**3. Firewall:** allow incoming **UDP 51820** (tunnel) and **UDP 7777** (game), both on the server and in your provider's control panel if it has its own firewall.
+
+**4. Host PC (Windows):** install the WireGuard app, import this configuration and activate it.
+
+```ini
+[Interface]
+PrivateKey = <host.key>
+Address = 10.77.0.2/32
+
+[Peer]
+PublicKey = <server.pub>
+Endpoint = <server-ip>:51820
+AllowedIPs = 10.77.0.1/32
+PersistentKeepalive = 25
+```
+
+**5. Play:** the host clicks "Hosten" with port `7777`. The other player joins with `<server-ip>`, port `7777` and the session code. If Windows asks about the firewall, allow the game.
+
+Only the player with `10.77.0.2` can host this way. For the other player to host, they need their own tunnel and the forwarding rule has to point to them.
+
+</details>
+
+---
+
 ## Answering prompts
 
 In-game prompts are currently in German.
