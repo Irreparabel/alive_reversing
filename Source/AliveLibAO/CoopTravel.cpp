@@ -249,6 +249,30 @@ void CarryElumBeside(u32 slot, const BaseAliveGameObject& anchor, u32 travellerS
 // Die Helden aus mask (lebend, selbst gesteuert, ohne den Reisenden) neben den Koerper des Reisenden setzen. Die Groesse
 // kommt vom Reisenden (Handle_PathTransition_444DD0 skaliert im Coop-Build den Ausloeser, nicht Abe 1). Ein Elum-Reiter
 // reist samt Elum mit (Abschluss-Review B-I2).
+// Ein toter, sterbender oder respawnender Mitreisender kommt lebend mit: sonst bekaeme er den neuen Pfad, behielte die
+// Koordinaten des alten und fiele ausserhalb der Karte.
+void ReviveForArrival(Abe& hero, u32 slot)
+{
+    LOG_INFO("COOPPROMPT Wiederbelebt slot " << slot << " leben " << FP_GetExponent(hero.field_100_health * FP_FromInteger(100))
+             << " bewegung " << hero.field_FC_current_motion << " x " << FP_GetExponent(hero.field_A8_xpos) << " y " << FP_GetExponent(hero.field_AC_ypos)
+             << " frame " << gnFrameCount_507670);
+    hero.field_100_health = FP_FromInteger(1);
+    hero.field_106_shot = 0;
+    hero.field_10A_flags.Clear(Flags_10A::e10A_Bit5_Electrocuted);
+    hero.field_2A8_flags.Clear(Flags_2A8::e2A8_Bit6_bShrivel);
+    const auto release = [](auto*& pObj)
+    {
+        if (pObj)
+        {
+            pObj->field_C_refCount--;
+            pObj->field_6_flags.Set(BaseGameObject::eDead_Bit3);
+            pObj = nullptr;
+        }
+    };
+    release(hero.field_158_pDeathFadeout); // sonst bliebe sein Bild schwarz
+    release(hero.field_164_pCircularFade);
+}
+
 void PlacePartnersBeside(u32 travellerSlot, u32 mask)
 {
     const BaseAliveGameObject* pAnchor = SlotBody(travellerSlot);
@@ -264,9 +288,14 @@ void PlacePartnersBeside(u32 travellerSlot, u32 mask)
             CarryElumBeside(slot, *pAnchor, travellerSlot);
             continue;
         }
-        if (slot == travellerSlot || !(mask & (1u << slot)) || !SelfControlled(slot))
+        // Nur wer etwas anderes steuert (besessener Gegner), bleibt stehen. Tote kommen mit.
+        if (slot == travellerSlot || !(mask & (1u << slot)) || !pHero || CoopControlled(slot) != static_cast<BaseAliveGameObject*>(pHero))
         {
             continue;
+        }
+        if (!(CoopActiveSlotMask() & (1u << slot)))
+        {
+            ReviveForArrival(*pHero, slot);
         }
         CoopDropHeldThrowable(*pHero);
         if (pHero->field_FC_current_motion == eAbeMotions::Motion_156_DoorEnter_42D370)
@@ -748,6 +777,23 @@ void CoopStepTravelPrompts()
             sTravel = TravelState{};
         }
         return;
+    }
+
+    // COOPPROMPT: jeden Wechsel lebendig/nicht lebendig festhalten.
+    static u32 sLoggedActive = 0xFFFFFFFF;
+    const u32 active = CoopActiveSlotMask();
+    if (active != sLoggedActive)
+    {
+        sLoggedActive = active;
+        for (u32 slot = 0; slot < kTravelSlots; slot++)
+        {
+            if (const Abe* pHero = Coop().mPlayers.HeroAt(slot))
+            {
+                LOG_INFO("COOPPROMPT Zustand slot " << slot << " aktiv " << ((active >> slot) & 1u) << " leben " << FP_GetExponent(pHero->field_100_health * FP_FromInteger(100))
+                         << " bewegung " << pHero->field_FC_current_motion << " x " << FP_GetExponent(pHero->field_A8_xpos) << " y " << FP_GetExponent(pHero->field_AC_ypos)
+                         << " frame " << gnFrameCount_507670);
+            }
+        }
     }
 
     // Antworten jedes Takts merken, auch wenn kein Simulationsframe kommt (Lockstep-Pads, auf beiden PCs gleich).
