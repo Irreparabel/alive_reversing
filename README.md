@@ -1,94 +1,93 @@
 <div align="center">
 
-# Oddworld: Abe's Oddysee – Online-Koop
+# Oddworld: Abe's Oddysee – Online Co-op
 
-**Zwei Abes. Zwei PCs. Ein Abenteuer.**
+**Two Abes. Two PCs. One adventure.**
 
-Ein Fan-Mod, der *Abe's Oddysee* um Online-Koop für zwei Spieler erweitert – auf Basis von [R.E.L.I.V.E.](https://github.com/AliveTeam/alive_reversing)
+A fan mod that adds two-player online co-op to *Abe's Oddysee*, built on [R.E.L.I.V.E.](https://github.com/AliveTeam/alive_reversing)
 
-### [Testversion herunterladen](https://github.com/Irreparabel/oddworld-abes-oddysee-coop/releases) · [Fehler melden](https://github.com/Irreparabel/oddworld-abes-oddysee-coop/issues)
+### [Download the test build](https://github.com/Irreparabel/oddworld-abes-oddysee-coop/releases) · [Report a bug](https://github.com/Irreparabel/oddworld-abes-oddysee-coop/issues)
 
-![Zwei Spieler in zwei verschiedenen Bildschirmen](docs/media/abecoop.gif)
+![Two players in two different screens](docs/media/abecoop.gif)
 
-*Links und rechts die Fenster der beiden Spieler: Jeder Abe ist in einem anderen Bildschirm desselben Abschnitts.*
+*Left and right: the two players' own windows. Each Abe is in a different screen of the same section.*
 
 </div>
 
 > [!WARNING]
-> **Frühe Testversion.** Vieles ist noch wenig im Spiel erprobt, und es gibt bekannte Fehler. Du brauchst deine **eigene Kopie** von Abe's Oddysee – Spieldaten sind nicht enthalten.
+> **Early test build.** Much of it has had little in-game testing, and there are known bugs. You need your **own copy** of Abe's Oddysee – no game data is included.
 
 ---
 
-## Was alles geht
+## What you can do
 
-### Gemeinsam spielen
-- **Online zu zweit**: Einer hostet, der andere tritt mit einem Sitzungscode bei.
-- **Frei im selben Abschnitt**: Jeder kann in seinem eigenen Bildschirm unterwegs sein.
-- **Gemeinsamer Bildschirm** als Option, wenn ihr lieber zusammenbleibt.
-- **Zusammen weiterreisen**: Vor Türen, Brunnen, Vogelportalen und Bildschirmrändern wird der andere gefragt. Beim Wechsel kommen immer beide mit.
-- **Spielstand laden**: Der Host wählt „Load“, der Mitspieler muss dem Empfang zustimmen.
+### Play together
+- **Online for two:** one player hosts, the other joins with a session code.
+- **Roam freely within a section:** each player can be in their own screen.
+- **Shared screen** as an option if you prefer to stick together.
+- **Travel together:** at doors, wells, bird portals and screen edges the other player is asked first. When you move on, both Abes always come along.
+- **Load a save:** the host picks "Load", and the other player has to agree to receive it.
 
-### Mudokons und Gegner
-- **Zwei Gruppen**: Ein „Hallo“ holt alle freien Mudokons im Bild, jeder Abe führt und kommandiert seine eigenen. Zum Übergeben „Warte“, dann sagt der andere „Hallo“.
-- **Zwei Sligs gleichzeitig**: Beide Abes können je einen übernehmen.
+### Mudokons and enemies
+- **Two groups:** one "Hello" gets every free Mudokon on screen, and each Abe leads and commands their own. To hand one over, say "Wait", then the other Abe says "Hello".
+- **Two Sligs at once:** each Abe can possess one.
 
-### Tod und Neustart
-| Was passiert | Ergebnis |
+### Death and restart
+| What happens | Result |
 | --- | --- |
-| Ein Abe stirbt | Er kommt zurück, der andere spielt weiter. Die Welt bleibt, wie sie ist. |
-| Beide sind gleichzeitig tot | Der ganze Speicherpunkt wird neu geladen (nicht bei gemeinsamem Bildschirm). |
-| Ein Mudokon stirbt | Beide werden gefragt, ob es zurück zum Speicherpunkt gehen soll. |
+| One Abe dies | That Abe comes back, the other keeps playing. The world stays as it is. |
+| Both are dead at the same time | The whole checkpoint is reloaded (not with shared screen). |
+| A Mudokon dies | Both players are asked whether to go back to the checkpoint. |
 
 ---
 
-## Loslegen in 4 Schritten
+## Get started in 4 steps
 
-1. **Herunterladen:** die neueste `OddworldCoop-testN.zip` unter [Releases](https://github.com/Irreparabel/oddworld-abes-oddysee-coop/releases).
-2. **Entpacken:** alle Dateien in deinen installierten *Abe's Oddysee*-Ordner.
-3. **Starten:** `CoopLauncher.cmd` öffnen.
-4. **Verbinden:**
-   - **Host:** Port eingeben (z. B. `7777`), „Hosten“ klicken und IP, Port und Code an den Mitspieler schicken.
-   - **Mitspieler:** diese drei Angaben unter „Beitreten“ eintragen.
+1. **Download** the newest `OddworldCoop-testN.zip` from [Releases](https://github.com/Irreparabel/oddworld-abes-oddysee-coop/releases).
+2. **Unzip** all files into your installed *Abe's Oddysee* folder.
+3. **Start** `CoopLauncher.cmd`.
+4. **Connect** (the launcher is currently in German):
+   - **Host** (tab "Hosten"): enter a port (e.g. `7777`), click "Hosten" and send your IP, port and code to the other player.
+   - **Join** (tab "Beitreten"): enter those three values and click "Beitreten".
 
-**Wichtig**
-- Beide brauchen **exakt dieselbe Version** und dieselbe Bildschirm-Option.
-- Der Host braucht eine **UDP-Portweiterleitung**, ein VPN (z. B. Tailscale, ZeroTier) oder einen eigenen Server als Weiterleitung.
-- Nur Windows. Zum Ausprobieren allein gibt es im Launcher den **Selbsttest**.
+**Important**
+- Both players need **exactly the same build** and the same screen option.
+- The host needs **UDP port forwarding**, a VPN (e.g. Tailscale, ZeroTier) or their own server as a relay.
+- Windows only. To try it on your own, use the self-test button ("Selbsttest") in the launcher.
 
-## Abfragen beantworten
+## Answering prompts
 
-| Antwort | Tastatur | Gamepad |
+In-game prompts are currently in German.
+
+| Answer | Keyboard | Gamepad |
 | --- | :---: | :---: |
-| Ja | **J** | **L3** |
-| Nein | **N** | **R3** |
+| Yes | **J** | **L3** |
+| No | **N** | **R3** |
 
 ---
 
-## Bekannte Probleme
-- Der Sound kann sich aufhängen, z. B. nach dem Betreten eines geheimen Raums. Wird untersucht.
-- Die Level sind für einen Abe gebaut. Rätsel können sich anders verhalten als gewohnt.
-- Mudokon-Gruppen und die neuesten Neustart- und Reiseregeln sind noch kaum im Spiel getestet.
+## Known issues
+- Sound can get stuck, for example after entering a secret area. Under investigation.
+- The levels were designed for one Abe. Puzzles may behave differently than you are used to.
+- Mudokon groups and the newest restart and travel rules have hardly been tested in game.
 
-**Fehler melden:** Bitte ein [Issue](https://github.com/Irreparabel/oddworld-abes-oddysee-coop/issues) anlegen, mit Uhrzeit und `logs/myeasylog.log` von **beiden** Spielern. Das Log kann persönliche Angaben wie IP-Adressen enthalten – vor dem Hochladen kurz durchsehen.
-
----
-
-## Für Entwickler
-Das Netzwerkspiel läuft im Lockstep: Beide PCs rechnen dieselbe Simulation und tauschen nur Eingaben aus.
-
-- [Bauen](docs/BUILD.md) (Koop mit `NETPLAY_COOP=ON`)
-- [Test-Checkliste](docs/COOP-LOCAL.md)
-- [Notizen zum Determinismus](docs/DETERMINISM.md)
-
-## In short
-Unofficial two-player online co-op for *Oddworld: Abe's Oddysee*, built on R.E.L.I.V.E. Early test build. You need your own copy of the game. Download from Releases, unzip into the game folder, run `CoopLauncher.cmd`.
+**Reporting a bug:** please open an [issue](https://github.com/Irreparabel/oddworld-abes-oddysee-coop/issues) with the time it happened and `logs/myeasylog.log` from **both** players. The log may contain personal details such as IP addresses, so check it before uploading.
 
 ---
 
-*Inoffizielles Fanprojekt, ohne Verbindung zu Oddworld Inhabitants. Alle Rechte an Oddworld liegen bei den jeweiligen Inhabern. Die Engine stammt vom R.E.L.I.V.E.-Team.*
+## For developers
+Netplay uses lockstep: both PCs run the same simulation and only exchange inputs. Some of these documents are in German.
+
+- [Building](docs/BUILD.md) (co-op needs `NETPLAY_COOP=ON`)
+- [Test checklist](docs/COOP-LOCAL.md)
+- [Determinism notes](docs/DETERMINISM.md)
+
+---
+
+*Unofficial fan project, not affiliated with Oddworld Inhabitants. All rights to Oddworld belong to their respective owners. The engine is the work of the R.E.L.I.V.E. team.*
 
 <details>
-<summary><b>Ursprüngliche R.E.L.I.V.E.-Beschreibung</b></summary>
+<summary><b>Original R.E.L.I.V.E. README</b></summary>
 
 # R.E.L.I.V.E.
 An Open-Source Engine Replacement for Oddworld: Abe's Oddysee and Oddworld: Abe's Exoddus.
