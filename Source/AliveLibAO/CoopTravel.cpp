@@ -18,6 +18,7 @@
 #include "CoopNetplay.hpp"
 #include "SaveGame.hpp"
 #include "LiftPoint.hpp"
+#include "MusicController.hpp"
 #include "PullRingRope.hpp"
 #include "OrbWhirlWind.hpp"
 #include "CircularFade.hpp"
@@ -60,6 +61,7 @@ struct TravelState final
     TravelExit mPendingExit = {};
     u32 mParkedMask = 0;
     // Abfrage nach einem toten Mudokon; mReloading: der Spielstand laedt, Slot 1 wartet unsichtbar.
+    BothDeadState mBothDead{};
     WorldResetState mReset = {};
     bool mReloading = false;
     // Ohne Ausloeser Herausgeholte warten auf die Rueckkehr in den Pfad des Ankers (Handstein-Vorschau).
@@ -581,6 +583,15 @@ bool HeroIsUp(u32 slot)
         && pHero->field_FC_current_motion != eAbeMotions::Motion_61_Respawn_42CD20;
 }
 
+bool HeroIsDead(u32 slot)
+{
+    const Abe* pHero = Coop().mPlayers.HeroAt(slot);
+    return pHero
+        && (pHero->field_FC_current_motion == eAbeMotions::Motion_59_DeathDropFall_42CBE0
+            || pHero->field_FC_current_motion == eAbeMotions::Motion_60_Dead_42C4C0
+            || pHero->field_FC_current_motion == eAbeMotions::Motion_61_Respawn_42CD20);
+}
+
 // Was der Abe aus der alten Welt festhaelt, wie beim Zerstoeren freigeben. Kill_Objects_451720 laesst Objekte mit
 // Referenz stehen; sonst blieben Seil, Gesang, Aufzug oder Blende am neu geladenen Abe haengen.
 void ReleaseHeroRefs(Abe& hero)
@@ -659,8 +670,21 @@ void FinishReload()
         return;
     }
     sTravel.mReloading = false;
-    Coop().mPlayers.HeroAt(1)->field_100_health = FP_FromInteger(1);
+    Abe* pSecond = Coop().mPlayers.HeroAt(1);
+    pSecond->field_100_health = FP_FromInteger(1);
+    // Er kann aus dem Tod kommen: Spuren davon loeschen, wie es Apply bei Slot 0 tut.
+    pSecond->field_106_shot = 0;
+    pSecond->field_10A_flags.Clear(Flags_10A::e10A_Bit5_Electrocuted);
+    pSecond->field_2A8_flags.Clear(Flags_2A8::e2A8_Bit6_bShrivel);
     PlacePartnersBeside(0, OthersMask(0));
+    for (u32 slot = 0; slot < kMaxCoopPlayers; slot++)
+    {
+        Abe* pHero = Coop().mPlayers.HeroAt(slot);
+        if (pHero && pHero->field_D0_pShadow)
+        {
+            pHero->field_D0_pShadow->field_14_flags.Set(Shadow::eBit2_Enabled);
+        }
+    }
     Coop().mArrivalPending = true;
     Coop().mArrivalSlot = 0;
 }
@@ -671,6 +695,16 @@ bool StepWorldResetPrompt()
     if (sTravel.mReloading)
     {
         FinishReload();
+        return true;
+    }
+
+    const bool bothDead = HeroIsDead(0) && HeroIsDead(1);
+    if (StepBothDead(sTravel.mBothDead, bothDead, gSaveBuffer_505668.field_236_current_path != 0,
+                     gMap_507BA8.field_6_state == Map::CamChangeStates::eInactive_0, gnFrameCount_507670))
+    {
+        LOG_INFO("COOPRESET beide tot, Neustart frame " << gnFrameCount_507670);
+        MusicController::PlayMusic_443810(MusicController::MusicTypes::eType0, Coop().mPlayers.HeroAt(0), 1, 0);
+        ReloadCheckpoint();
         return true;
     }
 

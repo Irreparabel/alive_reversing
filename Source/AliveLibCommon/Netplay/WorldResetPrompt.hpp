@@ -29,6 +29,35 @@ struct WorldResetState
     bool mYes[2] = {};
 };
 
+// COOP: Sind beide Abes tot, geht es ohne Frage zum Speicherpunkt zurueck.
+struct BothDeadState
+{
+    bool mLatched = false;
+    u32 mFrame = 0;
+};
+
+constexpr u32 kBothDeadDelayFrames = 60; // die Todesbewegung des zweiten soll zu sehen sein
+
+// true: jetzt neu laden. Einmal gemerkt zaehlt, auch wenn der erste inzwischen wieder aufsteht.
+inline bool StepBothDead(BothDeadState& s, bool bothDown, bool haveCheckpoint, bool mapIdle, u32 frame)
+{
+    if (!s.mLatched)
+    {
+        if (bothDown && haveCheckpoint)
+        {
+            s.mLatched = true;
+            s.mFrame = frame;
+        }
+        return false;
+    }
+    if (!mapIdle || frame - s.mFrame < kBothDeadDelayFrames)
+    {
+        return false;
+    }
+    s.mLatched = false;
+    return true;
+}
+
 inline WorldResetAction StepWorldReset(WorldResetState& s, const WorldResetIn& in)
 {
     if (!s.mStarted)

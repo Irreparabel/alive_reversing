@@ -738,6 +738,30 @@ TEST(MudokonOwner, FreierOderVerwaisterHoertAufJeden) {
     EXPECT_FALSE(MudokonRefusesSpeaker(0, 1, 0b10u, true, false, false));
 }
 
+TEST(BothDead, NeustartNachKurzerPauseUndNurEinmal) {
+    BothDeadState s;
+    EXPECT_FALSE(StepBothDead(s, true, true, true, 100u));
+    // Einer steht inzwischen wieder auf: gemerkt bleibt gemerkt.
+    EXPECT_FALSE(StepBothDead(s, false, true, true, 159u));
+    EXPECT_TRUE(StepBothDead(s, false, true, true, 160u));
+    EXPECT_FALSE(StepBothDead(s, false, true, true, 161u));
+}
+
+TEST(BothDead, NurEinerTotOderKeinSpeicherpunktNichts) {
+    BothDeadState s;
+    EXPECT_FALSE(StepBothDead(s, false, true, true, 100u));
+    EXPECT_FALSE(StepBothDead(s, false, true, true, 500u));
+    EXPECT_FALSE(StepBothDead(s, true, false, true, 600u));
+    EXPECT_FALSE(StepBothDead(s, false, false, true, 900u));
+}
+
+TEST(BothDead, WartetAufDieRuhendeKarte) {
+    BothDeadState s;
+    EXPECT_FALSE(StepBothDead(s, true, true, false, 100u));
+    EXPECT_FALSE(StepBothDead(s, true, true, false, 300u));
+    EXPECT_TRUE(StepBothDead(s, true, true, true, 301u));
+}
+
 TEST(OutOfMap, HeldUnterDemKartenbodenStirbt) {
     // Lauf 4 (netbot 7/8): Abe faellt nach dem Teleport aus MapFollowMe unter den Pfad (Boden 1440) und faellt ewig.
     EXPECT_TRUE(HeroFellOutOfMap(1441, 1440, true, true, false, false));
